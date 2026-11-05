@@ -16,4 +16,6 @@ Run `npm run dev` (the API dev script explicitly sets NODE_ENV). For a custom po
 
 In the **actual Codespace's** Ports panel, keep port **3000 → Port Visibility → Private**, and do not forward 4000 or 5432. Alternatively run `gh codespace ports visibility 3000:private --codespace YOUR_CODESPACE_NAME`, then inspect `gh codespace ports --codespace YOUR_CODESPACE_NAME` and confirm privacy. Do not make ports public to solve an Origin error.
 
+With temporary developer access enabled, the root `npm run dev` launcher now enforces and checks private visibility before starting servers in Codespaces; it fails closed when the port or CLI access is unavailable. The web dev server binds loopback. See DEVELOPER_LOGIN.md for the supported launch sequence.
+
 This task runs in a Codex cloud machine, with no CODESPACE_NAME/CODESPACES runtime metadata. `gh codespace list` currently returns no accessible Codespaces, so the actual forwarded-port visibility and reported external URL cannot be verified from here. The local review API/web/database remain on loopback. Provide the browser origin (no tokens/query strings) to verify a specific external failure.

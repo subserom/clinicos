@@ -12,6 +12,7 @@ model User {
   name String
   passwordHash String
   platformAdmin Boolean @default(false)
+  developerDemoKey String? @unique
   createdAt DateTime @default(now())
   sessions Session[]
   memberships Membership[]
@@ -21,6 +22,7 @@ model Session {
   userId String @db.Uuid
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
+  developerDemo Boolean @default(false)
   createdAt DateTime @default(now())
   @@index([userId])
   @@index([expiresAt])

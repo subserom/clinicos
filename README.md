@@ -4,6 +4,8 @@ Arabic-first, English-capable healthcare SaaS. **Current increment: development 
 
 For browser-based review and current GitHub/preview status, see [docs/REVIEW.md](docs/REVIEW.md).
 
+Temporary private-development **دخول كمطوّر** setup, safeguards and pre-launch removal steps are in [docs/DEVELOPER_LOGIN.md](docs/DEVELOPER_LOGIN.md). It is disabled by default, cannot run in production, and is separate from the [Codespaces Origin fix](docs/CODESPACES_ORIGIN.md).
+
 ## Quick start
 
 Use the existing checkout. Each Codex task is already isolated; do not create a Git worktree unless explicitly requested.

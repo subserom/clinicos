@@ -1,4 +1,7 @@
 export const en = {
+  developerLogin: 'Developer login',
+  developerLoginNotice:
+    'Temporary synthetic developer access. Private development environments only.',
   originMismatch:
     'This address does not match the configured workspace. Open the configured browser URL and try again.',
   administrativeEvent: 'Administrative event',
@@ -147,6 +150,8 @@ export const en = {
   'audit.view': 'View audit trail',
 };
 export const ar: Record<keyof typeof en, string> = {
+  developerLogin: 'دخول كمطوّر',
+  developerLoginNotice: 'وصول مؤقت لحساب مطوّر تجريبي. لبيئات التطوير الخاصة فقط.',
   originMismatch:
     'عنوان الصفحة لا يطابق مساحة العمل المهيأة. افتح رابط المتصفح المهيأ وحاول مجدداً.',
   administrativeEvent: 'حدث إداري',

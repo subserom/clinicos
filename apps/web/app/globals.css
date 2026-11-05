@@ -1326,3 +1326,8 @@ legend {
 .sidebar > * {
   flex-shrink: 0;
 }
+.developer-login {
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--border);
+}

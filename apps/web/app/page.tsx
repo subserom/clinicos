@@ -132,6 +132,7 @@ export default function Home() {
   const roleLabel = (name: string) => (name in en ? t(name as TranslationKey) : name);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [initial, setInitial] = useState(true);
+  const [developerEnabled, setDeveloperEnabled] = useState(false);
   const [workspaceId, setWorkspaceId] = useState('');
   const [branch, setBranch] = useState('');
   const [page, setPage] = useState<Page>('overview');
@@ -158,6 +159,13 @@ export default function Home() {
   const reload = useCallback(async () => {
     const me = await api<Identity>('auth/me');
     setIdentity(me);
+    setPage((current) =>
+      me.user.platformAdmin && me.workspaces.length === 0
+        ? 'platform'
+        : current === 'platform' && !me.user.platformAdmin
+          ? 'overview'
+          : current,
+    );
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );
@@ -175,6 +183,18 @@ export default function Home() {
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
+  }, []);
+  useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    let cancelled = false;
+    void api<{ enabled: boolean }>('auth/developer-access')
+      .then((result) => {
+        if (!cancelled) setDeveloperEnabled(result.enabled === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, []);
   useEffect(() => {
     void reload()
@@ -432,6 +452,24 @@ export default function Home() {
                 <Arrow size={18} />
               </button>
             </form>
+            {process.env.NODE_ENV === 'development' && developerEnabled && (
+              <div className="developer-login">
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void perform(async () => {
+                      await api('auth/developer-login', {});
+                      await reload();
+                      go('platform');
+                    }, false)
+                  }
+                >
+                  {t('developerLogin')}
+                </button>
+                <p className="fineprint">{t('developerLoginNotice')}</p>
+              </div>
+            )}
             <p className="fineprint">{t('passwordNotice')}</p>
           </div>
         </main>
@@ -1147,7 +1185,7 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {!workspace && (
+              {!workspace && page !== 'platform' && (
                 <Panel title={t('accept')} description={t('acceptDescription')}>
                   {acceptForm}
                   <button className="text-button" onClick={() => setNewWorkspace((v) => !v)}>

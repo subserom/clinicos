@@ -1,0 +1,33 @@
+import 'dotenv/config';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { ensurePrivateCodespace } from './private-codespace.mjs';
+
+if (process.env.NODE_ENV === 'production')
+  throw new Error('Refusing to start the development launcher in production');
+if (process.env.DEV_DEMO_ACCESS === 'true') ensurePrivateCodespace();
+const child = spawn(
+  process.execPath,
+  [
+    fileURLToPath(
+      new URL('../node_modules/concurrently/dist/bin/concurrently.js', import.meta.url),
+    ),
+    '--kill-others',
+    '--names',
+    'api,web',
+    'npm run dev -w @clinicos/api',
+    'npm run dev -w @clinicos/web',
+  ],
+  {
+    stdio: 'inherit',
+    env: { ...process.env, NODE_ENV: 'development', PORT: process.env.WEB_PORT || '3000' },
+  },
+);
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));
+child.on('error', () => {
+  console.error('Development server startup failed');
+  process.exitCode = 1;
+});
+child.on('exit', (code) => {
+  process.exitCode = code ?? 1;
+});

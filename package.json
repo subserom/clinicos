@@ -10,7 +10,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "dev": "concurrently -k -n api,web \"npm run dev -w @clinicos/api\" \"npm run dev -w @clinicos/web\"",
+    "dev": "node scripts/start-dev.mjs",
     "build": "npm run build -w @clinicos/api && npm run build -w @clinicos/web",
     "typecheck": "tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && tsc -p tsconfig.tools.json",
     "test": "vitest run",

@@ -26,6 +26,7 @@ import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import { ClinicService } from './service';
 import { resolveAppOrigin, secureCookies } from '../../../packages/config/src/origin';
+import { assertDeveloperConfiguration, developerDemoEmail } from './developer-config';
 
 @Catch()
 class SafeErrors implements ExceptionFilter {
@@ -120,6 +121,15 @@ export class ApiController {
   @Get('auth/me') me(@Req() r: Request) {
     return this.service.me(r);
   }
+  @Get('auth/developer-access') developerAccess() {
+    return { enabled: !!developerDemoEmail() };
+  }
+  @Post('auth/developer-login')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async developerLogin(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.cookie(res, await this.service.developerLogin(body));
+    return { ok: true };
+  }
   @Post('organizations') organization(@Req() r: Request, @Body() b: unknown) {
     return this.service.organization(r, b);
   }
@@ -200,6 +210,7 @@ export class ApiController {
 })
 class AppModule {}
 export async function createApp() {
+  assertDeveloperConfiguration();
   const appOrigin = resolveAppOrigin();
   if (
     process.env.NODE_ENV === 'production' &&
