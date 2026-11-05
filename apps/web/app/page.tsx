@@ -50,7 +50,10 @@ type PlatformRow = {
   _count: { branches: number; memberships: number };
 };
 class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: 'CSRF_ORIGIN',
+  ) {
     super('API request failed');
   }
 }
@@ -62,7 +65,14 @@ async function api<T>(path: string, body?: unknown, method?: string): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const error: unknown = await response.json().catch(() => null);
+    const code =
+      error && typeof error === 'object' && 'code' in error && error.code === 'CSRF_ORIGIN'
+        ? 'CSRF_ORIGIN'
+        : undefined;
+    throw new ApiError(response.status, code);
+  }
   return response.json() as Promise<T>;
 }
 function Field({
@@ -122,6 +132,8 @@ export default function Home() {
   const roleLabel = (name: string) => (name in en ? t(name as TranslationKey) : name);
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [initial, setInitial] = useState(true);
+  const [developerEnabled, setDeveloperEnabled] = useState(false);
+  const [developerOrigin, setDeveloperOrigin] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState('');
   const [branch, setBranch] = useState('');
   const [page, setPage] = useState<Page>('overview');
@@ -148,6 +160,13 @@ export default function Home() {
   const reload = useCallback(async () => {
     const me = await api<Identity>('auth/me');
     setIdentity(me);
+    setPage((current) =>
+      me.user.platformAdmin && me.workspaces.length === 0
+        ? 'platform'
+        : current === 'platform' && !me.user.platformAdmin
+          ? 'overview'
+          : current,
+    );
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );
@@ -167,6 +186,24 @@ export default function Home() {
     return () => window.removeEventListener('keydown', escape);
   }, []);
   useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+    let cancelled = false;
+    void api<{ enabled: boolean; configuredOrigin?: string }>('auth/developer-access')
+      .then((result) => {
+        if (cancelled) return;
+        setDeveloperEnabled(result.enabled === true);
+        setDeveloperOrigin(
+          result.enabled === true && typeof result.configuredOrigin === 'string'
+            ? result.configuredOrigin
+            : null,
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  useEffect(() => {
     void reload()
       .catch(() => {})
       .finally(() => setInitial(false));
@@ -181,17 +218,19 @@ export default function Home() {
   const showError = useCallback(
     (e: unknown) => {
       const key =
-        e instanceof ApiError
-          ? e.status === 400
-            ? 'invalid'
-            : e.status === 403
-              ? 'forbidden'
-              : e.status === 409
-                ? 'conflict'
-                : e.status === 401
-                  ? 'unauthenticated'
-                  : 'error'
-          : 'error';
+        e instanceof ApiError && e.code === 'CSRF_ORIGIN'
+          ? 'originMismatch'
+          : e instanceof ApiError
+            ? e.status === 400
+              ? 'invalid'
+              : e.status === 403
+                ? 'forbidden'
+                : e.status === 409
+                  ? 'conflict'
+                  : e.status === 401
+                    ? 'unauthenticated'
+                    : 'error'
+            : 'error';
       setError((locale === 'ar' ? ar : en)[key]);
       if (e instanceof ApiError && e.status === 401) setIdentity(null);
     },
@@ -420,6 +459,30 @@ export default function Home() {
                 <Arrow size={18} />
               </button>
             </form>
+            {process.env.NODE_ENV === 'development' && developerEnabled && (
+              <div className="developer-login">
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    // Navigate to the exact trusted Codespaces origin before posting.
+                    // Never relax the API's CSRF Origin check.
+                    if (developerOrigin && window.location.origin !== developerOrigin) {
+                      window.location.assign(developerOrigin);
+                      return;
+                    }
+                    void perform(async () => {
+                      await api('auth/developer-login', {});
+                      await reload();
+                      go('platform');
+                    }, false);
+                  }}
+                >
+                  {t('developerLogin')}
+                </button>
+                <p className="fineprint">{t('developerLoginNotice')}</p>
+              </div>
+            )}
             <p className="fineprint">{t('passwordNotice')}</p>
           </div>
         </main>
@@ -1135,7 +1198,7 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {!workspace && (
+              {!workspace && page !== 'platform' && (
                 <Panel title={t('accept')} description={t('acceptDescription')}>
                   {acceptForm}
                   <button className="text-button" onClick={() => setNewWorkspace((v) => !v)}>

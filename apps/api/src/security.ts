@@ -4,6 +4,7 @@ import { BadRequestException, ForbiddenException, UnauthorizedException } from '
 import { PrismaClient } from '@prisma/client';
 import type { Request } from 'express';
 import type { Permission } from '../../../packages/contracts/src';
+import { DEVELOPER_DEMO_KEY, developerDemoEmail } from './developer-config';
 const scrypt = promisify(scryptCallback);
 export const digest = (v: string) => createHash('sha256').update(v).digest('hex');
 export const token = () => randomBytes(32).toString('hex');
@@ -27,6 +28,19 @@ export async function authenticate(db: PrismaClient, req: Request) {
     include: { user: true },
   });
   if (!session || session.expiresAt <= new Date()) throw new UnauthorizedException();
+  if (session.developerDemo || session.user.developerDemoKey) {
+    const configuredEmail = developerDemoEmail();
+    if (
+      !session.developerDemo ||
+      !configuredEmail ||
+      session.user.email !== configuredEmail ||
+      session.user.developerDemoKey !== DEVELOPER_DEMO_KEY ||
+      !session.user.platformAdmin
+    ) {
+      await db.session.deleteMany({ where: { tokenHash: session.tokenHash } });
+      throw new UnauthorizedException();
+    }
+  }
   return session.user;
 }
 export async function authorize(

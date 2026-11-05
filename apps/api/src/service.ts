@@ -12,6 +12,7 @@ import { z } from 'zod';
 import * as contract from '../../../packages/contracts/src';
 import { authenticate, authorize, digest, hashPassword, token, verifyPassword } from './security';
 import { database } from './database';
+import { DEVELOPER_DEMO_KEY, developerDemoEmail } from './developer-config';
 
 export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -65,6 +66,10 @@ export async function createOrganization(
 @Injectable()
 export class ClinicService {
   readonly db = database();
+  async onModuleInit() {
+    // Temporary passwordless sessions must never survive an API restart/configuration change.
+    await this.db.session.deleteMany({ where: { developerDemo: true } });
+  }
   async onModuleDestroy() {
     await this.db.$disconnect();
   }
@@ -91,6 +96,38 @@ export class ClinicService {
     });
     return this.newSession(user.id);
   }
+  async developerLogin(body: unknown) {
+    const email = developerDemoEmail();
+    if (!email) throw new NotFoundException();
+    parse(z.strictObject({}), body);
+    // Unusable, fresh random password: this account is not accessible through password login.
+    const passwordHash = await hashPassword(token());
+    return this.db.$transaction(async (tx) => {
+      const user = await tx.user.upsert({
+        where: { developerDemoKey: DEVELOPER_DEMO_KEY },
+        update: {},
+        create: {
+          email,
+          name: 'مطوّر تجريبي',
+          passwordHash,
+          platformAdmin: true,
+          developerDemoKey: DEVELOPER_DEMO_KEY,
+        },
+      });
+      // Never promote an ordinary email collision, rename a different identity or restore revoked admin access.
+      if (user.email !== email || !user.platformAdmin) throw new ForbiddenException();
+      const raw = token();
+      await tx.session.create({
+        data: {
+          tokenHash: digest(raw),
+          userId: user.id,
+          developerDemo: true,
+          expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000),
+        },
+      });
+      return raw;
+    });
+  }
   async login(body: unknown) {
     const input = parse(contract.loginSchema, body);
     const user = await this.db.user.findUnique({ where: { email: input.email } });
@@ -99,7 +136,8 @@ export class ClinicService {
       input.password,
       user?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`,
     );
-    if (!user || !valid) throw new UnauthorizedException('Invalid credentials');
+    if (!user || !valid || user.developerDemoKey)
+      throw new UnauthorizedException('Invalid credentials');
     return this.newSession(user.id);
   }
   async signup(body: unknown) {

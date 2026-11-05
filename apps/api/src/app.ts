@@ -25,6 +25,8 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import { ClinicService } from './service';
+import { resolveAppOrigin, secureCookies } from '../../../packages/config/src/origin';
+import { assertDeveloperConfiguration, developerDemoEmail } from './developer-config';
 
 @Catch()
 class SafeErrors implements ExceptionFilter {
@@ -57,7 +59,7 @@ export class ApiController {
     res.cookie('clinicos_session', raw, {
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.COOKIE_SECURE === 'true',
+      secure: secureCookies(),
       path: '/',
       maxAge: 12 * 60 * 60 * 1000,
     });
@@ -112,12 +114,24 @@ export class ApiController {
       path: '/',
       httpOnly: true,
       sameSite: 'lax',
-      secure: process.env.COOKIE_SECURE === 'true',
+      secure: secureCookies(),
     });
     return { ok: true };
   }
   @Get('auth/me') me(@Req() r: Request) {
     return this.service.me(r);
+  }
+  @Get('auth/developer-access') developerAccess() {
+    const enabled = !!developerDemoEmail();
+    return enabled && process.env.CODESPACES === 'true'
+      ? { enabled, configuredOrigin: resolveAppOrigin() }
+      : { enabled };
+  }
+  @Post('auth/developer-login')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async developerLogin(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.cookie(res, await this.service.developerLogin(body));
+    return { ok: true };
   }
   @Post('organizations') organization(@Req() r: Request, @Body() b: unknown) {
     return this.service.organization(r, b);
@@ -199,10 +213,11 @@ export class ApiController {
 })
 class AppModule {}
 export async function createApp() {
-  if (!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN required');
+  assertDeveloperConfiguration();
+  const appOrigin = resolveAppOrigin();
   if (
     process.env.NODE_ENV === 'production' &&
-    (process.env.COOKIE_SECURE !== 'true' || !process.env.APP_ORIGIN.startsWith('https://'))
+    (process.env.COOKIE_SECURE !== 'true' || !appOrigin.startsWith('https://'))
   )
     throw new Error('Production requires HTTPS and secure cookies');
   const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
@@ -216,14 +231,15 @@ export async function createApp() {
   app.use(express.json({ limit: '32kb' }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
-    if (
-      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
-      (req.headers.origin !== process.env.APP_ORIGIN ||
-        req.headers['x-clinicos-csrf'] !== '1' ||
-        !req.is('application/json'))
-    ) {
-      res.status(403).json({ code: 'CSRF', message: 'Invalid request origin' });
-      return;
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+      if (req.headers.origin !== appOrigin) {
+        res.status(403).json({ code: 'CSRF_ORIGIN', message: 'Invalid request origin' });
+        return;
+      }
+      if (req.headers['x-clinicos-csrf'] !== '1' || !req.is('application/json')) {
+        res.status(403).json({ code: 'CSRF', message: 'Invalid CSRF header or content type' });
+        return;
+      }
     }
     next();
   });
