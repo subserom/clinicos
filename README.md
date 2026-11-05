@@ -6,6 +6,8 @@ For browser-based review and current GitHub/preview status, see [docs/REVIEW.md]
 
 Temporary private-development **دخول كمطوّر** setup, safeguards and pre-launch removal steps are in [docs/DEVELOPER_LOGIN.md](docs/DEVELOPER_LOGIN.md). It is disabled by default, cannot run in production, and is separate from the [Codespaces Origin fix](docs/CODESPACES_ORIGIN.md).
 
+Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md).
+
 ## Quick start
 
 Use the existing checkout. Each Codex task is already isolated; do not create a Git worktree unless explicitly requested.
@@ -22,7 +24,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Open the web server on port 3000. Create an organization using your own email/password (12+ characters); registration creates the owner and first branch atomically. No seeded or hardcoded credentials are required. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
+Open the web server on port 3000. Create an organization using your own username/password (4–12 characters); registration creates the owner and first branch atomically. No seeded or hardcoded credentials are required. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
 
 ### Foundation workflow
 
@@ -30,7 +32,7 @@ Open the web server on port 3000. Create an organization using your own email/pa
 2. Branches → add a branch. Reload to verify persistence.
 3. Roles → create a role from the permission catalog, or use a protected built-in role.
 4. Team → generate an invitation with organization-wide or branch-specific access. Copy the token and share it privately; email delivery is not implemented.
-5. In a separate browser/session, choose “Join with an invitation” to create a staff account and accept the token. Existing users can sign in and accept a token from “Join a workspace” (or the empty-workspace view). Tokens are email-bound, expire after 7 days and are single-use.
+5. In a separate browser/session, choose “Join with an invitation” to create a staff account and accept the token. Existing users can sign in and accept a token from “Join a workspace” (or the empty-workspace view). Tokens are username-bound, expire after 7 days and are single-use.
 6. Suspensions revoke organization access immediately on the next request. The owner cannot be suspended.
 7. Switch language from the header. Switch organizations/authorized branches using the selectors. Settings stores name, language, currency and IANA timezone per organization.
 
@@ -66,11 +68,11 @@ After schema changes: generate a new SQL migration with `npx prisma migrate diff
 
 ### Synthetic demonstration data
 
-Use a separate database ending in `_demo`, apply migrations to it, then set `DEMO_SEED=true`, `DEMO_PASSWORD` (12–128 characters, entered privately), and run `npm run db:seed`. It creates two synthetic organizations (solo clinic and multispecialty center), branches, owners and one branch-scoped receptionist. Repeating the seed preserves existing demo accounts. Emails: `solo.owner@demo.clinicos.test`, `center.owner@demo.clinicos.test`, `receptionist@demo.clinicos.test`. Password is the one you supplied; nothing is printed or committed. Clinical/financial demo records are deferred with those modules.
+Use a separate database ending in `_demo`, apply migrations to it, then set `DEMO_SEED=true`, `DEMO_PASSWORD` (4–12 characters, entered privately), and run `npm run db:seed`. It creates two synthetic organizations (solo clinic and multispecialty center), branches, owners and one branch-scoped receptionist. Repeating the seed preserves existing demo accounts. Usernames: `solo.owner`, `center.owner`, `receptionist`. Password is the one you supplied; nothing is printed or committed. Clinical/financial demo records are deferred with those modules.
 
 ### Platform access
 
-An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run `npm run platform:grant -- existing-account@example.test` (append `--revoke` to remove access). This grants only metadata overview; it does not add tenant memberships or expose clinical records. There is no public API to grant this flag.
+An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run `npm run platform:grant -- account_name` (append `--revoke` to remove access). This grants only metadata overview; it does not add tenant memberships or expose clinical records. There is no public API to grant this flag.
 
 ## Project map
 

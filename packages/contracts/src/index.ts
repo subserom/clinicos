@@ -9,20 +9,25 @@ export const permissions = [
 ] as const;
 export type Permission = (typeof permissions)[number];
 const name = z.string().trim().min(2).max(120);
-const email = z
-  .email()
-  .max(254)
-  .transform((v) => v.toLowerCase());
-const password = z.string().min(12).max(128);
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9_.-]*$/);
+const username = usernameSchema;
+export const passwordSchema = z.string().min(4).max(12);
+const password = passwordSchema;
 export const registerSchema = z.strictObject({
   name,
-  email,
+  username,
   password,
   organizationName: name,
   branchName: name,
 });
-export const loginSchema = z.strictObject({ email, password: z.string().min(1).max(128) });
-export const signupSchema = z.strictObject({ name, email, password });
+export const loginSchema = z.strictObject({ username, password });
+export const signupSchema = z.strictObject({ name, username, password });
 export const organizationSchema = z.strictObject({ name, branchName: name });
 export const branchSchema = z.strictObject({
   name,
@@ -38,7 +43,7 @@ export const roleSchema = z.strictObject({
 });
 export const inviteSchema = z
   .strictObject({
-    email,
+    username,
     roleId: z.uuid(),
     organizationWide: z.boolean(),
     branchIds: z.array(z.uuid()).max(100).default([]),
@@ -76,6 +81,12 @@ export type Workspace = {
   branches: BranchView[];
 };
 export type Identity = {
-  user: { id: string; name: string; email: string; platformAdmin: boolean };
+  user: {
+    id: string;
+    name: string;
+    username: string;
+    email: string | null;
+    platformAdmin: boolean;
+  };
   workspaces: Workspace[];
 };

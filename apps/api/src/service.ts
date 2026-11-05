@@ -89,7 +89,7 @@ export class ClinicService {
     const passwordHash = await hashPassword(input.password);
     const user = await this.db.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name: input.name, email: input.email, passwordHash },
+        data: { name: input.name, username: input.username, passwordHash },
       });
       await createOrganization(tx, user.id, input.organizationName, input.branchName);
       return user;
@@ -108,6 +108,7 @@ export class ClinicService {
         update: {},
         create: {
           email,
+          username: 'developer_demo',
           name: 'مطوّر تجريبي',
           passwordHash,
           platformAdmin: true,
@@ -130,7 +131,7 @@ export class ClinicService {
   }
   async login(body: unknown) {
     const input = parse(contract.loginSchema, body);
-    const user = await this.db.user.findUnique({ where: { email: input.email } });
+    const user = await this.db.user.findUnique({ where: { username: input.username } });
     // Equal-cost dummy scrypt for unknown accounts.
     const valid = await verifyPassword(
       input.password,
@@ -145,7 +146,7 @@ export class ClinicService {
     const user = await this.db.user.create({
       data: {
         name: input.name,
-        email: input.email,
+        username: input.username,
         passwordHash: await hashPassword(input.password),
       },
     });
@@ -168,7 +169,13 @@ export class ClinicService {
       orderBy: { createdAt: 'asc' },
     });
     return {
-      user: { id: user.id, name: user.name, email: user.email, platformAdmin: user.platformAdmin },
+      user: {
+        id: user.id,
+        name: user.name,
+        username: user.username || '',
+        email: user.email,
+        platformAdmin: user.platformAdmin,
+      },
       workspaces: memberships.map((m) => ({
         id: m.organizationId,
         name: m.organization.name,
@@ -278,7 +285,7 @@ export class ClinicService {
         active: true,
         organizationWide: true,
         role: { select: { name: true, systemKey: true } },
-        user: { select: { name: true, email: true } },
+        user: { select: { name: true, username: true } },
         branches: { select: { branchId: true } },
       },
       skip: (pagination.page - 1) * 50,
@@ -344,7 +351,9 @@ export class ClinicService {
       const invitation = await tx.invitation.findUnique({ where: { tokenHash: digest(raw) } });
       if (
         !invitation ||
-        invitation.email !== user.email ||
+        !(invitation.username
+          ? invitation.username === user.username
+          : invitation.email && user.email && invitation.email === user.email) ||
         invitation.acceptedAt ||
         invitation.expiresAt <= new Date()
       )

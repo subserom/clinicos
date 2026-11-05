@@ -36,7 +36,7 @@ it('accepts the configured forwarded Origin with CSRF, rejects localhost and oth
     .post('/api/auth/login')
     .set('Origin', expected)
     .set('X-Clinicos-CSRF', '1')
-    .send({ email: 'absent@example.test', password: 'wrong' })
+    .send({ username: 'absent', password: 'wrong' })
     .expect(401);
   for (const wrong of [
     'http://localhost:3000',
@@ -69,6 +69,6 @@ it('still rejects missing Origin, missing CSRF and non-JSON requests', async () 
     .set('Origin', expected)
     .set('X-Clinicos-CSRF', '1')
     .type('form')
-    .send('email=x')
+    .send('username=x')
     .expect(403);
 });

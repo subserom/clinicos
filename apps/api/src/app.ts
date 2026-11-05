@@ -73,9 +73,9 @@ export class ApiController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['name', 'email', 'password', 'organizationName', 'branchName'],
+      required: ['name', 'username', 'password', 'organizationName', 'branchName'],
       properties: Object.fromEntries(
-        ['name', 'email', 'password', 'organizationName', 'branchName'].map((k) => [
+        ['name', 'username', 'password', 'organizationName', 'branchName'].map((k) => [
           k,
           { type: 'string' },
         ]),
@@ -97,8 +97,8 @@ export class ApiController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['email', 'password'],
-      properties: { email: { type: 'string' }, password: { type: 'string' } },
+      required: ['username', 'password'],
+      properties: { username: { type: 'string' }, password: { type: 'string' } },
     },
   })
   async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {

@@ -38,7 +38,7 @@ type Member = {
   id: string;
   active: boolean;
   organizationWide: boolean;
-  user: { name: string; email: string };
+  user: { name: string; username: string };
   role: { name: string; systemKey: string | null };
 };
 type Role = { id: string; name: string; systemKey: string | null; permissions: string[] };
@@ -98,9 +98,11 @@ function Field({
         type={type}
         required={required}
         minLength={minLength}
-        maxLength={type === 'password' ? 128 : 300}
+        maxLength={type === 'password' ? 12 : name === 'username' ? 64 : 300}
         defaultValue={defaultValue}
-        autoComplete={type === 'password' ? 'current-password' : type === 'email' ? 'email' : 'off'}
+        autoComplete={
+          type === 'password' ? 'current-password' : name === 'username' ? 'username' : 'off'
+        }
       />
     </label>
   );
@@ -429,7 +431,7 @@ export default function Home() {
                 const v = data(e);
                 void perform(async () => {
                   if (mode === 'login')
-                    await api('auth/login', { email: v.email, password: v.password });
+                    await api('auth/login', { username: v.username, password: v.password });
                   else if (mode === 'register') await api('auth/register', v);
                   else {
                     const { token, ...account } = v;
@@ -440,13 +442,8 @@ export default function Home() {
               }}
             >
               {mode !== 'login' && <Field label={t('name')} name="name" />}
-              <Field label={t('email')} name="email" type="email" />
-              <Field
-                label={t('password')}
-                name="password"
-                type="password"
-                minLength={mode === 'login' ? 1 : 12}
-              />
+              <Field label={t('username')} name="username" />
+              <Field label={t('password')} name="password" type="password" minLength={4} />
               {mode === 'register' && (
                 <>
                   <Field label={t('organization')} name="organizationName" />
@@ -848,7 +845,7 @@ export default function Home() {
                             <tr key={m.id}>
                               <td>
                                 <b>{m.user.name}</b>
-                                <small dir="ltr">{m.user.email}</small>
+                                <small dir="ltr">{m.user.username}</small>
                               </td>
                               <td>{roleLabel(m.role.name)}</td>
                               <td>{m.organizationWide ? t('organizationWide') : t('limited')}</td>
@@ -859,7 +856,7 @@ export default function Home() {
                               </td>
                               <td>
                                 {m.role.systemKey !== 'owner' &&
-                                  m.user.email !== identity.user.email && (
+                                  m.user.username !== identity.user.username && (
                                     <button
                                       className="text-button"
                                       disabled={busy}
@@ -892,7 +889,7 @@ export default function Home() {
                           const v = data(e);
                           void perform(async () => {
                             const result = await api<{ token: string }>(`${prefix}/invitations`, {
-                              email: v.email,
+                              username: v.username,
                               roleId: v.roleId,
                               organizationWide: v.scope === 'wide',
                               branchIds: v.scope === 'wide' ? [] : [v.branchId],
@@ -902,7 +899,7 @@ export default function Home() {
                           }, false);
                         }}
                       >
-                        <Field label={t('email')} name="email" type="email" />
+                        <Field label={t('username')} name="username" />
                         <label className="field">
                           <span>{t('role')}</span>
                           <select name="roleId" required>

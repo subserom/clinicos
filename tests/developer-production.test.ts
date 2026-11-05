@@ -41,8 +41,8 @@ it('keeps normal HTTPS authentication operational in production while the develo
     .set('X-Clinicos-CSRF', '1')
     .send({
       name: 'Production test',
-      email: `production-${crypto.randomUUID()}@example.test`,
-      password: 'normal-test-password-long',
+      username: `production-${crypto.randomUUID()}`,
+      password: 'testpass',
       organizationName: 'Synthetic production test',
       branchName: 'Synthetic branch',
     })

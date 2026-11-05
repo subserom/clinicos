@@ -6,16 +6,16 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
   // Separate contexts are real independent authenticated browser sessions.
   await page.goto('/');
   await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).first().click();
-  const staffEmail = `staff-${crypto.randomUUID()}@example.test`;
+  const staffEmail = `staff-${crypto.randomUUID()}`;
   await page.getByLabel('الاسم الكامل', { exact: true }).fill('مالك تجريبي');
-  await page.getByLabel('البريد الإلكتروني').fill(`owner-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('كلمة المرور').fill('test-password-long-2026');
+  await page.getByLabel('اسم المستخدم').fill(`owner-${crypto.randomUUID()}`);
+  await page.getByLabel('كلمة المرور').fill('testpass');
   await page.getByLabel('اسم المؤسسة', { exact: true }).fill('مؤسسة الدعوات');
   await page.getByLabel('اسم الفرع الأول').fill('فرع الاستقبال');
   await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
   await page.getByRole('button', { name: 'دعوة زميل', exact: true }).click();
-  await page.getByLabel('البريد الإلكتروني').fill(staffEmail);
+  await page.getByLabel('اسم المستخدم').fill(staffEmail);
   await page
     .getByRole('combobox', { name: 'الدور', exact: true })
     .selectOption({ label: 'موظف الاستقبال' });
@@ -29,8 +29,8 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
     await colleague.goto('/');
     await colleague.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).first().click();
     await colleague.getByLabel('الاسم الكامل', { exact: true }).fill('زميل تجريبي');
-    await colleague.getByLabel('البريد الإلكتروني').fill(staffEmail);
-    await colleague.getByLabel('كلمة المرور').fill('staff-password-long-2026');
+    await colleague.getByLabel('اسم المستخدم').fill(staffEmail);
+    await colleague.getByLabel('كلمة المرور').fill('testpass');
     await colleague.getByLabel('رمز الدعوة', { exact: true }).fill(raw);
     await colleague.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
     await expect(colleague.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();

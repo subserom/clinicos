@@ -6,8 +6,8 @@ test('register, persisted branch, RTL/LTR, responsive navigation and logout', as
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).first().click();
   await page.getByLabel('الاسم الكامل', { exact: true }).fill('فريق الاختبار');
-  await page.getByLabel('البريد الإلكتروني').fill(`e2e-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('كلمة المرور').fill('e2e-password-2026-long');
+  await page.getByLabel('اسم المستخدم').fill(`e2e-${crypto.randomUUID()}`);
+  await page.getByLabel('كلمة المرور').fill('testpass');
   await page.getByLabel('اسم المؤسسة', { exact: true }).fill('مؤسسة الاختبار');
   await page.getByLabel('اسم الفرع الأول').fill('الفرع الأول');
   await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).last().click();

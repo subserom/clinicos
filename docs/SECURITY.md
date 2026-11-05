@@ -4,7 +4,7 @@ Temporary developer access is opt-in and development-only; see [DEVELOPER_LOGIN.
 
 ## Implemented foundation controls
 
-Scrypt salted password hashes (N=16384,r=8,p=1); passwords 12–128 characters. Random opaque sessions stored by digest, 12-hour absolute expiration, revocation on logout. HttpOnly SameSite=Lax cookies; secure cookies mandatory in production. Origin allowlist and custom CSRF header on all mutating routes, including authentication; strict JSON schemas. Bounded pagination. Helmet headers, throttled API, separate rate limits on auth, backend tenant/branch/role checks, append-only audit trigger, generic public authentication errors. No automatic diagnosis or treatment logic.
+Scrypt salted password hashes (N=16384,r=8,p=1); passwords 4–12 characters. Random opaque sessions stored by digest, 12-hour absolute expiration, revocation on logout. HttpOnly SameSite=Lax cookies; secure cookies mandatory in production. Origin allowlist and custom CSRF header on all mutating routes, including authentication; strict JSON schemas. Bounded pagination. Helmet headers, throttled API, separate rate limits on auth, backend tenant/branch/role checks, append-only audit trigger, generic public authentication errors. No automatic diagnosis or treatment logic.
 
 ## Threats and constraints
 
