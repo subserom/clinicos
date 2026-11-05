@@ -6,9 +6,11 @@ This is a development review of the SaaS foundation only. Use fictional names, t
 
 The existing `feat/saas-foundation` branch was pushed to `subserom/clinicos`, preserving foundation commit `77ccc0d92fc3939612cd77f69304a70e64c1f5bf`. No code was merged into `main`.
 
-The repository initially had no remote branches. After pushing, its default branch is `feat/saas-foundation`; `main` is still absent. A PR targeting `main` therefore needs an agreed base branch first. An empty main baseline can be created and connected into the feature branch using an unrelated-history merge, preserving the original foundation commit without putting application code in main. This has been proposed but not performed without authorization.
+With explicit user authorization, an empty `main` baseline was created at `36abfbfd7002a735183d50dd1bb70f35115862de` and pushed. It contains no files. That baseline was merged into the feature branch at `4352cbe029178f906e3b3eac8b149b35720b512f` using an unrelated-history merge. The application source tree was verified unchanged, and the original foundation commit remains an ancestor. No application code was merged into `main`. The repository default-branch setting was not changed.
 
 Git push works through the existing Git proxy. GitHub API requests to `api.github.com` are blocked by the environment's outbound policy. An additive domain requirement has been saved to the environment draft; saving the draft does not apply or publish it. After the user applies the network setting, verify API authentication and repository permissions before creating the PR. Do not request or paste token values in chat.
+
+Until API access is active, the user can [open the GitHub PR form with main as the base and feat/saas-foundation as the head](https://github.com/subserom/clinicos/compare/main...feat/saas-foundation?expand=1). This is a creation form, not an existing PR URL; no PR has been created by the task yet. Use the title “Review ClinicOS SaaS foundation,” summarize the implemented foundation and the 20 API/unit + 4 browser tests, and leave merging to an explicit review decision.
 
 ## Current cloud review runtime
 
