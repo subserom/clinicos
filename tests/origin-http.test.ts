@@ -14,7 +14,7 @@ beforeAll(async () => {
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     NODE_ENV: 'development',
     DEV_DEMO_ACCESS: 'false',
-    APP_ORIGIN: 'http://localhost:3000',
+    APP_ORIGIN: 'https://old-codespace-3000.app.github.dev/',
     CODESPACES: 'true',
     CODESPACE_NAME: 'clinic-demo-ab123',
     GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN: 'app.github.dev',
