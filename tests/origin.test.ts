@@ -13,7 +13,21 @@ describe('canonical browser origin configuration', () => {
     expect(resolveAppOrigin(codespace)).toBe('https://clinic-demo-ab123-3000.app.github.dev');
     expect(secureCookies({ ...codespace, COOKIE_SECURE: 'false' })).toBe(true);
   });
-  it('preserves explicit non-loopback origins and normalizes only a trailing slash', () => {
+  it('corrects stale forwarded Codespaces URLs from trusted runtime metadata', () => {
+    expect(
+      resolveAppOrigin({
+        ...codespace,
+        APP_ORIGIN: 'https://old-codespace-3000.app.github.dev/',
+      }),
+    ).toBe('https://clinic-demo-ab123-3000.app.github.dev');
+    expect(
+      resolveAppOrigin({
+        ...codespace,
+        APP_ORIGIN: 'https://clinic-demo-ab123-3000.app.github.dev/',
+      }),
+    ).toBe('https://clinic-demo-ab123-3000.app.github.dev');
+  });
+  it('preserves explicit custom-domain origins and normalizes a trailing slash', () => {
     expect(resolveAppOrigin({ ...codespace, APP_ORIGIN: 'https://explicit.example.test/' })).toBe(
       'https://explicit.example.test',
     );
