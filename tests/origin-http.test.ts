@@ -13,7 +13,8 @@ beforeAll(async () => {
   for (const [key, value] of Object.entries({
     DATABASE_URL: process.env.TEST_DATABASE_URL,
     NODE_ENV: 'development',
-    DEV_DEMO_ACCESS: 'false',
+    DEV_DEMO_ACCESS: 'true',
+    DEV_DEMO_EMAIL: 'developer@demo.clinicos.test',
     APP_ORIGIN: 'https://old-codespace-3000.app.github.dev/',
     CODESPACES: 'true',
     CODESPACE_NAME: 'clinic-demo-ab123',
@@ -25,6 +26,10 @@ beforeAll(async () => {
 afterAll(async () => {
   await app?.close();
   vi.unstubAllEnvs();
+});
+it('advertises only the canonical Codespaces address from trusted metadata', async () => {
+  const result = await request(app.getHttpServer()).get('/api/auth/developer-access').expect(200);
+  expect(result.body).toEqual({ enabled: true, configuredOrigin: expected });
 });
 it('accepts the configured forwarded Origin with CSRF, rejects localhost and other Codespaces', async () => {
   await request(app.getHttpServer())
