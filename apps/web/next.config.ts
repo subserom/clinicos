@@ -1,8 +1,12 @@
 import type { NextConfig } from 'next';
-import { resolveAppOrigin } from '../../packages/config/src/origin';
+import { resolve } from 'node:path';
 const codespacesOrigin =
   process.env.NODE_ENV === 'development' && process.env.CODESPACES === 'true'
-    ? resolveAppOrigin()
+    ? (
+        require(resolve(__dirname, '../../packages/config/src/origin.ts')) as {
+          resolveAppOrigin: () => string;
+        }
+      ).resolveAppOrigin()
     : undefined;
 const config: NextConfig = {
   ...(codespacesOrigin ? { allowedDevOrigins: [new URL(codespacesOrigin).hostname] } : {}),
