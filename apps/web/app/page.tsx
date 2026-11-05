@@ -133,6 +133,7 @@ export default function Home() {
   const [identity, setIdentity] = useState<Identity | null>(null);
   const [initial, setInitial] = useState(true);
   const [developerEnabled, setDeveloperEnabled] = useState(false);
+  const [developerOrigin, setDeveloperOrigin] = useState<string | null>(null);
   const [workspaceId, setWorkspaceId] = useState('');
   const [branch, setBranch] = useState('');
   const [page, setPage] = useState<Page>('overview');
@@ -187,9 +188,15 @@ export default function Home() {
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return;
     let cancelled = false;
-    void api<{ enabled: boolean }>('auth/developer-access')
+    void api<{ enabled: boolean; configuredOrigin?: string }>('auth/developer-access')
       .then((result) => {
-        if (!cancelled) setDeveloperEnabled(result.enabled === true);
+        if (cancelled) return;
+        setDeveloperEnabled(result.enabled === true);
+        setDeveloperOrigin(
+          result.enabled === true && typeof result.configuredOrigin === 'string'
+            ? result.configuredOrigin
+            : null,
+        );
       })
       .catch(() => {});
     return () => {
@@ -457,12 +464,18 @@ export default function Home() {
                 <button
                   className="button secondary"
                   disabled={busy}
-                  onClick={() =>
+                  onClick={() => {
+                    // Navigate to the exact trusted Codespaces origin before posting.
+                    // Never relax the API's CSRF Origin check.
+                    if (developerOrigin && window.location.origin !== developerOrigin) {
+                      window.location.assign(developerOrigin);
+                      return;
+                    }
                     void perform(async () => {
                       await api('auth/developer-login', {});
                       await reload();
                       go('platform');
-                    }, false)
+                    }, false);
                   }
                 >
                   {t('developerLogin')}
