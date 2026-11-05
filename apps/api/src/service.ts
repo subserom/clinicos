@@ -38,6 +38,7 @@ export async function createOrganization(
   userId: string,
   name: string,
   branchName: string,
+  actorId: string = userId,
 ) {
   const organization = await tx.organization.create({ data: { name } });
   const organizationId = organization.id;
@@ -59,7 +60,7 @@ export async function createOrganization(
     data: { organizationId, userId, roleId: owner.id, organizationWide: true },
   });
   await tx.branch.create({ data: { organizationId, name: branchName } });
-  await audit(tx, organizationId, userId, 'organization.created', organizationId);
+  await audit(tx, organizationId, actorId, 'organization.created', organizationId);
   return organization;
 }
 
@@ -412,6 +413,64 @@ export class ClinicService {
       orderBy: { createdAt: 'desc' },
       skip: (pagination.page - 1) * 50,
       take: 50,
+    });
+  }
+  async platformClients(req: Request, page: unknown) {
+    const actor = await authenticate(this.db, req);
+    if (!actor.platformAdmin) throw new ForbiddenException();
+    const pagination = parse(contract.pageSchema, { page });
+    return this.db.organization.findMany({
+      select: {
+        id: true,
+        name: true,
+        clientType: true,
+        specialty: true,
+        createdAt: true,
+        ownerAccount: { select: { name: true, username: true } },
+        _count: { select: { branches: true, memberships: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+      skip: (pagination.page - 1) * 50,
+    });
+  }
+  async provisionClient(req: Request, body: unknown) {
+    const actor = await authenticate(this.db, req);
+    if (!actor.platformAdmin) throw new ForbiddenException();
+    const input = parse(contract.provisionClientSchema, body);
+    const passwordHash = await hashPassword(input.password);
+    return this.db.$transaction(async (tx) => {
+      const owner = await tx.user.create({
+        data: {
+          name: input.accountName,
+          username: input.username,
+          passwordHash,
+          platformAdmin: false,
+        },
+      });
+      const organization = await createOrganization(
+        tx,
+        owner.id,
+        input.organizationName,
+        input.branchName,
+        actor.id,
+      );
+      await tx.organization.update({
+        where: { id: organization.id },
+        data: {
+          clientType: input.clientType,
+          specialty: input.clientType === 'doctor' ? input.specialty : null,
+          ownerAccountId: owner.id,
+        },
+      });
+      await audit(tx, organization.id, actor.id, 'client.provisioned', owner.id);
+      return {
+        id: organization.id,
+        name: organization.name,
+        clientType: input.clientType,
+        specialty: input.clientType === 'doctor' ? input.specialty : null,
+        username: owner.username,
+      };
     });
   }
 }

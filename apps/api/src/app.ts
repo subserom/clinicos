@@ -208,6 +208,14 @@ export class ApiController {
   @Get('platform/organizations') platform(@Req() r: Request, @Query('page') page?: string) {
     return this.service.platform(r, page);
   }
+  @Get('platform/clients') clients(@Req() r: Request, @Query('page') page?: string) {
+    return this.service.platformClients(r, page);
+  }
+  @Post('platform/clients')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  provisionClient(@Req() r: Request, @Body() b: unknown) {
+    return this.service.provisionClient(r, b);
+  }
 }
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],

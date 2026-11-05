@@ -17,6 +17,7 @@ model User {
   createdAt DateTime @default(now())
   sessions Session[]
   memberships Membership[]
+  ownedClientOrganizations Organization[] @relation("ClientOwner")
 }
 model Session {
   tokenHash String @id
@@ -34,12 +35,17 @@ model Organization {
   timezone String @default("Asia/Baghdad")
   currency String @default("IQD")
   locale String @default("ar")
+  clientType String?
+  specialty String?
+  ownerAccountId String? @db.Uuid
+  ownerAccount User? @relation("ClientOwner", fields: [ownerAccountId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
   branches Branch[]
   memberships Membership[]
   roles Role[]
   invitations Invitation[]
   audits AuditLog[]
+  @@index([clientType, createdAt])
 }
 model Branch {
   id String @id @default(uuid()) @db.Uuid

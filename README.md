@@ -10,6 +10,8 @@ Temporary private-development **دخول كمطوّر** setup, safeguards and pr
 
 Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md).
 
+Platform administrators can [add doctor/practice and medical-complex clients](docs/CLIENT_ONBOARDING.md), supplying usernames, passwords and doctor specialties. Each client receives a separate organization and tenant-owner account.
+
 ## Quick start
 
 Use the existing checkout. Each Codex task is already isolated; do not create a Git worktree unless explicitly requested.
@@ -74,7 +76,7 @@ Use a separate database ending in `_demo`, apply migrations to it, then set `DEM
 
 ### Platform access
 
-An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run `npm run platform:grant -- account_name` (append `--revoke` to remove access). This grants only metadata overview; it does not add tenant memberships or expose clinical records. There is no public API to grant this flag.
+An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run `npm run platform:grant -- account_name` (append `--revoke` to remove access). This grants platform metadata administration and client provisioning; it does not add tenant memberships or expose clinical records. There is no public API to grant this flag.
 
 ## Project map
 

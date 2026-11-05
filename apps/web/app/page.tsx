@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { ar, en, type TranslationKey } from '../../../packages/localization/src';
 import { permissions, type Identity, type Workspace } from '../../../packages/contracts/src';
+import PlatformClients from './components/platform-clients';
 
 type Page =
   | 'overview'
@@ -32,6 +33,7 @@ type Page =
   | 'settings'
   | 'modules'
   | 'platform'
+  | 'clients'
   | 'audit'
   | 'invitations';
 type Member = {
@@ -495,7 +497,7 @@ export default function Home() {
     (page === 'roles' && !can('roles.manage')) ||
     (page === 'audit' && !can('audit.view')) ||
     (page === 'settings' && !can('settings.manage')) ||
-    (page === 'platform' && !identity.user.platformAdmin);
+    (['platform', 'clients'].includes(page) && !identity.user.platformAdmin);
   return (
     <div className="app-shell">
       <button
@@ -561,6 +563,13 @@ export default function Home() {
         {identity.user.platformAdmin && (
           <>
             <span className="nav-label">{t('management')}</span>
+            <button
+              className={page === 'clients' ? 'nav-link active' : 'nav-link'}
+              onClick={() => go('clients')}
+            >
+              <Users size={19} />
+              {t('clients')}
+            </button>
             <button className="nav-link" onClick={() => go('platform')}>
               <ShieldCheck size={19} />
               {t('platform')}
@@ -1154,6 +1163,9 @@ export default function Home() {
               )}
               {page === 'platform' && (
                 <Panel title={t('platform')} description={t('platformDescription')}>
+                  <button className="button primary" onClick={() => go('clients')}>
+                    {t('clients')}
+                  </button>{' '}
                   <a className="button primary" href="/doctor-preview">
                     {t('doctorPreview')}
                   </a>
@@ -1179,6 +1191,9 @@ export default function Home() {
                   </div>
                 </Panel>
               )}
+              {page === 'clients' && identity.user.platformAdmin && (
+                <PlatformClients locale={locale} />
+              )}
               {['audit', 'team', 'platform'].includes(page) && (
                 <div className="pagination">
                   <button disabled={listPage === 1} onClick={() => setListPage((p) => p - 1)}>
@@ -1198,7 +1213,7 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              {!workspace && page !== 'platform' && (
+              {!workspace && !['platform', 'clients'].includes(page) && (
                 <Panel title={t('accept')} description={t('acceptDescription')}>
                   {acceptForm}
                   <button className="text-button" onClick={() => setNewWorkspace((v) => !v)}>

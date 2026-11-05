@@ -1331,3 +1331,70 @@ legend {
   padding-top: 18px;
   border-top: 1px dashed var(--border);
 }
+.clients-area > .section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.clients-area .section-heading p {
+  color: var(--muted);
+  line-height: 1.8;
+}
+.clients-area .section-heading .button {
+  flex-shrink: 0;
+}
+.client-kind {
+  display: flex;
+  gap: 16px;
+  border: 0;
+  padding: 0;
+  margin: 18px 0;
+}
+.client-kind legend {
+  margin-bottom: 12px;
+}
+.client-kind label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 18px;
+  flex: 1;
+  cursor: pointer;
+}
+.client-kind label:has(input:checked) {
+  border-color: var(--green);
+  background: #edf7f1;
+}
+.client-kind input {
+  width: auto;
+  accent-color: var(--green);
+}
+.client-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.client-form .button {
+  margin-top: 20px;
+}
+.clients-area td small {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+}
+@media (max-width: 700px) {
+  .clients-area > .section-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .client-fields {
+    grid-template-columns: 1fr;
+  }
+  .client-kind {
+    flex-direction: column;
+  }
+}

@@ -28,6 +28,35 @@ export const registerSchema = z.strictObject({
 });
 export const loginSchema = z.strictObject({ username, password });
 export const signupSchema = z.strictObject({ name, username, password });
+export const provisionClientSchema = z
+  .strictObject({
+    clientType: z.enum(['doctor', 'medical_complex']),
+    organizationName: name,
+    accountName: name,
+    username,
+    password,
+    branchName: name,
+    specialty: z.string().trim().max(120).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.clientType === 'doctor' && (!value.specialty || value.specialty.length < 2))
+      ctx.addIssue({ code: 'custom', path: ['specialty'], message: 'Choose or enter a specialty' });
+    if (value.clientType === 'medical_complex' && value.specialty)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['specialty'],
+        message: 'Specialty belongs to individual doctor accounts',
+      });
+  });
+export type PlatformClientView = {
+  id: string;
+  name: string;
+  clientType: string | null;
+  specialty: string | null;
+  createdAt: string;
+  ownerAccount: { name: string; username: string | null } | null;
+  _count: { branches: number; memberships: number };
+};
 export const organizationSchema = z.strictObject({ name, branchName: name });
 export const branchSchema = z.strictObject({
   name,
