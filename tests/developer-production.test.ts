@@ -38,6 +38,17 @@ it('keeps normal HTTPS authentication operational in production while the develo
     enabled: false,
   });
   await endpoint().send({}).expect(404);
+  await request(app.getHttpServer())
+    .post('/api/auth/login')
+    .set('Origin', 'https://wrong.example.test')
+    .set('X-Clinicos-CSRF', '1')
+    .send({ username: 'hasn', password: 'testpass' })
+    .expect(403);
+  await request(app.getHttpServer())
+    .post('/api/auth/login')
+    .set('X-Clinicos-CSRF', '1')
+    .send({ username: 'hasn', password: 'testpass' })
+    .expect(403);
   const normal = await request(app.getHttpServer())
     .post('/api/auth/register')
     .set('Origin', origin)

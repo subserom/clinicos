@@ -44,7 +44,7 @@ it('advertises only the canonical Codespaces address from trusted metadata', asy
   const result = await request(app.getHttpServer()).get('/api/auth/developer-access').expect(200);
   expect(result.body).toEqual({ enabled: true, configuredOrigin: expected });
 });
-it('accepts the configured forwarded Origin with CSRF, rejects localhost and other Codespaces', async () => {
+it('accepts private-development browser aliases while retaining the CSRF header', async () => {
   await request(app.getHttpServer())
     .post('/api/auth/login')
     .set('Origin', expected)
@@ -61,17 +61,17 @@ it('accepts the configured forwarded Origin with CSRF, rejects localhost and oth
       .set('Origin', wrong)
       .set('X-Clinicos-CSRF', '1')
       .set('X-Forwarded-Host', 'clinic-demo-ab123-3000.app.github.dev')
-      .send({})
-      .expect(403);
-    expect(r.body.code).toBe('CSRF_ORIGIN');
+      .send({ username: 'absent', password: 'wrong' })
+      .expect(401);
+    expect(r.headers['set-cookie']).toBeUndefined();
   }
 });
-it('still rejects missing Origin, missing CSRF and non-JSON requests', async () => {
+it('still rejects missing CSRF and non-JSON requests', async () => {
   await request(app.getHttpServer())
     .post('/api/auth/login')
     .set('X-Clinicos-CSRF', '1')
-    .send({})
-    .expect(403);
+    .send({ username: 'absent', password: 'wrong' })
+    .expect(401);
   await request(app.getHttpServer())
     .post('/api/auth/login')
     .set('Origin', expected)

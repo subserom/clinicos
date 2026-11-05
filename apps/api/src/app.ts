@@ -218,6 +218,9 @@ class AppModule {}
 export async function createApp() {
   assertDeveloperConfiguration();
   const appOrigin = resolveAppOrigin();
+  // Private development may use different forwarded browser addresses. Keep JSON/custom-header
+  // CSRF enforcement; production and test continue to require the exact configured Origin.
+  const enforceExactOrigin = process.env.NODE_ENV !== 'development';
   if (
     process.env.NODE_ENV === 'production' &&
     (process.env.COOKIE_SECURE !== 'true' || !appOrigin.startsWith('https://'))
@@ -235,7 +238,7 @@ export async function createApp() {
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-      if (req.headers.origin !== appOrigin) {
+      if (enforceExactOrigin && req.headers.origin !== appOrigin) {
         res.status(403).json({ code: 'CSRF_ORIGIN', message: 'Invalid request origin' });
         return;
       }

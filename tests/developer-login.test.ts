@@ -71,7 +71,7 @@ it('creates only the configured synthetic admin with a hashed, revocable normal 
   await post('auth/logout', cookie).send({}).expect(201);
   await get('auth/me', cookie).expect(401);
 });
-it('does not grant tenant access, or bypass CSRF/JSON/origin checks', async () => {
+it('does not grant tenant access or bypass JSON/custom-header CSRF checks', async () => {
   const normal = cookieOf(
     await post('auth/register')
       .send({
@@ -94,10 +94,10 @@ it('does not grant tenant access, or bypass CSRF/JSON/origin checks', async () =
     .expect(403);
   await request(app.getHttpServer())
     .post('/api/auth/developer-login')
-    .set('Origin', 'https://evil.example')
+    .set('Origin', 'https://development-alias.example.test')
     .set('X-Clinicos-CSRF', '1')
     .send({})
-    .expect(403);
+    .expect(201);
   await request(app.getHttpServer())
     .post('/api/auth/developer-login')
     .set('Origin', origin)

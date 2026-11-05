@@ -189,17 +189,6 @@ export default function Home() {
   }, []);
   useEffect(() => {
     if (process.env.NODE_ENV !== 'development') return;
-    // Normal password login needs the canonical address too, even when developer access is off.
-    void api<{ configuredOrigin?: string }>('auth/browser-origin')
-      .then((result) => {
-        if (result.configuredOrigin && window.location.origin !== result.configuredOrigin) {
-          window.location.replace(result.configuredOrigin);
-        }
-      })
-      .catch(() => {});
-  }, []);
-  useEffect(() => {
-    if (process.env.NODE_ENV !== 'development') return;
     let cancelled = false;
     void api<{ enabled: boolean; configuredOrigin?: string }>('auth/developer-access')
       .then((result) => {
@@ -441,16 +430,6 @@ export default function Home() {
               onSubmit={(e) => {
                 const v = data(e);
                 void perform(async () => {
-                  if (process.env.NODE_ENV === 'development') {
-                    const config = await api<{ configuredOrigin?: string }>('auth/browser-origin');
-                    if (
-                      config.configuredOrigin &&
-                      window.location.origin !== config.configuredOrigin
-                    ) {
-                      window.location.replace(config.configuredOrigin);
-                      return;
-                    }
-                  }
                   if (mode === 'login')
                     await api('auth/login', { username: v.username, password: v.password });
                   else if (mode === 'register') await api('auth/register', v);
