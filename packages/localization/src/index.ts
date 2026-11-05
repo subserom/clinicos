@@ -1,4 +1,5 @@
 export const en = {
+  doctorPreview: 'Preview doctor workspace',
   developerLogin: 'Developer login',
   developerLoginNotice:
     'Temporary synthetic developer access. Private development environments only.',
@@ -151,6 +152,7 @@ export const en = {
   'audit.view': 'View audit trail',
 };
 export const ar: Record<keyof typeof en, string> = {
+  doctorPreview: 'معاينة واجهة الطبيب',
   developerLogin: 'دخول كمطوّر',
   developerLoginNotice: 'وصول مؤقت لحساب مطوّر تجريبي. لبيئات التطوير الخاصة فقط.',
   originMismatch:

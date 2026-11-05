@@ -1154,6 +1154,9 @@ export default function Home() {
               )}
               {page === 'platform' && (
                 <Panel title={t('platform')} description={t('platformDescription')}>
+                  <a className="button primary" href="/doctor-preview">
+                    {t('doctorPreview')}
+                  </a>
                   <div className="table-wrap">
                     <table>
                       <thead>

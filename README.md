@@ -4,6 +4,8 @@ Arabic-first, English-capable healthcare SaaS. **Current increment: development 
 
 For browser-based review and current GitHub/preview status, see [docs/REVIEW.md](docs/REVIEW.md).
 
+The admin-only [doctor workspace preview](docs/DOCTOR_PREVIEW.md) is available at `/doctor-preview`, with clearly labeled synthetic data and disabled clinical actions.
+
 Temporary private-development **دخول كمطوّر** setup, safeguards and pre-launch removal steps are in [docs/DEVELOPER_LOGIN.md](docs/DEVELOPER_LOGIN.md). It is disabled by default, cannot run in production, and is separate from the [Codespaces Origin fix](docs/CODESPACES_ORIGIN.md).
 
 Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md).
