@@ -122,7 +122,10 @@ export class ApiController {
     return this.service.me(r);
   }
   @Get('auth/developer-access') developerAccess() {
-    return { enabled: !!developerDemoEmail() };
+    const enabled = !!developerDemoEmail();
+    return enabled && process.env.CODESPACES === 'true'
+      ? { enabled, configuredOrigin: resolveAppOrigin() }
+      : { enabled };
   }
   @Post('auth/developer-login')
   @Throttle({ default: { limit: 10, ttl: 60000 } })
