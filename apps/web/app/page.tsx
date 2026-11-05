@@ -50,7 +50,10 @@ type PlatformRow = {
   _count: { branches: number; memberships: number };
 };
 class ApiError extends Error {
-  constructor(readonly status: number) {
+  constructor(
+    readonly status: number,
+    readonly code?: 'CSRF_ORIGIN',
+  ) {
     super('API request failed');
   }
 }
@@ -62,7 +65,14 @@ async function api<T>(path: string, body?: unknown, method?: string): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body),
     cache: 'no-store',
   });
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const error: unknown = await response.json().catch(() => null);
+    const code =
+      error && typeof error === 'object' && 'code' in error && error.code === 'CSRF_ORIGIN'
+        ? 'CSRF_ORIGIN'
+        : undefined;
+    throw new ApiError(response.status, code);
+  }
   return response.json() as Promise<T>;
 }
 function Field({
@@ -181,17 +191,19 @@ export default function Home() {
   const showError = useCallback(
     (e: unknown) => {
       const key =
-        e instanceof ApiError
-          ? e.status === 400
-            ? 'invalid'
-            : e.status === 403
-              ? 'forbidden'
-              : e.status === 409
-                ? 'conflict'
-                : e.status === 401
-                  ? 'unauthenticated'
-                  : 'error'
-          : 'error';
+        e instanceof ApiError && e.code === 'CSRF_ORIGIN'
+          ? 'originMismatch'
+          : e instanceof ApiError
+            ? e.status === 400
+              ? 'invalid'
+              : e.status === 403
+                ? 'forbidden'
+                : e.status === 409
+                  ? 'conflict'
+                  : e.status === 401
+                    ? 'unauthenticated'
+                    : 'error'
+            : 'error';
       setError((locale === 'ar' ? ar : en)[key]);
       if (e instanceof ApiError && e.status === 401) setIdentity(null);
     },

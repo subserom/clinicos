@@ -1,5 +1,11 @@
 import type { NextConfig } from 'next';
+import { resolveAppOrigin } from '../../packages/config/src/origin';
+const codespacesOrigin =
+  process.env.NODE_ENV === 'development' && process.env.CODESPACES === 'true'
+    ? resolveAppOrigin()
+    : undefined;
 const config: NextConfig = {
+  ...(codespacesOrigin ? { allowedDevOrigins: [new URL(codespacesOrigin).hostname] } : {}),
   poweredByHeader: false,
   async rewrites() {
     return [

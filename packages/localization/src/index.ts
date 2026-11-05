@@ -1,4 +1,6 @@
 export const en = {
+  originMismatch:
+    'This address does not match the configured workspace. Open the configured browser URL and try again.',
   administrativeEvent: 'Administrative event',
   'organization.created': 'Organization created',
   'branch.created': 'Branch added',
@@ -145,6 +147,8 @@ export const en = {
   'audit.view': 'View audit trail',
 };
 export const ar: Record<keyof typeof en, string> = {
+  originMismatch:
+    'عنوان الصفحة لا يطابق مساحة العمل المهيأة. افتح رابط المتصفح المهيأ وحاول مجدداً.',
   administrativeEvent: 'حدث إداري',
   'organization.created': 'إنشاء المؤسسة',
   'branch.created': 'إضافة فرع',
