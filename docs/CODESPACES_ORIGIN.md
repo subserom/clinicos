@@ -10,6 +10,8 @@ The API now resolves **one exact canonical origin** at startup:
 
 No request `Host`, `Forwarded`, `X-Forwarded-Host`, arbitrary Codespaces subdomain or reflected Origin grants trust. Missing/wrong Origin still receives 403 (`CSRF_ORIGIN`). The custom CSRF header and JSON content type are independently mandatory. HTTPS origins use Secure cookies, including development Codespaces. Next's development-server origin configuration is limited to that same exact configured hostname.
 
+The temporary developer-login screen obtains the canonical Codespaces address from a development-only API response and navigates to it before submitting the login request if the browser origin differs. This keeps exact-Origin CSRF enforcement intact. Restart the API and web processes after updating the branch. If a mismatch persists on the canonical URL, inspect the Origin header arriving at the API through the Next.js proxy.
+
 Run `npm run dev` (the API dev script explicitly sets NODE_ENV). For a custom port, set `WEB_PORT` to the browser-facing Next port and configure Next to use the same port. For a different forwarded hostname, set `APP_ORIGIN` to its exact HTTPS origin without a path. Restart the API after changing origin configuration; access the app through the Next port, not the API port. Do not add wildcard CORS, remove Origin validation or disable the CSRF header to fix a 403.
 
 ## Private ports
