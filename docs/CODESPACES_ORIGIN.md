@@ -4,8 +4,8 @@ The API previously compared the browser's `Origin` directly with a raw `APP_ORIG
 
 The API now resolves **one exact canonical origin** at startup:
 
-- An explicit non-loopback `APP_ORIGIN` wins; only HTTP(S) origins without credentials, paths, query, fragment or wildcards are accepted.
-- In `NODE_ENV=development` and `CODESPACES=true`, a missing/loopback default is replaced by the exact HTTPS URL from trusted `CODESPACE_NAME`, `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` (default `app.github.dev`) and `WEB_PORT` (default `3000`) environment metadata.
+- An explicit custom-domain `APP_ORIGIN` wins; only HTTP(S) origins without credentials, paths, query, fragment or wildcards are accepted.
+- In `NODE_ENV=development` and `CODESPACES=true`, a missing/loopback **or stale Codespaces-forwarded** `APP_ORIGIN` is replaced by the exact HTTPS URL from trusted `CODESPACE_NAME`, `GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN` (default `app.github.dev`) and `WEB_PORT` (default `3000`) environment metadata. The forwarded origin is not taken from incoming request headers.
 - Outside that case, explicit `APP_ORIGIN` is required. Production never derives trust from Codespaces metadata and still requires HTTPS and `COOKIE_SECURE=true`.
 
 No request `Host`, `Forwarded`, `X-Forwarded-Host`, arbitrary Codespaces subdomain or reflected Origin grants trust. Missing/wrong Origin still receives 403 (`CSRF_ORIGIN`). The custom CSRF header and JSON content type are independently mandatory. HTTPS origins use Secure cookies, including development Codespaces. Next's development-server origin configuration is limited to that same exact configured hostname.
