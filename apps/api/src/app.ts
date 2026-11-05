@@ -1,0 +1,240 @@
+import 'reflect-metadata';
+import {
+  ArgumentsHost,
+  Body,
+  Catch,
+  Controller,
+  ExceptionFilter,
+  Get,
+  HttpException,
+  Inject,
+  Module,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import { APP_GUARD, NestFactory } from '@nestjs/core';
+import { ExpressAdapter } from '@nestjs/platform-express';
+import { Throttle, ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { ApiBody, ApiCookieAuth, ApiHeader, DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Prisma } from '@prisma/client';
+import cookieParser from 'cookie-parser';
+import helmet from 'helmet';
+import type { Request, Response, NextFunction } from 'express';
+import { ClinicService } from './service';
+
+@Catch()
+class SafeErrors implements ExceptionFilter {
+  catch(error: unknown, host: ArgumentsHost) {
+    const res = host.switchToHttp().getResponse<Response>();
+    if (error instanceof HttpException) {
+      res.status(error.getStatus()).json(error.getResponse());
+      return;
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      res.status(409).json({ code: 'CONFLICT', message: 'Record already exists' });
+      return;
+    }
+    // Avoid logging errors which can include SQL parameters, credentials, or medical data.
+    console.error(
+      JSON.stringify({
+        event: 'request.failed',
+        type: error instanceof Error ? error.name : 'unknown',
+      }),
+    );
+    res.status(500).json({ code: 'INTERNAL', message: 'Request failed' });
+  }
+}
+@ApiCookieAuth('session')
+@ApiHeader({ name: 'X-Clinicos-CSRF', description: 'Required value: 1 on mutations' })
+@Controller('api')
+export class ApiController {
+  constructor(@Inject(ClinicService) private readonly service: ClinicService) {}
+  private cookie(res: Response, raw: string) {
+    res.cookie('clinicos_session', raw, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.COOKIE_SECURE === 'true',
+      path: '/',
+      maxAge: 12 * 60 * 60 * 1000,
+    });
+  }
+  @Get('health') async health() {
+    await this.service.db.$queryRaw`SELECT 1`;
+    return { status: 'ok' };
+  }
+  @Post('auth/register')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['name', 'email', 'password', 'organizationName', 'branchName'],
+      properties: Object.fromEntries(
+        ['name', 'email', 'password', 'organizationName', 'branchName'].map((k) => [
+          k,
+          { type: 'string' },
+        ]),
+      ),
+    },
+  })
+  async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.cookie(res, await this.service.register(body));
+    return { ok: true };
+  }
+  @Post('auth/signup')
+  @Throttle({ default: { limit: 8, ttl: 60000 } })
+  async signup(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.cookie(res, await this.service.signup(body));
+    return { ok: true };
+  }
+  @Post('auth/login')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['email', 'password'],
+      properties: { email: { type: 'string' }, password: { type: 'string' } },
+    },
+  })
+  async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    this.cookie(res, await this.service.login(body));
+    return { ok: true };
+  }
+  @Post('auth/logout') async logout(
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    await this.service.logout(req);
+    res.clearCookie('clinicos_session', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.COOKIE_SECURE === 'true',
+    });
+    return { ok: true };
+  }
+  @Get('auth/me') me(@Req() r: Request) {
+    return this.service.me(r);
+  }
+  @Post('organizations') organization(@Req() r: Request, @Body() b: unknown) {
+    return this.service.organization(r, b);
+  }
+  @Get('organizations/:id/dashboard') dashboard(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Query('branchId') branch?: string,
+  ) {
+    return this.service.dashboard(r, id, branch);
+  }
+  @Get('organizations/:id/branches') branches(@Req() r: Request, @Param('id') id: string) {
+    return this.service.branches(r, id);
+  }
+  @Post('organizations/:id/branches') branch(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.service.branches(r, id, b);
+  }
+  @Get('organizations/:id/roles') roles(@Req() r: Request, @Param('id') id: string) {
+    return this.service.roles(r, id);
+  }
+  @Post('organizations/:id/roles') role(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.service.roles(r, id, b);
+  }
+  @Get('organizations/:id/members') members(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+  ) {
+    return this.service.members(r, id, page);
+  }
+  @Patch('organizations/:id/members/:memberId') updateMember(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Param('memberId') memberId: string,
+    @Body() b: unknown,
+  ) {
+    return this.service.updateMember(r, id, memberId, b);
+  }
+  @Post('organizations/:id/invitations') invite(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.service.invite(r, id, b);
+  }
+  @Post('invitations/accept') accept(@Req() r: Request, @Body() b: unknown) {
+    return this.service.accept(r, b);
+  }
+  @Patch('organizations/:id/settings') settings(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Body() b: unknown,
+  ) {
+    return this.service.settings(r, id, b);
+  }
+  @Get('organizations/:id/audit') audit(
+    @Req() r: Request,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+  ) {
+    return this.service.audits(r, id, page);
+  }
+  @Get('platform/organizations') platform(@Req() r: Request, @Query('page') page?: string) {
+    return this.service.platform(r, page);
+  }
+}
+@Module({
+  imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
+  controllers: [ApiController],
+  providers: [ClinicService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+})
+class AppModule {}
+export async function createApp() {
+  if (!process.env.APP_ORIGIN) throw new Error('APP_ORIGIN required');
+  if (
+    process.env.NODE_ENV === 'production' &&
+    (process.env.COOKIE_SECURE !== 'true' || !process.env.APP_ORIGIN.startsWith('https://'))
+  )
+    throw new Error('Production requires HTTPS and secure cookies');
+  const app = await NestFactory.create(AppModule, new ExpressAdapter(), {
+    logger: false,
+    bodyParser: false,
+    abortOnError: false,
+  });
+  const express = await import('express');
+  app.use(helmet());
+  app.use(cookieParser());
+  app.use(express.json({ limit: '32kb' }));
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'no-store');
+    if (
+      !['GET', 'HEAD', 'OPTIONS'].includes(req.method) &&
+      (req.headers.origin !== process.env.APP_ORIGIN ||
+        req.headers['x-clinicos-csrf'] !== '1' ||
+        !req.is('application/json'))
+    ) {
+      res.status(403).json({ code: 'CSRF', message: 'Invalid request origin' });
+      return;
+    }
+    next();
+  });
+  app.useGlobalFilters(new SafeErrors());
+  const config = new DocumentBuilder()
+    .setTitle('ClinicOS foundation API')
+    .setVersion('0.1.0')
+    .addCookieAuth('clinicos_session', { type: 'apiKey', in: 'cookie' }, 'session')
+    .build();
+  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
+  app.enableShutdownHooks();
+  await app.init();
+  return app;
+}

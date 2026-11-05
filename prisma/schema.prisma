@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+  engineType = "client"
+}
+datasource db {
+  provider = "postgresql"
+  url = env("DATABASE_URL")
+}
+model User {
+  id String @id @default(uuid()) @db.Uuid
+  email String @unique
+  name String
+  passwordHash String
+  platformAdmin Boolean @default(false)
+  createdAt DateTime @default(now())
+  sessions Session[]
+  memberships Membership[]
+}
+model Session {
+  tokenHash String @id
+  userId String @db.Uuid
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([userId])
+  @@index([expiresAt])
+}
+model Organization {
+  id String @id @default(uuid()) @db.Uuid
+  name String
+  timezone String @default("Asia/Baghdad")
+  currency String @default("IQD")
+  locale String @default("ar")
+  createdAt DateTime @default(now())
+  branches Branch[]
+  memberships Membership[]
+  roles Role[]
+  invitations Invitation[]
+  audits AuditLog[]
+}
+model Branch {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name String
+  address String @default("")
+  createdAt DateTime @default(now())
+  memberships MembershipBranch[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+}
+model Role {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  name String
+  systemKey String?
+  permissions String[]
+  memberships Membership[]
+  invitations Invitation[]
+  @@unique([organizationId, id])
+  @@unique([organizationId, name])
+  @@unique([organizationId, systemKey])
+}
+model Membership {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  userId String @db.Uuid
+  roleId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+  role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  organizationWide Boolean @default(false)
+  active Boolean @default(true)
+  createdAt DateTime @default(now())
+  branches MembershipBranch[]
+  @@unique([organizationId, userId])
+  @@unique([organizationId, id])
+  @@index([userId, active])
+}
+model MembershipBranch {
+  organizationId String @db.Uuid
+  membershipId String @db.Uuid
+  branchId String @db.Uuid
+  membership Membership @relation(fields: [organizationId, membershipId], references: [organizationId, id], onDelete: Cascade)
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  @@id([membershipId, branchId])
+  @@index([organizationId, branchId])
+}
+model Invitation {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  roleId String @db.Uuid
+  role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  email String
+  tokenHash String @unique
+  branchIds String[] @db.Uuid
+  organizationWide Boolean @default(false)
+  expiresAt DateTime
+  acceptedAt DateTime?
+  createdAt DateTime @default(now())
+  @@index([organizationId, expiresAt])
+}
+model AuditLog {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actorId String @db.Uuid
+  action String
+  targetId String
+  createdAt DateTime @default(now())
+  @@index([organizationId, createdAt])
+}

@@ -1,0 +1,7 @@
+package-lock.json
+node_modules
+.next
+dist
+test-results
+playwright-report
+prisma/migrations

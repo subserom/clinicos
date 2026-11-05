@@ -1,0 +1,370 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { Prisma, PrismaClient } from '@prisma/client';
+import type { Request } from 'express';
+import { z } from 'zod';
+import * as contract from '../../../packages/contracts/src';
+import { authenticate, authorize, digest, hashPassword, token, verifyPassword } from './security';
+import { database } from './database';
+
+export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (!result.success)
+    throw new BadRequestException({
+      code: 'VALIDATION',
+      message: 'Invalid input',
+      fields: result.error.issues.map((i) => i.path.join('.')),
+    });
+  return result.data;
+}
+export function audit(
+  tx: Prisma.TransactionClient,
+  organizationId: string,
+  actorId: string,
+  action: string,
+  targetId: string,
+) {
+  return tx.auditLog.create({ data: { organizationId, actorId, action, targetId } });
+}
+export async function createOrganization(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  name: string,
+  branchName: string,
+) {
+  const organization = await tx.organization.create({ data: { name } });
+  const organizationId = organization.id;
+  const roles = [
+    { name: 'Owner', systemKey: 'owner', permissions: [...contract.permissions] },
+    {
+      name: 'Administrator',
+      systemKey: 'admin',
+      permissions: contract.permissions.filter((p) => p !== 'roles.manage'),
+    },
+    { name: 'Receptionist', systemKey: 'receptionist', permissions: ['workspace.view'] },
+    { name: 'Auditor', systemKey: 'auditor', permissions: ['workspace.view', 'audit.view'] },
+  ];
+  for (const role of roles) await tx.role.create({ data: { ...role, organizationId } });
+  const owner = await tx.role.findUniqueOrThrow({
+    where: { organizationId_systemKey: { organizationId, systemKey: 'owner' } },
+  });
+  await tx.membership.create({
+    data: { organizationId, userId, roleId: owner.id, organizationWide: true },
+  });
+  await tx.branch.create({ data: { organizationId, name: branchName } });
+  await audit(tx, organizationId, userId, 'organization.created', organizationId);
+  return organization;
+}
+
+@Injectable()
+export class ClinicService {
+  readonly db = database();
+  async onModuleDestroy() {
+    await this.db.$disconnect();
+  }
+  async newSession(userId: string) {
+    const raw = token();
+    await this.db.session.create({
+      data: {
+        tokenHash: digest(raw),
+        userId,
+        expiresAt: new Date(Date.now() + 12 * 60 * 60 * 1000),
+      },
+    });
+    return raw;
+  }
+  async register(body: unknown) {
+    const input = parse(contract.registerSchema, body);
+    const passwordHash = await hashPassword(input.password);
+    const user = await this.db.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: { name: input.name, email: input.email, passwordHash },
+      });
+      await createOrganization(tx, user.id, input.organizationName, input.branchName);
+      return user;
+    });
+    return this.newSession(user.id);
+  }
+  async login(body: unknown) {
+    const input = parse(contract.loginSchema, body);
+    const user = await this.db.user.findUnique({ where: { email: input.email } });
+    // Equal-cost dummy scrypt for unknown accounts.
+    const valid = await verifyPassword(
+      input.password,
+      user?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`,
+    );
+    if (!user || !valid) throw new UnauthorizedException('Invalid credentials');
+    return this.newSession(user.id);
+  }
+  async signup(body: unknown) {
+    const input = parse(contract.signupSchema, body);
+    const user = await this.db.user.create({
+      data: {
+        name: input.name,
+        email: input.email,
+        passwordHash: await hashPassword(input.password),
+      },
+    });
+    return this.newSession(user.id);
+  }
+  async logout(req: Request) {
+    const raw = req.cookies?.clinicos_session;
+    if (typeof raw === 'string')
+      await this.db.session.deleteMany({ where: { tokenHash: digest(raw) } });
+  }
+  async me(req: Request): Promise<contract.Identity> {
+    const user = await authenticate(this.db, req);
+    const memberships = await this.db.membership.findMany({
+      where: { userId: user.id, active: true },
+      include: {
+        role: true,
+        branches: true,
+        organization: { include: { branches: { orderBy: { createdAt: 'asc' } } } },
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+    return {
+      user: { id: user.id, name: user.name, email: user.email, platformAdmin: user.platformAdmin },
+      workspaces: memberships.map((m) => ({
+        id: m.organizationId,
+        name: m.organization.name,
+        timezone: m.organization.timezone,
+        currency: m.organization.currency,
+        locale: m.organization.locale,
+        roleName: m.role.name,
+        permissions: m.role.permissions,
+        organizationWide: m.organizationWide,
+        branches: m.organization.branches
+          .filter((b) => m.organizationWide || m.branches.some((g) => g.branchId === b.id))
+          .map((b) => ({ id: b.id, name: b.name, address: b.address })),
+      })),
+    };
+  }
+  async organization(req: Request, body: unknown) {
+    const user = await authenticate(this.db, req);
+    const input = parse(contract.organizationSchema, body);
+    return this.db.$transaction((tx) =>
+      createOrganization(tx, user.id, input.name, input.branchName),
+    );
+  }
+  async branches(req: Request, id: string, body?: unknown) {
+    const { user, membership } = await authorize(
+      this.db,
+      req,
+      id,
+      body === undefined ? 'workspace.view' : 'branches.manage',
+    );
+    if (body === undefined)
+      return this.db.branch.findMany({
+        where: {
+          organizationId: id,
+          ...(!membership.organizationWide
+            ? { id: { in: membership.branches.map((b) => b.branchId) } }
+            : {}),
+        },
+        orderBy: { createdAt: 'asc' },
+      });
+    const input = parse(contract.branchSchema, body);
+    return this.db.$transaction(async (tx) => {
+      const branch = await tx.branch.create({ data: { ...input, organizationId: id } });
+      await audit(tx, id, user.id, 'branch.created', branch.id);
+      return branch;
+    });
+  }
+  async dashboard(req: Request, id: string, branch?: string) {
+    const { membership } = await authorize(this.db, req, id, 'workspace.view', branch);
+    if (branch) {
+      parse(z.uuid(), branch);
+      if (!(await this.db.branch.findFirst({ where: { organizationId: id, id: branch } })))
+        throw new NotFoundException();
+    }
+    const branchFilter = branch
+      ? { id: branch }
+      : !membership.organizationWide
+        ? { id: { in: membership.branches.map((b) => b.branchId) } }
+        : {};
+    const branches = await this.db.branch.count({ where: { organizationId: id, ...branchFilter } });
+    const members = await this.db.membership.count({
+      where: {
+        organizationId: id,
+        active: true,
+        ...(branch
+          ? { OR: [{ organizationWide: true }, { branches: { some: { branchId: branch } } }] }
+          : !membership.organizationWide
+            ? {
+                OR: [
+                  { organizationWide: true },
+                  {
+                    branches: {
+                      some: { branchId: { in: membership.branches.map((b) => b.branchId) } },
+                    },
+                  },
+                ],
+              }
+            : {}),
+      },
+    });
+    return { branches, members, clinicalMetricsAvailable: false, financialMetricsAvailable: false };
+  }
+  async roles(req: Request, id: string, body?: unknown) {
+    const { user, membership } = await authorize(
+      this.db,
+      req,
+      id,
+      body === undefined ? 'staff.manage' : 'roles.manage',
+    );
+    if (body === undefined)
+      return this.db.role.findMany({ where: { organizationId: id }, orderBy: { name: 'asc' } });
+    const input = parse(contract.roleSchema, body);
+    if (input.permissions.some((p) => !membership.role.permissions.includes(p)))
+      throw new ForbiddenException();
+    return this.db.$transaction(async (tx) => {
+      const role = await tx.role.create({ data: { ...input, organizationId: id } });
+      await audit(tx, id, user.id, 'role.created', role.id);
+      return role;
+    });
+  }
+  async members(req: Request, id: string, page: unknown) {
+    await authorize(this.db, req, id, 'staff.manage');
+    const pagination = parse(contract.pageSchema, { page });
+    return this.db.membership.findMany({
+      where: { organizationId: id },
+      select: {
+        id: true,
+        active: true,
+        organizationWide: true,
+        role: { select: { name: true, systemKey: true } },
+        user: { select: { name: true, email: true } },
+        branches: { select: { branchId: true } },
+      },
+      skip: (pagination.page - 1) * 50,
+      take: 50,
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+  async updateMember(req: Request, id: string, memberId: string, body: unknown) {
+    const { user, membership } = await authorize(this.db, req, id, 'staff.manage');
+    parse(z.uuid(), memberId);
+    const input = parse(contract.memberSchema, body);
+    return this.db.$transaction(async (tx) => {
+      const member = await tx.membership.findFirst({
+        where: { id: memberId, organizationId: id },
+        include: { role: true },
+      });
+      if (!member) throw new NotFoundException();
+      if (
+        member.role.systemKey === 'owner' ||
+        member.userId === user.id ||
+        member.role.permissions.some((p) => !membership.role.permissions.includes(p))
+      )
+        throw new ForbiddenException();
+      await tx.membership.update({ where: { id: member.id }, data: input });
+      await audit(tx, id, user.id, 'membership.updated', member.id);
+      return { ok: true };
+    });
+  }
+  async invite(req: Request, id: string, body: unknown) {
+    const { user, membership } = await authorize(this.db, req, id, 'staff.manage');
+    const input = parse(contract.inviteSchema, body);
+    const raw = token();
+    await this.db.$transaction(async (tx) => {
+      const role = await tx.role.findFirst({ where: { organizationId: id, id: input.roleId } });
+      if (
+        !role ||
+        role.systemKey === 'owner' ||
+        role.permissions.some((p) => !membership.role.permissions.includes(p))
+      )
+        throw new ForbiddenException();
+      const ids = [...new Set(input.branchIds)];
+      if (
+        (await tx.branch.count({ where: { organizationId: id, id: { in: ids } } })) !== ids.length
+      )
+        throw new ForbiddenException();
+      const invitation = await tx.invitation.create({
+        data: {
+          ...input,
+          branchIds: ids,
+          organizationId: id,
+          tokenHash: digest(raw),
+          expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+        },
+      });
+      await audit(tx, id, user.id, 'invitation.created', invitation.id);
+    });
+    return { token: raw }; // Returned once to the administrator; never persisted or logged in plaintext.
+  }
+  async accept(req: Request, body: unknown) {
+    const user = await authenticate(this.db, req);
+    const { token: raw } = parse(contract.acceptSchema, body);
+    return this.db.$transaction(async (tx) => {
+      const invitation = await tx.invitation.findUnique({ where: { tokenHash: digest(raw) } });
+      if (
+        !invitation ||
+        invitation.email !== user.email ||
+        invitation.acceptedAt ||
+        invitation.expiresAt <= new Date()
+      )
+        throw new BadRequestException();
+      const consumed = await tx.invitation.updateMany({
+        where: { id: invitation.id, acceptedAt: null, expiresAt: { gt: new Date() } },
+        data: { acceptedAt: new Date() },
+      });
+      if (consumed.count !== 1) throw new ConflictException();
+      const member = await tx.membership.create({
+        data: {
+          userId: user.id,
+          organizationId: invitation.organizationId,
+          roleId: invitation.roleId,
+          organizationWide: invitation.organizationWide,
+        },
+      });
+      for (const branchId of invitation.branchIds)
+        await tx.membershipBranch.create({
+          data: { organizationId: invitation.organizationId, membershipId: member.id, branchId },
+        });
+      await audit(tx, invitation.organizationId, user.id, 'invitation.accepted', invitation.id);
+      return { ok: true };
+    });
+  }
+  async settings(req: Request, id: string, body: unknown) {
+    const { user } = await authorize(this.db, req, id, 'settings.manage');
+    const input = parse(contract.settingsSchema, body);
+    return this.db.$transaction(async (tx) => {
+      const updated = await tx.organization.update({ where: { id }, data: input });
+      await audit(tx, id, user.id, 'settings.updated', id);
+      return updated;
+    });
+  }
+  async audits(req: Request, id: string, page: unknown) {
+    await authorize(this.db, req, id, 'audit.view');
+    const pagination = parse(contract.pageSchema, { page });
+    return this.db.auditLog.findMany({
+      where: { organizationId: id },
+      orderBy: { createdAt: 'desc' },
+      skip: (pagination.page - 1) * 50,
+      take: 50,
+    });
+  }
+  async platform(req: Request, page: unknown) {
+    const user = await authenticate(this.db, req);
+    if (!user.platformAdmin) throw new ForbiddenException();
+    const pagination = parse(contract.pageSchema, { page });
+    return this.db.organization.findMany({
+      select: {
+        id: true,
+        name: true,
+        createdAt: true,
+        _count: { select: { branches: true, memberships: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      skip: (pagination.page - 1) * 50,
+      take: 50,
+    });
+  }
+}

@@ -1,0 +1,43 @@
+name: Foundation checks
+on: [push, pull_request]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_USER: clinicos
+          POSTGRES_PASSWORD: ci_only
+          POSTGRES_DB: clinicos_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U clinicos -d clinicos_test"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgresql://clinicos:ci_only@127.0.0.1:5432/clinicos_test
+      TEST_DATABASE_URL: postgresql://clinicos:ci_only@127.0.0.1:5432/clinicos_test
+      APP_ORIGIN: http://localhost:3000
+      COOKIE_SECURE: 'false'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:generate
+      - run: npm run db:migrate && npm run db:migrate
+      - run: npm run typecheck && npm test && npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Browser workflows
+        run: |
+          npm run start -w @clinicos/api > /tmp/api.log 2>&1 &
+          npm run start -w @clinicos/web > /tmp/web.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://localhost:3000/api/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://localhost:3000/api/health
+          npm run test:e2e
