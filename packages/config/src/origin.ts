@@ -18,11 +18,19 @@ function origin(value: string): string {
 /** Configuration only: never derive CSRF trust from Host/Forwarded request headers. */
 export function resolveAppOrigin(env: Environment = process.env): string {
   const configured = env.APP_ORIGIN ? origin(env.APP_ORIGIN) : undefined;
-  const local =
-    configured && ['localhost', '127.0.0.1', '[::1]'].includes(new URL(configured).hostname);
-  if (env.NODE_ENV === 'development' && env.CODESPACES === 'true' && (!configured || local)) {
+  const configuredHost = configured ? new URL(configured).hostname : undefined;
+  const local = configuredHost && ['localhost', '127.0.0.1', '[::1]'].includes(configuredHost);
+  const forwardingDomain = env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev';
+  // Trust Codespaces runtime metadata, not a stale APP_ORIGIN from another Codespace.
+  // Keep exact-Origin CSRF enforcement; custom domain configuration still takes precedence.
+  const forwarded = configuredHost?.endsWith(`.${forwardingDomain}`);
+  if (
+    env.NODE_ENV === 'development' &&
+    env.CODESPACES === 'true' &&
+    (!configured || local || forwarded)
+  ) {
     const name = env.CODESPACE_NAME;
-    const domain = env.GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || 'app.github.dev';
+    const domain = forwardingDomain;
     const port = env.WEB_PORT || '3000';
     if (
       !name ||
