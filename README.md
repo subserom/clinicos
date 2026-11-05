@@ -2,6 +2,8 @@
 
 Arabic-first, English-capable healthcare SaaS. **Current increment: development foundation**, with real PostgreSQL persistence, authentication, organizations, scoped branches, invitations, custom roles, settings, administrative audit, and platform metadata administration. Clinical and financial modules are explicitly disabled/planned. Not ready for real patient information.
 
+For browser-based review and current GitHub/preview status, see [docs/REVIEW.md](docs/REVIEW.md).
+
 ## Quick start
 
 Use the existing checkout. Each Codex task is already isolated; do not create a Git worktree unless explicitly requested.
@@ -79,4 +81,4 @@ An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run
 
 ## Remaining work
 
-Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical records/patients/calendar/queue/prescriptions; finances; subscriptions; documents; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. No deployment, GitHub push or environment publication is claimed.
+Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical records/patients/calendar/queue/prescriptions; finances; subscriptions; documents; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.
