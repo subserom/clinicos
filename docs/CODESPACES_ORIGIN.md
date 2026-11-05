@@ -12,6 +12,10 @@ No request `Host`, `Forwarded`, `X-Forwarded-Host`, arbitrary Codespaces subdoma
 
 The temporary developer-login screen obtains the canonical Codespaces address from a development-only API response and navigates to it before submitting the login request if the browser origin differs. This keeps exact-Origin CSRF enforcement intact. Restart the API and web processes after updating the branch. If a mismatch persists on the canonical URL, inspect the Origin header arriving at the API through the Next.js proxy.
 
+Username/password login now uses a separate development-only `GET /api/auth/browser-origin` endpoint, independent of `DEV_DEMO_ACCESS`. On a mismatched address it navigates to the configured origin before the form is filled, and rechecks before submitting credentials. No username/password is sent to a URL query or persisted in browser storage. Production returns no development origin and retains the existing strict CSRF checks.
+
+The development launcher also resolves and prints one non-secret canonical browser origin before spawning either server, then passes the same APP_ORIGIN to both. This prevents per-application dotenv files from producing conflicting origins. The actual browser test with developer access disabled navigated from 127.0.0.1 to the configured localhost origin and successfully signed the synthetic admin into Platform Admin without a 403. The integration test covers the Codespaces HTTPS canonical origin with developer access disabled; production does not disclose the development origin. 51 unit/API tests, type checks and both builds passed.
+
 Run `npm run dev` (the API dev script explicitly sets NODE_ENV). For a custom port, set `WEB_PORT` to the browser-facing Next port and configure Next to use the same port. For a different forwarded hostname, set `APP_ORIGIN` to its exact HTTPS origin without a path. Restart the API after changing origin configuration; access the app through the Next port, not the API port. Do not add wildcard CORS, remove Origin validation or disable the CSRF header to fix a 403.
 
 ## Private ports

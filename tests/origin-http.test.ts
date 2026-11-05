@@ -27,6 +27,19 @@ afterAll(async () => {
   await app?.close();
   vi.unstubAllEnvs();
 });
+it('provides the canonical browser origin for username login with developer access disabled', async () => {
+  vi.stubEnv('DEV_DEMO_ACCESS', 'false');
+  try {
+    expect(
+      (await request(app.getHttpServer()).get('/api/auth/browser-origin').expect(200)).body,
+    ).toEqual({ configuredOrigin: expected });
+    expect((await request(app.getHttpServer()).get('/api/auth/developer-access')).body).toEqual({
+      enabled: false,
+    });
+  } finally {
+    vi.stubEnv('DEV_DEMO_ACCESS', 'true');
+  }
+});
 it('advertises only the canonical Codespaces address from trusted metadata', async () => {
   const result = await request(app.getHttpServer()).get('/api/auth/developer-access').expect(200);
   expect(result.body).toEqual({ enabled: true, configuredOrigin: expected });

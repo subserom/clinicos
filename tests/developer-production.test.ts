@@ -26,6 +26,9 @@ afterAll(async () => {
   vi.unstubAllEnvs();
 });
 it('keeps normal HTTPS authentication operational in production while the developer route is unavailable', async () => {
+  expect(
+    (await request(app.getHttpServer()).get('/api/auth/browser-origin').expect(200)).body,
+  ).toEqual({});
   const endpoint = () =>
     request(app.getHttpServer())
       .post('/api/auth/developer-login')

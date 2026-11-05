@@ -121,6 +121,9 @@ export class ApiController {
   @Get('auth/me') me(@Req() r: Request) {
     return this.service.me(r);
   }
+  @Get('auth/browser-origin') browserOrigin() {
+    return process.env.NODE_ENV === 'development' ? { configuredOrigin: resolveAppOrigin() } : {};
+  }
   @Get('auth/developer-access') developerAccess() {
     const enabled = !!developerDemoEmail();
     return enabled && process.env.CODESPACES === 'true'
