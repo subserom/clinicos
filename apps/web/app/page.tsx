@@ -476,7 +476,7 @@ export default function Home() {
                       await reload();
                       go('platform');
                     }, false);
-                  }
+                  }}
                 >
                   {t('developerLogin')}
                 </button>
