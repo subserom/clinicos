@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('developer entry follows runtime gate and opens metadata-only Platform Admin', async ({
   page,
 }, info) => {
-  await page.goto('/');
+  await page.goto('/login');
   await expect(
     page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).last(),
   ).toBeVisible();

@@ -177,13 +177,13 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
         </nav>
         <a
           className="clinic-back"
-          href="/"
+          href="/login"
           onClick={(e) => {
             if (flush.current) {
               e.preventDefault();
               void run(async () => {
                 await flush.current?.();
-                location.href = '/';
+                location.href = '/login';
               });
             }
           }}
@@ -214,7 +214,7 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
                 body: '{}',
               });
               if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-              location.href = '/';
+              location.href = '/login';
             })
           }
         >

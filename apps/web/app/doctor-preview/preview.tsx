@@ -232,7 +232,7 @@ export default function DoctorPreview() {
           <LockKeyhole size={17} />
           <p>{t.privacy}</p>
         </div>
-        <a className={styles.back} href="/">
+        <a className={styles.back} href="/login">
           <Back size={17} />
           {t.back}
         </a>

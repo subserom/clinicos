@@ -54,7 +54,7 @@ test('reference sign-in is responsive, preserves privacy, and supports errors, v
   await expect(password).toHaveValue('testpass');
   await page.unroute('**/api/auth/login');
   await page.getByRole('link', { name: 'العودة للرئيسية', exact: true }).click();
-  await expect(page).toHaveURL(/\/welcome$/);
+  await expect(page).toHaveURL(/\/$/);
   await page.getByRole('link', { name: 'تسجيل الدخول', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.getByRole('button', { name: 'English', exact: true }).click();
@@ -85,7 +85,7 @@ test('a provisioned account signs in through the actual reference form and recei
     },
     false,
   );
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();

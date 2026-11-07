@@ -1,15 +1,7 @@
 import type { ReactNode } from 'react';
-import localFont from 'next/font/local';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { cairo } from './font';
 import styles from './auth.module.css';
-
-const cairo = localFont({
-  src: './fonts/cairo-arabic-variable.woff2',
-  display: 'swap',
-  weight: '200 1000',
-  variable: '--signin-arabic',
-  fallback: ['Arial', 'Tahoma'],
-});
 export function AuthBrand() {
   return (
     <span className={styles.brand} dir="ltr">
@@ -30,10 +22,10 @@ export default function AuthShell({
   return (
     <div className={`${styles.shell} ${cairo.variable}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <header className={styles.header}>
-        <a className={styles.brandLink} href="/welcome" aria-label="ClinicOS">
+        <a className={styles.brandLink} href="/" aria-label="ClinicOS">
           <AuthBrand />
         </a>
-        <a className={styles.back} href="/welcome">
+        <a className={styles.back} href="/">
           {locale === 'ar' ? <ArrowLeft aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
           {locale === 'ar' ? 'العودة للرئيسية' : 'Back to home'}
         </a>

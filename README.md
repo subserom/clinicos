@@ -10,7 +10,7 @@ The admin-only [doctor workspace preview](docs/DOCTOR_PREVIEW.md) is available a
 
 Temporary private-development **دخول كمطوّر** setup, safeguards and pre-launch removal steps are in [docs/DEVELOPER_LOGIN.md](docs/DEVELOPER_LOGIN.md). It is disabled by default, cannot run in production, and is separate from the [Codespaces Origin fix](docs/CODESPACES_ORIGIN.md).
 
-Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md). The redesigned Arabic-first sign-in screen, invitation entry and account-provisioning policy are documented in [SIGN_IN.md](docs/SIGN_IN.md).
+Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md). The public system selector, redesigned Arabic-first sign-in screen, invitation entry and account-provisioning policy are documented in [SIGN_IN.md](docs/SIGN_IN.md).
 
 Platform administrators can [add doctor/practice and medical-complex clients](docs/CLIENT_ONBOARDING.md), supplying usernames, passwords and doctor specialties. Each client receives a separate organization and tenant-owner account.
 
@@ -32,7 +32,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Open the web server on port 3000 and sign in with a provisioned username/password (4–12 characters). Only a platform administrator can create customer organizations and their initial accounts through Platform → Clients. Public customer self-registration is disabled. For an isolated synthetic review database, initialize the administrator using the hidden password prompt above; no passwords are hardcoded. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
+Open the web server on port 3000. The first screen is the system selector; choose ClinicOS or “تسجيل الدخول” to open `/login` and sign in with a provisioned username/password (4–12 characters). Only a platform administrator can create customer organizations and their initial accounts through Platform → Clients. Public customer self-registration is disabled. For an isolated synthetic review database, initialize the administrator using the hidden password prompt above; no passwords are hardcoded. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
 
 ### Foundation workflow
 

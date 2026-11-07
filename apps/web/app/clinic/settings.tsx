@@ -258,7 +258,7 @@ function SettingsForm({ initial, actions: a }: { initial: Profile; actions: Acti
           إدارة حسابات الموظفين والدعوات وصلاحيات الطبيب والسكرتير والجلسة وسجل التغييرات متاحة من
           إدارة المؤسسة.
         </p>
-        <a className="button secondary" href="/">
+        <a className="button secondary" href="/login">
           فتح إدارة المؤسسة
         </a>
       </Panel>
@@ -298,7 +298,7 @@ export function SecurityForm() {
             );
             return;
           }
-          location.href = '/';
+          location.href = '/login';
         } catch {
           setError('تعذّر الاتصال. حاول مجدداً.');
         } finally {

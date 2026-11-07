@@ -4,7 +4,7 @@ import type { Identity } from '../../../../packages/contracts/src';
 import ClinicWorkspace from './workspace';
 export default async function ClinicPage() {
   const token = (await cookies()).get('clinicos_session')?.value;
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) redirect('/');
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) redirect('/login');
   let identity: Identity | null = null;
   try {
     const res = await fetch(
@@ -24,6 +24,6 @@ export default async function ClinicPage() {
       ),
     )
   )
-    redirect('/');
+    redirect('/login');
   return <ClinicWorkspace identity={identity} />;
 }

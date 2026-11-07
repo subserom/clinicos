@@ -4,7 +4,7 @@ import DoctorPreview from './preview';
 
 export default async function DoctorPreviewPage() {
   const token = (await cookies()).get('clinicos_session')?.value;
-  if (!token || !/^[a-f0-9]{64}$/.test(token)) redirect('/');
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) redirect('/login');
   let allowed = false;
   try {
     const response = await fetch(
@@ -22,6 +22,6 @@ export default async function DoctorPreviewPage() {
   } catch {
     /* No synthetic preview access when the session cannot be verified. */
   }
-  if (!allowed) redirect('/');
+  if (!allowed) redirect('/login');
   return <DoctorPreview />;
 }

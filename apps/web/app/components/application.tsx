@@ -400,7 +400,7 @@ export default function Application({
           process.env.NODE_ENV === 'development' && developerEnabled
             ? async () => {
                 if (developerOrigin && window.location.origin !== developerOrigin) {
-                  window.location.assign(developerOrigin);
+                  window.location.assign(new URL('/login', developerOrigin).href);
                   return;
                 }
                 await api('auth/developer-login', {});

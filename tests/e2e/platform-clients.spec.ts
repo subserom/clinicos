@@ -53,7 +53,7 @@ test('admin provisions doctor and complex, persists specialty, and both accounts
     .addCookies([
       { name: 'clinicos_session', value: raw, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
     ]);
-  await page.goto('/');
+  await page.goto('/login');
   await openClients(page);
   const doctorUsername = `doctor-${suffix}`,
     complexUsername = `complex-${suffix}`;
@@ -108,7 +108,7 @@ test('admin provisions doctor and complex, persists specialty, and both accounts
   for (const username of [doctorUsername, complexUsername]) {
     const context = await browser.newContext({ baseURL });
     const clientPage = await context.newPage();
-    await clientPage.goto('/');
+    await clientPage.goto('/login');
     await clientPage.getByLabel('اسم المستخدم', { exact: true }).fill(username);
     await clientPage.getByLabel('كلمة المرور', { exact: true }).fill(password);
     await clientPage.getByRole('button', { name: 'تسجيل الدخول', exact: true }).last().click();

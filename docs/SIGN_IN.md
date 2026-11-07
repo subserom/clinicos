@@ -4,8 +4,9 @@ The Arabic-first screen follows the supplied visual reference: warm off-white ba
 
 Routes:
 
-- `/` and `/login`: the same sign-in component and authenticated foundation workspace. Existing role-based landing and the operational doctor workspace at `/clinic` are preserved.
-- `/welcome`: a small public introduction, reached through “العودة للرئيسية”. It links back to sign-in.
+- `/`: public system selector, the first screen when opening the application. ClinicOS leads to `/login`; ClinicOS+, PharmaOS and LabOS are clearly marked as in preparation. Their buttons open an explanation rather than a working product.
+- `/login`: the sign-in component and authenticated foundation workspace. Existing role-based landing and the operational doctor workspace at `/clinic` are preserved. Returning to organization administration from `/clinic` or `/doctor-preview` now goes here.
+- `/welcome`: an alias of the public system selector for existing links. “العودة للرئيسية” on the sign-in screen opens `/`.
 - `/join`: invited staff account creation and invitation acceptance. Existing users can accept an invitation from their authenticated workspace.
 
 “نسيت كلمة المرور؟” opens an accessible help dialog explaining how to contact the account administrator. **Automatic password recovery is not implemented**; the screen does not claim to send a reset message. The dialog supports Escape, keyboard focus containment and focus restoration.
@@ -35,4 +36,8 @@ Refresh the existing forwarded port 3000 URL. Keep its visibility **Private**. E
 
 The account-provisioning integration tests cover blocked anonymous registration, no account creation on rejection, blocked organization creation by staff/owners, and administrator provisioning with normal client privileges. Browser tests cover actual credential authentication, HttpOnly sessions, both languages, password visibility, error messages, the help dialog, back navigation and narrow-screen overflow. Existing tenant, staff, administrator and clinical browser workflows remain part of the regression suite.
 
-Validated in the managed development environment: 88 unit/API tests across 13 files passed, all 18 desktop/mobile browser tests passed, strict TypeScript checks passed, and both API and Next.js production builds passed. All test records used isolated synthetic databases. The actual user Codespace requires the pull/restart steps above to receive these changes.
+Validated in the managed development environment: 88 unit/API tests across 13 files passed, all 22 desktop/mobile browser tests passed, strict TypeScript checks passed, and both API and Next.js production builds passed. All test records used isolated synthetic databases. The actual user Codespace requires the pull/restart steps above to receive these changes.
+
+## System selector
+
+The initial system selector follows the supplied four-card reference, ordered right-to-left: ClinicOS, ClinicOS+, PharmaOS, LabOS. It uses the same locally served Arabic font as sign-in, with four columns on desktop, two on tablets and one on phones. Keyboard-accessible dialogs explain products that are not ready and restore focus to their buttons when closed. Selecting ClinicOS with an existing valid session reuses that session; the public home never renders organization or patient data. No medical modules, subscription controls or new authorization rules were added.

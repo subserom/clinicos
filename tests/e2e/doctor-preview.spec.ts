@@ -67,7 +67,7 @@ test('admin explores clearly labeled synthetic doctor workspace without medical 
     .addCookies([
       { name: 'clinicos_session', value: raw, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
     ]);
-  await page.goto('/');
+  await page.goto('/login');
   await page.getByRole('link', { name: 'معاينة واجهة الطبيب', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'يوم منظّم، ورعاية أفضل.' })).toBeVisible();
   await expect(page.getByText(/بيانات وهمية فقط/)).toBeVisible();
