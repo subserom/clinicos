@@ -13,7 +13,7 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
     organizationName: 'مؤسسة الدعوات',
     branchName: 'فرع الاستقبال',
   });
-  await page.goto('/login');
+  await page.goto('/workspace');
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
   await page.getByRole('button', { name: 'دعوة زميل', exact: true }).click();
   await page.getByLabel('اسم المستخدم').fill(staffEmail);

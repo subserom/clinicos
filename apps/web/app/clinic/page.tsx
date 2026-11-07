@@ -18,6 +18,7 @@ export default async function ClinicPage() {
     if (res.ok) identity = await res.json();
   } catch {}
   if (
+    identity?.user.mustChangePassword ||
     !identity?.workspaces.some((w) =>
       w.permissions.some((p) =>
         ['patients.manage', 'queue.manage', 'clinical.manage', 'finance.manage'].includes(p),

@@ -321,7 +321,14 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
     page.getByRole('img', { name: 'الزيارات المكتملة خلال الفترة', exact: true }),
   ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
-  await page.screenshot({ path: info.outputPath('clinic-overview.png'), fullPage: true });
+  for (const theme of ['light', 'dark']) {
+    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await page.screenshot({
+      path: info.outputPath('clinic-overview-' + theme + '.png'),
+      fullPage: true,
+    });
+  }
+  await page.getByLabel('المظهر', { exact: true }).selectOption('system');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await reception.close();
   const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });

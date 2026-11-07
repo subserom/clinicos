@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
+import { SystemIcon } from '../ui/system-icon';
+import { labLabels } from '../../../../../packages/contracts/src/platform';
 import AuthShell from './shell';
 import styles from './auth.module.css';
 
@@ -23,7 +25,8 @@ const copy = {
     credentials: 'اسم المستخدم أو كلمة المرور غير صحيحة.',
     unavailable: 'خدمة تسجيل الدخول غير متاحة حالياً. حاول بعد قليل أو تواصل مع مسؤول الحساب.',
     limited: 'محاولات دخول كثيرة. انتظر دقيقة وحاول مجدداً.',
-    security: 'تعذّر التحقق من طلب الدخول. حدّث الصفحة وحاول مجدداً.',
+    security:
+      'النظام أو الاختصاص غير مخوّل لحسابك، أو الوصول غير مفعّل. غيّر الاختيار أو تواصل مع المسؤول.',
     recovery:
       'للمساعدة في استعادة الوصول، تواصل مع مسؤول عيادتك أو إدارة ClinicOS. استعادة كلمة المرور تلقائياً غير متاحة حالياً.',
     close: 'إغلاق',
@@ -75,7 +78,13 @@ export default function SignIn({
   onInvitation,
   onDeveloper,
   invited = false,
+  system = 'ClinicOS',
+  specialty = 'pathology',
+  onSpecialty,
 }: {
+  system?: string;
+  specialty?: string;
+  onSpecialty?: (value: 'pathology' | 'radiology' | 'dental' | 'optics') => void;
   locale: 'ar' | 'en';
   onLanguage: () => void;
   onLogin: (credentials: Login) => Promise<void>;
@@ -83,6 +92,8 @@ export default function SignIn({
   onDeveloper?: () => Promise<void>;
   invited?: boolean;
 }) {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
   const t = copy[locale],
     [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
@@ -145,7 +156,7 @@ export default function SignIn({
       locale={locale}
       footer={
         <>
-          <button className={styles.language} type="button" onClick={onLanguage}>
+          <button className={styles.language} type="button" disabled={!ready} onClick={onLanguage}>
             {locale === 'ar' ? 'English' : 'العربية'}
           </button>
           {invited ? <a href="/login">{t.backLogin}</a> : <a href="/join">{t.invited}</a>}
@@ -154,12 +165,10 @@ export default function SignIn({
     >
       <div className={styles.intro}>
         <span className={styles.lockIcon} aria-hidden="true">
-          <svg viewBox="0 0 32 42">
-            <circle cx="16" cy="13" r="9" />
-            <path d="m12 19-5 20h18l-5-20Z" />
-          </svg>
+          <SystemIcon system={system} />
         </span>
         <h1>{invited ? t.invitationTitle : t.title}</h1>
+        {!invited && <h2 dir="ltr">{system}</h2>}
         <p>{invited ? t.invitationDescription : t.subtitle}</p>
       </div>
       <form
@@ -183,6 +192,23 @@ export default function SignIn({
           );
         }}
       >
+        {!invited && system === 'LabOS' && (
+          <label className={styles.field}>
+            <span>اختصاص LabOS</span>
+            <select
+              aria-label="اختصاص LabOS"
+              value={specialty}
+              onChange={(e) => onSpecialty?.(e.target.value as 'pathology')}
+              disabled={busy || !ready}
+            >
+              {Object.entries(labLabels).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {invited && (
           <label className={styles.field}>
             <span>{t.name}</span>
@@ -192,7 +218,7 @@ export default function SignIn({
               minLength={2}
               maxLength={120}
               autoComplete="name"
-              disabled={busy}
+              disabled={busy || !ready}
             />
           </label>
         )}
@@ -208,7 +234,7 @@ export default function SignIn({
             spellCheck={false}
             placeholder={t.usernamePlaceholder}
             dir="auto"
-            disabled={busy}
+            disabled={busy || !ready}
             aria-describedby={error ? 'signin-error' : undefined}
           />
         </label>
@@ -224,7 +250,7 @@ export default function SignIn({
               autoComplete={invited ? 'new-password' : 'current-password'}
               placeholder={t.passwordPlaceholder}
               dir="auto"
-              disabled={busy}
+              disabled={busy || !ready}
               aria-describedby={error ? 'signin-error' : undefined}
             />
             <button
@@ -247,7 +273,7 @@ export default function SignIn({
               required
               pattern="[a-f0-9]{64}"
               autoComplete="off"
-              disabled={busy}
+              disabled={busy || !ready}
             />
           </label>
         )}
@@ -266,7 +292,7 @@ export default function SignIn({
             {t.forgot}
           </button>
         )}
-        <button className={styles.submit} type="submit" disabled={busy} aria-busy={busy}>
+        <button className={styles.submit} type="submit" disabled={busy || !ready} aria-busy={busy}>
           {busy ? (invited ? t.inviteBusy : t.loading) : invited ? t.invited : t.submit}
         </button>
       </form>
@@ -274,7 +300,7 @@ export default function SignIn({
         <button
           className={styles.developer}
           type="button"
-          disabled={busy}
+          disabled={busy || !ready}
           onClick={() => void run(onDeveloper)}
         >
           {locale === 'ar' ? 'دخول كمطوّر' : 'Developer login'}

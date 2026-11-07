@@ -53,7 +53,7 @@ test('reference sign-in is responsive, preserves privacy, and supports errors, v
   await expect(page.locator('#signin-error')).toContainText('خدمة تسجيل الدخول غير متاحة حالياً');
   await expect(password).toHaveValue('testpass');
   await page.unroute('**/api/auth/login');
-  await page.getByRole('link', { name: 'العودة للرئيسية', exact: true }).click();
+  await page.getByRole('link', { name: 'العودة لاختيار النظام', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
   await page.getByRole('link', { name: 'تسجيل الدخول', exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -89,7 +89,7 @@ test('a provisioned account signs in through the actual reference form and recei
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
   const cookies = await page.context().cookies();
   expect(cookies.find((c) => c.name === 'clinicos_session')?.httpOnly).toBe(true);
   const me = await (await page.request.get('/api/auth/me')).json();

@@ -12,6 +12,9 @@ model User {
   email String? @unique
   name String
   passwordHash String
+  active Boolean @default(true)
+  mustChangePassword Boolean @default(false)
+  lastLoginAt DateTime?
   platformAdmin Boolean @default(false)
   developerDemoKey String? @unique
   createdAt DateTime @default(now())
@@ -35,6 +38,11 @@ model Organization {
   timezone String @default("Asia/Baghdad")
   currency String @default("IQD")
   locale String @default("ar")
+  system String @default("ClinicOS")
+  governorate String @default("")
+  phone String @default("")
+  accessEnabled Boolean @default(true)
+  labSpecialties String[] @default([])
   clientType String?
   specialty String?
   ownerAccountId String? @db.Uuid
@@ -89,6 +97,7 @@ model Membership {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
   role Role @relation(fields: [organizationId, roleId], references: [organizationId, id], onDelete: Restrict)
+  labScopes String[] @default([])
   organizationWide Boolean @default(false)
   active Boolean @default(true)
   createdAt DateTime @default(now())
@@ -343,4 +352,50 @@ model ClinicalAttachment {
   uploadedBy String @db.Uuid
   createdAt DateTime @default(now())
   @@index([branchId, patientId])
+}
+
+model PlatformPeriod {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  planName String
+  kind String
+  trial Boolean @default(false)
+  startsOn String
+  endsOn String?
+  price Int
+  requestKey String @unique
+  createdAt DateTime @default(now())
+  @@index([organizationId, startsOn])
+}
+model PlatformReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  periodId String @db.Uuid
+  amount Int
+  receivedOn String
+  method String
+  requestKey String @unique
+  createdAt DateTime @default(now())
+  @@index([organizationId, receivedOn])
+}
+model PlatformEvent {
+  id String @id @default(uuid()) @db.Uuid
+  actorId String @db.Uuid
+  actorName String
+  organizationId String? @db.Uuid
+  action String
+  before Json?
+  after Json?
+  createdAt DateTime @default(now())
+  @@index([createdAt])
+}
+model PlatformConfig {
+  id String @id @default("platform")
+  value Json
+  version Int @default(0)
+}
+model PlatformPeriodEnd {
+  periodId String @id @db.Uuid
+  endsOn String
+  createdAt DateTime @default(now())
 }

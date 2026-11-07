@@ -12,7 +12,7 @@ test('admin-provisioned account, persisted branch, RTL/LTR, responsive navigatio
     organizationName: 'مؤسسة الاختبار',
     branchName: 'الفرع الأول',
   });
-  await page.goto('/login');
+  await page.goto('/workspace');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
   await expect(page.getByText('مساحة العيادة متاحة الآن', { exact: true })).toBeVisible();

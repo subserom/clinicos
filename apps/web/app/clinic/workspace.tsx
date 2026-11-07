@@ -1,4 +1,5 @@
 'use client';
+import { SystemIcon } from '../components/ui/system-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Activity,
@@ -153,8 +154,8 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
       )}
       <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
         <a className="clinic-brand" href="/">
-          <Activity />
-          ClinicOS
+          <SystemIcon system={workspace.system || 'ClinicOS'} />
+          {workspace.system || 'ClinicOS'}
         </a>
         <div className="clinic-identity">
           <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
@@ -177,13 +178,13 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
         </nav>
         <a
           className="clinic-back"
-          href="/login"
+          href="/workspace"
           onClick={(e) => {
             if (flush.current) {
               e.preventDefault();
               void run(async () => {
                 await flush.current?.();
-                location.href = '/login';
+                location.href = '/workspace';
               });
             }
           }}

@@ -52,3 +52,31 @@ Prefix: `/api/organizations/:organizationId/clinic/:branchId`. Every route resol
 | `overview`                                       | GET 1/7/30 days, Baghdad calendar aggregates                        | clinical.manage |
 
 `POST /api/auth/change-password` verifies currentPassword/newPassword using the existing 4–12 policy, revokes every account session and clears the current cookie. It rejects temporary passwordless developer identities. Detailed strict request schemas: `packages/contracts/src/clinic.ts`. See [CLINIC_WORKFLOWS.md](CLINIC_WORKFLOWS.md) for retry rules, print behavior and limits.
+
+## System-aware login and platform management
+
+`POST /auth/login` also accepts optional `system` (`ClinicOS`, `ClinicOS+`, `PharmaOS`, `LabOS`) and LabOS `specialty` (`pathology`, `radiology`, `dental`, `optics`). A selected product must match an active membership and enabled organization; LabOS also requires the specialty in both organization and membership grants. `/auth/me` includes `mustChangePassword` and workspace `system`. Temporary-password sessions can only inspect their identity, log out or change their password until a successful change revokes all sessions.
+
+`GET /auth/access?system=...&specialty=...` verifies an authenticated workspace selection on the server. Clinical APIs separately check active account, membership, manual entity access, current subscription (where periods exist), clinical system and tenant/branch permission.
+
+All endpoints below require an explicit active platform owner, in addition to the existing mutation Origin/JSON/CSRF controls. They never return patient records, medical results, password hashes or session tokens.
+
+| Method / path                          | Behavior                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| GET /platform/overview                 | Administrative system counts, current trials, expiry alerts, receipt-date monthly collections and follow-up subscriptions |
+| GET /platform/entities                 | Search name/phone, filter system and subscription state, paginated entity/period/receipt metadata                         |
+| POST /platform/entities                | Atomically creates entity, first administrator, first period and explicitly supplied initial receipt                      |
+| PATCH /platform/entities/:id           | Contact data, enabled LabOS specialties and independent manual access flag                                                |
+| POST /platform/entities/:id/periods    | Snapshot a first/renewal period; validates duration/date/price; optionally records an explicit partial receipt            |
+| POST /platform/entities/:id/receipts   | Partial payment bound to a period, date, method and idempotency key                                                       |
+| GET /platform/accounts                 | Administrative accounts, membership permissions, LabOS scopes, active state and last successful login                     |
+| POST /platform/accounts                | Scoped administrator creation, never platform-owner elevation                                                             |
+| PATCH /platform/accounts/:membershipId | Name, permissions, allowed LabOS scopes and account-wide active state                                                     |
+| POST /platform/accounts/:userId/reset  | One-time returned temporary password, forced change, revocation of existing sessions                                      |
+| GET /platform/events                   | Read-only audit, actor/action/entity/date filtering, nonsecret before/after snapshots                                     |
+| GET /platform/config                   | Platform metadata, plans/prices, trial/expiry rules, methods and revision                                                 |
+| PATCH /platform/config                 | Validated configuration with optimistic revision conflict protection                                                      |
+| GET /platform/sessions                 | Current owner's session timestamps and current-session marker                                                             |
+| POST /platform/sessions/revoke-others  | Revokes every other owner session; current session remains                                                                |
+
+Bodies use the strict Zod contracts in `packages/contracts/src/platform.ts`. Period and receipt `requestKey` values are UUIDs; a repeated identical receipt is returned without another payment, and mismatched key reuse returns 409. Amounts are integral IQD; dates are ISO calendar days, with Baghdad presentation and monthly accounting boundaries. `POST /auth/change-password` verifies the current password and revokes every session, including the current one. The browser's confirmation field is compared locally and not persisted or audited.

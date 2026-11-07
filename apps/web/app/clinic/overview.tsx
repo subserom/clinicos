@@ -183,11 +183,11 @@ function VisitsChart({ data }: { data: { day: string; visits: number }[] }) {
               width={Math.max(3, 500 / data.length - 8)}
               height={(d.visits / max) * 110}
               rx="4"
-              fill="#2ec793"
+              fill="var(--mint)"
             />
           </g>
         ))}
-        <path d="M0 126H500" stroke="#dce8e2" />
+        <path d="M0 126H500" stroke="var(--border)" />
       </svg>
       <figcaption>
         {data.length ? `${date(data[0].day)} — ${date(data.at(-1)!.day)}` : 'لا توجد بيانات بعد'}
@@ -214,7 +214,7 @@ function CashChart({ data }: { data: { day: string; received: number | null }[] 
       >
         <polyline
           fill="none"
-          stroke="#20b887"
+          stroke="var(--green)"
           strokeWidth="3"
           points={data
             .map(
@@ -229,7 +229,7 @@ function CashChart({ data }: { data: { day: string; received: number | null }[] 
             cx={(i * 480) / Math.max(1, data.length - 1) + 10}
             cy={125 - ((d.received || 0) / max) * 110}
             r="4"
-            fill="#20b887"
+            fill="var(--green)"
           >
             <title>
               {date(d.day)}: {money(d.received || 0)}

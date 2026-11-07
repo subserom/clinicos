@@ -1,108 +1,131 @@
+import 'dotenv/config';
 import { test, expect } from '@playwright/test';
-import { provisionTestClient } from './client-fixture';
-
-test('systems home opens first, routes ClinicOS to sign-in and clearly explains unavailable products', async ({
-  page,
-}, info) => {
-  if (info.project.name === 'desktop') await page.setViewportSize({ width: 1672, height: 941 });
-  const mutations: string[] = [];
-  page.on('request', (request) => {
-    if (
-      request.url().includes('/api/') &&
-      ['POST', 'PUT', 'PATCH', 'DELETE'].includes(request.method())
-    )
-      mutations.push(request.url());
+import { randomUUID, randomBytes } from 'node:crypto';
+import { database } from '../../apps/api/src/database';
+import { hashPassword, token, digest } from '../../apps/api/src/security';
+import { systems } from '../../packages/contracts/src/platform';
+import { baghdadDay } from '../../packages/config/src/clinic-time';
+let db: ReturnType<typeof database>, adminId: string, raw: string;
+const pass = randomBytes(6).toString('hex'),
+  accounts: Record<string, string> = {};
+test.beforeAll(async () => {
+  if (
+    !process.env.DATABASE_URL ||
+    !new URL(process.env.DATABASE_URL).pathname.match(/_(test|demo)$/)
+  )
+    throw Error('Synthetic database required');
+  db = database();
+  const admin = await db.user.create({
+    data: {
+      name: 'Synthetic systems UI',
+      passwordHash: await hashPassword(pass),
+      platformAdmin: true,
+    },
   });
-  await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
-  ).toBeVisible();
-  await page.evaluate(() => document.fonts.ready);
-  const cards = page.getByRole('article');
-  await expect(cards).toHaveCount(4);
-  expect(
-    await cards.evaluateAll((elements) =>
-      elements.map((element) => element.getAttribute('aria-label')),
-    ),
-  ).toEqual(['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS']);
-  if (info.project.name === 'desktop') {
-    const boxes = await cards.evaluateAll((elements) =>
-      elements.map((element) => element.getBoundingClientRect().x),
-    );
-    expect(boxes).toEqual([...boxes].sort((a, b) => b - a));
-  }
-  await page.screenshot({ path: info.outputPath('systems-home.png'), fullPage: true });
-  for (const name of ['ClinicOS+', 'PharmaOS', 'LabOS']) {
-    const card = page.getByRole('article', { name, exact: true });
-    await expect(card.getByText('قيد التجهيز', { exact: true })).toBeVisible();
-    const select = card.getByRole('button', {
-      name: `اختيار نظام ${name} — قيد التجهيز`,
-      exact: true,
+  adminId = admin.id;
+  raw = token();
+  await db.session.create({
+    data: { userId: adminId, tokenHash: digest(raw), expiresAt: new Date(Date.now() + 600000) },
+  });
+});
+test.afterAll(async () => {
+  await db.session.deleteMany({ where: { userId: adminId } });
+  await db.user.delete({ where: { id: adminId } });
+  await db.$disconnect();
+});
+test('all four systems use their selected icon and login, enforce lab specialty and preserve theme across navigation', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(180000);
+  const submitLogin = async () => {
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const response = page.waitForResponse(
+        (r) => r.url().endsWith('/api/auth/login') && r.request().method() === 'POST',
+      );
+      await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
+      if ((await response).status() !== 429) return;
+      await expect(page.locator('#signin-error')).toContainText('محاولات دخول كثيرة');
+      await page.waitForTimeout(10000);
+    }
+    throw Error('Login rate limit did not recover');
+  };
+  for (const system of systems) {
+    const username = 'system-ui-' + randomUUID();
+    accounts[system] = username;
+    const provision = await page.request.post('/api/platform/entities', {
+      headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1', Cookie: 'clinicos_session=' + raw },
+      data: {
+        system,
+        name: 'Synthetic ' + system,
+        governorate: 'ذي قار',
+        phone: '000',
+        accountName: 'Synthetic manager',
+        username,
+        password: pass,
+        labSpecialties: system === 'LabOS' ? ['pathology'] : [],
+        period: {
+          planName: 'Synthetic free',
+          kind: 'free',
+          startsOn: baghdadDay(),
+          price: 0,
+          paid: 0,
+          requestKey: randomUUID(),
+        },
+      },
     });
-    await select.click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByRole('heading', { name, exact: true })).toBeVisible();
-    await expect(dialog).toContainText('هذا النظام قيد التجهيز');
-    if (name === 'PharmaOS')
-      await dialog.getByRole('button', { name: 'العودة للأنظمة', exact: true }).click();
-    else await page.keyboard.press('Escape');
-    await expect(dialog).not.toBeVisible();
-    await expect(select).toBeFocused();
-    await expect(page).toHaveURL(/\/$/);
+    expect(provision.status()).toBe(201);
+    await page.context().clearCookies();
+    await page.goto('/');
+    await expect(
+      page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
+    ).toBeVisible();
+    await page.getByLabel('المظهر', { exact: true }).selectOption('dark');
+    await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();
+    await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
+    await page.getByLabel('كلمة المرور', { exact: true }).fill(pass);
+    if (system === 'LabOS') {
+      await page.getByLabel('اختصاص LabOS').selectOption('radiology');
+      await submitLogin();
+      await expect(page.locator('#signin-error')).toContainText('غير مخوّل');
+      await page.getByLabel('اختصاص LabOS').selectOption('pathology');
+    }
+    await submitLogin();
+    await expect(
+      page.getByRole('heading', {
+        name: ['ClinicOS', 'ClinicOS+'].includes(system) ? 'نظرة عامة' : 'مساحة العمل قيد التجهيز',
+        exact: true,
+      }),
+    ).toBeVisible();
+    if (system === 'LabOS') {
+      await page.goto('/systems/LabOS?specialty=radiology');
+      await expect(
+        page.getByRole('heading', { name: 'الاختيار غير متاح لحسابك', exact: true }),
+      ).toBeVisible();
+    }
   }
-  expect(mutations).toEqual([]);
+  await page.context().clearCookies();
+  await page.goto('/');
+  for (const theme of ['light', 'dark']) {
+    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath('systems-' + theme + '.png'), fullPage: true });
+    await page.getByRole('link', { name: 'اختيار نظام LabOS', exact: true }).click();
+    await page.screenshot({ path: info.outputPath('login-' + theme + '.png'), fullPage: true });
+    await page.getByRole('link', { name: 'العودة لاختيار النظام', exact: true }).click();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+  }
   for (const width of [768, 320]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
       false,
     );
   }
-  await page.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: 'تسجيل الدخول', exact: true })).toBeVisible();
-  await page.getByRole('link', { name: 'العودة للرئيسية', exact: true }).click();
-  await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('link', { name: 'تسجيل الدخول', exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await page.goto('/welcome');
-  await expect(
-    page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
-  ).toBeVisible();
-});
-
-test('selecting ClinicOS reuses an existing account session without exposing workspace data on the public home', async ({
-  page,
-  baseURL,
-}) => {
-  const username = `systems-${crypto.randomUUID()}`;
-  await provisionTestClient(page.context(), baseURL!, {
-    name: 'Synthetic systems tester',
-    username,
-    password: 'testpass',
-    organizationName: 'Synthetic private organization',
-    branchName: 'Main',
-  });
-  const session = (await page.context().cookies()).find(
-    (cookie) => cookie.name === 'clinicos_session',
-  )!.value;
-  await page.goto('/');
-  await expect(
-    page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
-  ).toBeVisible();
-  await expect(page.getByText('Synthetic private organization', { exact: true })).toHaveCount(0);
-  await page.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
-  const me = await (await page.request.get('/api/auth/me')).json();
-  expect(me.user.username).toBe(username);
-  expect(me.user.platformAdmin).toBe(false);
-  expect(
-    (await page.context().cookies()).find((cookie) => cookie.name === 'clinicos_session')!.value,
-  ).toBe(session);
-  await page.goto('/clinic');
-  const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
-  if (await menu.isVisible()) await menu.click();
-  await page.getByRole('link', { name: 'إدارة المؤسسة والعملاء', exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
-  await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
+  await page.getByLabel('المظهر', { exact: true }).selectOption('system');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.reload();
+  await expect(page.getByLabel('المظهر', { exact: true })).toHaveValue('system');
 });

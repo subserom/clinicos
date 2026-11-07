@@ -1,4 +1,11 @@
 import 'reflect-metadata';
+import { systemAccess } from './system-access';
+import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
+import { authenticate } from './security';
+import { parse } from './service';
+import { z } from 'zod';
+import { PlatformService } from './platform-service';
+import { PlatformController } from './platform-controller';
 import {
   ArgumentsHost,
   Body,
@@ -76,6 +83,19 @@ export class ApiController {
       path: '/',
       maxAge: 12 * 60 * 60 * 1000,
     });
+  }
+  @Get('auth/access') async access(
+    @Req() req: Request,
+    @Query('system') system: unknown,
+    @Query('specialty') specialty: unknown,
+  ) {
+    const input = parse(
+      z.object({ system: systemSchema, specialty: z.enum(labSpecialties).optional() }),
+      { system, specialty },
+    );
+    const user = await authenticate(this.service.db, req);
+    if (user.platformAdmin) return { system: input.system, ready: false, owner: true };
+    return systemAccess(this.service.db, user.id, input.system, input.specialty);
   }
   @Get('health') async health() {
     await this.service.db.$queryRaw`SELECT 1`;
@@ -238,8 +258,13 @@ export class ApiController {
 }
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
-  controllers: [ApiController, ClinicalController],
-  providers: [ClinicService, ClinicalService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [ApiController, ClinicalController, PlatformController],
+  providers: [
+    ClinicService,
+    ClinicalService,
+    PlatformService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 class AppModule {}
 export async function createApp() {

@@ -1,4 +1,5 @@
 'use client';
+import { SystemIcon } from '../components/ui/system-icon';
 import { useEffect, useState } from 'react';
 import {
   Activity,
@@ -190,7 +191,7 @@ export default function DoctorPreview() {
       <aside className={styles.sidebar}>
         <a href="/" className={styles.brand}>
           <span>
-            <Activity size={23} />
+            <SystemIcon system="ClinicOS" />
           </span>
           <b dir="ltr">ClinicOS</b>
         </a>
@@ -232,7 +233,7 @@ export default function DoctorPreview() {
           <LockKeyhole size={17} />
           <p>{t.privacy}</p>
         </div>
-        <a className={styles.back} href="/login">
+        <a className={styles.back} href="/workspace">
           <Back size={17} />
           {t.back}
         </a>

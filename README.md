@@ -1,5 +1,7 @@
 # ClinicOS
 
+Current delivery and validation: [PLATFORM_REVIEW.md](docs/PLATFORM_REVIEW.md). Unified identity, system login and platform-owner subscription/collection management: [PLATFORM_MANAGEMENT.md](docs/PLATFORM_MANAGEMENT.md).
+
 Arabic-first, English-capable healthcare SaaS with PostgreSQL persistence, authentication, scoped organizations/branches, staff roles and platform client administration. The operational clinic workspace at `/clinic` implements patient registration, numbered daily queues, medical drafts/completed visits, prescriptions, accounts/payroll and consumable inventory. This is a development version for synthetic information.
 
 For the supplied implementation guide, new screens, authorization, updating a Codespace and current limits, see [docs/CLINIC_WORKFLOWS.md](docs/CLINIC_WORKFLOWS.md).

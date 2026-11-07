@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { Request } from 'express';
+import { systemAccess } from './system-access';
+import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { z } from 'zod';
 import * as contract from '../../../packages/contracts/src';
 import { authenticate, authorize, digest, hashPassword, token, verifyPassword } from './security';
@@ -115,14 +117,25 @@ export class ClinicService {
     );
     if (!(await verifyPassword(input.currentPassword, user.passwordHash)))
       throw new UnauthorizedException();
+    if (input.currentPassword === input.newPassword)
+      throw new BadRequestException('Choose a different password');
     const passwordHash = await hashPassword(input.newPassword);
     await this.db.$transaction(async (tx) => {
       const changed = await tx.user.updateMany({
         where: { id: user.id, passwordHash: user.passwordHash },
-        data: { passwordHash },
+        data: { passwordHash, mustChangePassword: false },
       });
       if (changed.count !== 1) throw new ConflictException();
       await tx.session.deleteMany({ where: { userId: user.id } });
+      await tx.platformEvent.create({
+        data: {
+          actorId: user.id,
+          actorName: user.name,
+          action: 'password.changed',
+          before: Prisma.JsonNull,
+          after: { sessionsRevoked: true },
+        },
+      });
     });
     return { ok: true };
   }
@@ -172,15 +185,24 @@ export class ClinicService {
     });
   }
   async login(body: unknown) {
-    const input = parse(contract.loginSchema, body);
+    const input = parse(
+      contract.loginSchema.extend({
+        system: systemSchema.optional(),
+        specialty: z.enum(labSpecialties).optional(),
+      }),
+      body,
+    );
     const user = await this.db.user.findUnique({ where: { username: input.username } });
     // Equal-cost dummy scrypt for unknown accounts.
     const valid = await verifyPassword(
       input.password,
       user?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`,
     );
-    if (!user || !valid || user.developerDemoKey)
+    if (!user || !user.active || !valid || user.developerDemoKey)
       throw new UnauthorizedException('Invalid credentials');
+    if (input.system && !user.platformAdmin && !user.mustChangePassword)
+      await systemAccess(this.db, user.id, input.system, input.specialty);
+    await this.db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.newSession(user.id);
   }
   async signup(body: unknown) {
@@ -217,10 +239,12 @@ export class ClinicService {
         username: user.username || '',
         email: user.email,
         platformAdmin: user.platformAdmin,
+        mustChangePassword: user.mustChangePassword,
       },
       workspaces: memberships.map((m) => ({
         id: m.organizationId,
         name: m.organization.name,
+        system: m.organization.system,
         timezone: m.organization.timezone,
         currency: m.organization.currency,
         locale: m.organization.locale,
@@ -500,6 +524,7 @@ export class ClinicService {
       await tx.organization.update({
         where: { id: organization.id },
         data: {
+          system: input.clientType === 'medical_complex' ? 'ClinicOS+' : 'ClinicOS',
           clientType: input.clientType,
           specialty: input.clientType === 'doctor' ? input.specialty : null,
           ownerAccountId: owner.id,

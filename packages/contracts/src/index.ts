@@ -103,6 +103,7 @@ export const settingsSchema = z.strictObject({
 export const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) });
 export type BranchView = { id: string; name: string; address: string };
 export type Workspace = {
+  system?: string;
   id: string;
   name: string;
   timezone: string;
@@ -120,6 +121,7 @@ export type Identity = {
     username: string;
     email: string | null;
     platformAdmin: boolean;
+    mustChangePassword?: boolean;
   };
   workspaces: Workspace[];
 };

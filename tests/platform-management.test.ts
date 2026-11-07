@@ -1,0 +1,471 @@
+import { effectivePeriods } from '../apps/api/src/system-access';
+import { beforeAll, afterAll, it, expect, vi } from 'vitest';
+import request from 'supertest';
+import type { INestApplication } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+import { createApp } from '../apps/api/src/app';
+import { ClinicService } from '../apps/api/src/service';
+import { hashPassword } from '../apps/api/src/security';
+import { baghdadDay, addDays } from '../packages/config/src/clinic-time';
+import {
+  periodSchema,
+  periodEnd,
+  systems,
+  labSpecialties,
+  subscriptionState,
+} from '../packages/contracts/src/platform';
+let app: INestApplication, service: ClinicService, owner: string, ownerId: string, ordinary: string;
+const entities: Record<
+  string,
+  { id: string; username: string; cookie: string; memberId: string; userId: string }
+> = {};
+const today = baghdadDay(),
+  suffix = randomUUID();
+const period = (patch: Record<string, unknown> = {}) => ({
+  planName: 'Synthetic standard',
+  kind: 'monthly',
+  startsOn: today,
+  price: 100000,
+  paid: 0,
+  method: 'نقداً',
+  requestKey: randomUUID(),
+  ...patch,
+});
+const post = (path: string, cookie = owner, method = 'post') => {
+  const r = (request(app.getHttpServer()) as any)
+    [method]('/api/' + path)
+    .set('Origin', 'http://localhost:3000')
+    .set('X-Clinicos-CSRF', '1');
+  return cookie ? r.set('Cookie', cookie) : r;
+};
+const get = (path: string, cookie = owner) =>
+  request(app.getHttpServer())
+    .get('/api/' + path)
+    .set('Cookie', cookie);
+const cookie = (res: request.Response) => res.headers['set-cookie'][0].split(';')[0];
+beforeAll(async () => {
+  if (!process.env.TEST_DATABASE_URL?.endsWith('_test'))
+    throw Error('Isolated test database required');
+  vi.stubEnv('DATABASE_URL', process.env.TEST_DATABASE_URL);
+  vi.stubEnv('NODE_ENV', 'test');
+  vi.stubEnv('APP_ORIGIN', 'http://localhost:3000');
+  vi.stubEnv('COOKIE_SECURE', 'false');
+  vi.stubEnv('DEV_DEMO_ACCESS', 'false');
+  app = await createApp();
+  service = app.get(ClinicService);
+  const user = await service.db.user.create({
+    data: {
+      name: 'Synthetic platform owner',
+      username: 'owner-' + suffix,
+      passwordHash: await hashPassword('testpass'),
+      platformAdmin: true,
+    },
+  });
+  ownerId = user.id;
+  owner = 'clinicos_session=' + (await service.newSession(user.id));
+  ordinary =
+    'clinicos_session=' +
+    (await service.signup({
+      name: 'Synthetic outsider',
+      username: 'outside-' + suffix,
+      password: 'testpass',
+    }));
+});
+afterAll(async () => {
+  await app?.close();
+  vi.unstubAllEnvs();
+});
+it('all platform endpoints reject anonymous and ordinary users and no clinical permission is implied by ownership', async () => {
+  for (const path of ['overview', 'entities', 'accounts', 'events', 'config', 'sessions']) {
+    await request(app.getHttpServer())
+      .get('/api/platform/' + path)
+      .expect(401);
+    await get('platform/' + path, ordinary).expect(403);
+  }
+  for (const path of ['entities', 'accounts', 'sessions/revoke-others'])
+    await post('platform/' + path, ordinary)
+      .send({})
+      .expect(403);
+  await post('platform/config', ordinary, 'patch').send({}).expect(403);
+});
+it.each(systems)(
+  'provisions %s without changing previous organizations or granting platform access',
+  async (system) => {
+    const username = 'client-' + String(systems.indexOf(system)) + '-' + suffix;
+    const before = await service.db.organization.count();
+    const res = await post('platform/entities')
+      .send({
+        system,
+        name: 'Synthetic ' + system,
+        governorate: 'ذي قار',
+        phone: '000000',
+        accountName: 'Synthetic manager',
+        username,
+        password: 'testpass',
+        labSpecialties: system === 'LabOS' ? ['pathology'] : [],
+        period: period(),
+      })
+      .expect(201);
+    expect(await service.db.organization.count()).toBe(before + 1);
+    const user = await service.db.user.findUniqueOrThrow({
+      where: { username: username.toLowerCase() },
+    });
+    expect(user.platformAdmin).toBe(false);
+    const m = await service.db.membership.findFirstOrThrow({ where: { userId: user.id } });
+    entities[system] = {
+      id: res.body.id,
+      username,
+      cookie: 'clinicos_session=' + (await service.newSession(user.id)),
+      memberId: m.id,
+      userId: user.id,
+    };
+  },
+);
+it.each(systems)(
+  'authenticates an authorized %s account and checks server-side workspace selection',
+  async (system) => {
+    const item = entities[system];
+    const login = await post('auth/login', '')
+      .send({
+        username: item.username,
+        password: 'testpass',
+        system,
+        ...(system === 'LabOS' ? { specialty: 'pathology' } : {}),
+      })
+      .expect(201);
+    expect(login.headers['set-cookie'][0]).toContain('HttpOnly');
+    await get(
+      'auth/access?system=' +
+        encodeURIComponent(system) +
+        (system === 'LabOS' ? '&specialty=pathology' : ''),
+      item.cookie,
+    ).expect(200);
+    const other = system === 'ClinicOS' ? 'PharmaOS' : 'ClinicOS';
+    await get('auth/access?system=' + other, item.cookie).expect(403);
+    expect((await get('auth/me', item.cookie)).body.user.platformAdmin).toBe(false);
+  },
+);
+it('rejects disabled LabOS specialties at login, direct access and account permission updates', async () => {
+  const item = entities.LabOS;
+  await post('auth/login', '')
+    .send({
+      username: item.username,
+      password: 'testpass',
+      system: 'LabOS',
+      specialty: 'radiology',
+    })
+    .expect(403);
+  await get('auth/access?system=LabOS&specialty=radiology', item.cookie).expect(403);
+  await post('platform/accounts/' + item.memberId, owner, 'patch')
+    .send({ labScopes: ['radiology'] })
+    .expect(400);
+  await post('platform/entities/' + item.id, owner, 'patch')
+    .send({ labSpecialties: ['pathology', 'radiology'] })
+    .expect(200);
+  await get('auth/access?system=LabOS&specialty=radiology', item.cookie).expect(403);
+  await post('platform/accounts/' + item.memberId, owner, 'patch')
+    .send({ labScopes: ['pathology', 'radiology'] })
+    .expect(200);
+  await get('auth/access?system=LabOS&specialty=radiology', item.cookie).expect(200);
+});
+it.each(['free', 'weekly', 'monthly', 'yearly', 'custom'])(
+  'stores and validates %s subscriptions, with independent price and trial state',
+  async (kind) => {
+    const res = await post('platform/entities')
+      .send({
+        system: 'ClinicOS',
+        name: 'Synthetic ' + kind,
+        governorate: 'بغداد',
+        phone: '',
+        accountName: 'Synthetic',
+        username: kind + '-' + randomUUID(),
+        password: 'testpass',
+        period: period({
+          kind,
+          startsOn: '2028-01-15',
+          price: kind === 'free' ? 0 : 30000,
+          ...(kind === 'custom' ? { days: 11 } : {}),
+          trial: kind === 'custom',
+        }),
+      })
+      .expect(201);
+    const saved = await service.db.platformPeriod.findFirstOrThrow({
+      where: { organizationId: res.body.id },
+    });
+    expect(saved.endsOn).toBe(
+      periodEnd(
+        periodSchema.parse(
+          period({
+            kind,
+            startsOn: '2028-01-15',
+            price: kind === 'free' ? 0 : 30000,
+            ...(kind === 'custom' ? { days: 11 } : {}),
+            trial: kind === 'custom',
+          }),
+        ),
+      ),
+    );
+  },
+);
+it('rejects malformed dates, invalid days, inconsistent ends, nonzero free prices and unauthorized changes', async () => {
+  const path = 'platform/entities/' + entities.ClinicOS.id + '/periods';
+  for (const patch of [
+    { startsOn: '2026-02-30' },
+    { kind: 'custom', days: 0 },
+    { kind: 'free', price: 10 },
+    { startsOn: '2029-01-01', endsOn: '2028-01-01' },
+    { kind: 'monthly', startsOn: '2029-01-01', endsOn: '2029-01-02' },
+  ])
+    await post(path).send(period(patch)).expect(400);
+  await post(path, ordinary).send(period()).expect(403);
+});
+it('serializes partial payments, deduplicates replay and rejects changed reuse and overpayment', async () => {
+  const org = entities.ClinicOS.id,
+    p = await service.db.platformPeriod.findFirstOrThrow({ where: { organizationId: org } });
+  const input = {
+      periodId: p.id,
+      amount: 30000,
+      receivedOn: today,
+      method: 'نقداً',
+      requestKey: randomUUID(),
+    },
+    url = 'platform/entities/' + org + '/receipts';
+  const responses = await Promise.all([post(url).send(input), post(url).send(input)]);
+  expect(responses.map((r) => r.status)).toEqual([201, 201]);
+  expect(await service.db.platformReceipt.count({ where: { requestKey: input.requestKey } })).toBe(
+    1,
+  );
+  await post(url)
+    .send({ ...input, amount: 30001 })
+    .expect(409);
+  await post(url)
+    .send({ ...input, amount: 70001, requestKey: randomUUID() })
+    .expect(409);
+  await post(url)
+    .send({ ...input, amount: 20000, requestKey: randomUUID() })
+    .expect(201);
+  const total = await service.db.platformReceipt.aggregate({
+    where: { periodId: p.id },
+    _sum: { amount: true },
+  });
+  expect(total._sum.amount).toBe(50000);
+  await post(url)
+    .send({ ...input, receivedOn: addDays(today, 1), requestKey: randomUUID() })
+    .expect(400);
+});
+it('renewal preserves manual suspension and snapshots prices; payment is separate from renewal', async () => {
+  const org = entities.ClinicOS.id;
+  await post('platform/entities/' + org, owner, 'patch')
+    .send({ accessEnabled: false })
+    .expect(200);
+  const old = await service.db.platformPeriod.findFirstOrThrow({ where: { organizationId: org } });
+  const input = period({ startsOn: addDays(old.endsOn!, 1), price: 150000 });
+  await post('platform/entities/' + org + '/periods')
+    .send(input)
+    .expect(201);
+  await post('platform/entities/' + org + '/periods')
+    .send(input)
+    .expect(201);
+  expect(
+    (await service.db.organization.findUniqueOrThrow({ where: { id: org } })).accessEnabled,
+  ).toBe(false);
+  expect((await service.db.platformPeriod.findUniqueOrThrow({ where: { id: old.id } })).price).toBe(
+    100000,
+  );
+  const summary = (await get('platform/entities?search=Synthetic%20ClinicOS')).body.items.find(
+    (v: any) => v.id === org,
+  );
+  expect(summary.state).toBe('active');
+  expect(summary.accessEnabled).toBe(false);
+  expect(summary.periods.find((v: any) => v.requestKey === input.requestKey).paid).toBe(0);
+  await get('auth/access?system=ClinicOS', entities.ClinicOS.cookie).expect(403);
+  const branch = await service.db.branch.findFirstOrThrow({ where: { organizationId: org } });
+  await get(`organizations/${org}/clinic/${branch.id}/profile`, entities.ClinicOS.cookie).expect(
+    403,
+  );
+  await post('platform/entities/' + org, owner, 'patch')
+    .send({ accessEnabled: true })
+    .expect(200);
+});
+it('user suspension affects only its account, revokes sessions, and reactivation does not change organization access', async () => {
+  const a = entities.PharmaOS;
+  await post('platform/accounts/' + a.memberId, owner, 'patch')
+    .send({ active: false })
+    .expect(200);
+  await get('auth/me', a.cookie).expect(401);
+  expect(
+    (await service.db.organization.findUniqueOrThrow({ where: { id: a.id } })).accessEnabled,
+  ).toBe(true);
+  await post('auth/login', '').send({ username: a.username, password: 'testpass' }).expect(401);
+  await post('platform/accounts/' + a.memberId, owner, 'patch')
+    .send({ active: true })
+    .expect(200);
+});
+it('temporary passwords appear once, enforce change before all protected actions, and never appear in activity', async () => {
+  const res = await post('platform/entities')
+    .send({
+      system: 'LabOS',
+      name: 'Synthetic temporary',
+      governorate: 'بغداد',
+      phone: '',
+      accountName: 'Synthetic manager',
+      username: 'temporary-' + suffix,
+      labSpecialties: ['pathology'],
+      period: period({ kind: 'free', price: 0 }),
+    })
+    .expect(201);
+  const secret = res.body.temporaryPassword;
+  expect(secret).toHaveLength(12);
+  const login = await post('auth/login', '')
+      .send({
+        username: 'temporary-' + suffix,
+        password: secret,
+        system: 'LabOS',
+        specialty: 'pathology',
+      })
+      .expect(201),
+    session = cookie(login);
+  expect((await get('auth/me', session)).body.user.mustChangePassword).toBe(true);
+  await get('auth/access?system=LabOS&specialty=pathology', session).expect(403);
+  await post('auth/change-password', session)
+    .send({ currentPassword: secret, newPassword: 'newpass' })
+    .expect(201);
+  await get('auth/me', session).expect(401);
+  const renewed = await post('auth/login', '')
+    .send({
+      username: 'temporary-' + suffix,
+      password: 'newpass',
+      system: 'LabOS',
+      specialty: 'pathology',
+    })
+    .expect(201);
+  expect((await get('auth/me', cookie(renewed))).body.user.mustChangePassword).toBe(false);
+  const activity = await get('platform/events');
+  expect(JSON.stringify(activity.body)).not.toContain(secret);
+  expect(JSON.stringify(activity.body)).not.toContain('passwordHash');
+});
+it('creates and resets administrative accounts without platform escalation and audits no credentials', async () => {
+  const org = entities.LabOS.id;
+  await post('platform/accounts')
+    .send({
+      organizationId: org,
+      name: 'Synthetic restricted',
+      username: 'restricted-' + suffix,
+      permissions: ['workspace.view'],
+      labScopes: ['optics'],
+    })
+    .expect(400);
+  const created = await post('platform/accounts')
+    .send({
+      organizationId: org,
+      name: 'Synthetic restricted',
+      username: 'restricted-' + suffix,
+      permissions: ['workspace.view'],
+      labScopes: ['pathology'],
+    })
+    .expect(201);
+  expect(created.body.temporaryPassword).toHaveLength(12);
+  const user = await service.db.user.findUniqueOrThrow({ where: { id: created.body.id } });
+  expect(user.platformAdmin).toBe(false);
+  const raw = 'clinicos_session=' + (await service.newSession(user.id));
+  const reset = await post('platform/accounts/' + user.id + '/reset')
+    .send({})
+    .expect(201);
+  await get('auth/me', raw).expect(401);
+  expect(reset.body.temporaryPassword).not.toBe(created.body.temporaryPassword);
+  const login = await post('auth/login', '')
+    .send({ username: user.username, password: reset.body.temporaryPassword })
+    .expect(201);
+  await post('auth/change-password', cookie(login))
+    .send({
+      currentPassword: reset.body.temporaryPassword,
+      newPassword: reset.body.temporaryPassword,
+    })
+    .expect(400);
+  const activity = await get('platform/events');
+  expect(JSON.stringify(activity.body)).not.toContain(reset.body.temporaryPassword);
+  await post('platform/accounts/' + ownerId + '/reset')
+    .send({})
+    .expect(403);
+});
+it('renews an unlimited free period without rewriting its historical snapshot or leaving perpetual access', async () => {
+  const created = await post('platform/entities')
+    .send({
+      system: 'ClinicOS',
+      name: 'Synthetic open free',
+      governorate: 'بغداد',
+      phone: '',
+      accountName: 'Synthetic manager',
+      username: 'open-' + suffix,
+      password: 'testpass',
+      period: period({ kind: 'free', price: 0, startsOn: '2020-01-01' }),
+    })
+    .expect(201);
+  const org = created.body.id,
+    old = await service.db.platformPeriod.findFirstOrThrow({ where: { organizationId: org } });
+  await post('platform/entities/' + org + '/periods')
+    .send(period({ startsOn: '2021-01-01' }))
+    .expect(201);
+  expect(
+    (await service.db.platformPeriod.findUniqueOrThrow({ where: { id: old.id } })).endsOn,
+  ).toBeNull();
+  expect(
+    (await service.db.platformPeriodEnd.findUniqueOrThrow({ where: { periodId: old.id } })).endsOn,
+  ).toBe('2020-12-31');
+  const periods = await effectivePeriods(
+    service.db,
+    await service.db.platformPeriod.findMany({ where: { organizationId: org } }),
+  );
+  expect(subscriptionState(periods)).toBe('expired');
+});
+it('calculates monthly collections by receipt date instead of period creation or renewal', async () => {
+  const org = entities.PharmaOS.id,
+    p = await service.db.platformPeriod.findFirstOrThrow({ where: { organizationId: org } });
+  const before = (await get('platform/overview')).body.collected;
+  await post('platform/entities/' + org + '/receipts')
+    .send({
+      periodId: p.id,
+      amount: 1000,
+      receivedOn: addDays(today.slice(0, 7) + '-01', -1),
+      method: 'نقداً',
+      requestKey: randomUUID(),
+    })
+    .expect(201);
+  expect((await get('platform/overview')).body.collected).toBe(before);
+  await post('platform/entities/' + org + '/receipts')
+    .send({
+      periodId: p.id,
+      amount: 1000,
+      receivedOn: today,
+      method: 'نقداً',
+      requestKey: randomUUID(),
+    })
+    .expect(201);
+  expect((await get('platform/overview')).body.collected).toBe(before + 1000);
+});
+it('owner can inspect/revoke other sessions, change password with current credential, and old sessions stop working', async () => {
+  const second = 'clinicos_session=' + (await service.newSession(ownerId));
+  const list = await get('platform/sessions');
+  expect(list.body.filter((v: any) => v.current)).toHaveLength(1);
+  expect(JSON.stringify(list.body)).not.toContain('tokenHash');
+  await post('platform/sessions/revoke-others').send({}).expect(201);
+  await get('auth/me', second).expect(401);
+  await get('auth/me').expect(200);
+  await post('auth/change-password')
+    .send({ currentPassword: 'wrong', newPassword: 'newpass' })
+    .expect(401);
+  await post('auth/change-password')
+    .send({ currentPassword: 'testpass', newPassword: 'newpass' })
+    .expect(201);
+  await get('auth/me').expect(401);
+});
+it('calendar boundaries, free expiry and trial state are deterministic in Baghdad', () => {
+  expect(periodEnd(periodSchema.parse(period({ startsOn: '2028-02-01', kind: 'monthly' })))).toBe(
+    '2028-02-29',
+  );
+  expect(periodEnd(periodSchema.parse(period({ startsOn: '2028-01-01', kind: 'yearly' })))).toBe(
+    '2028-12-31',
+  );
+  expect(subscriptionState([{ startsOn: today, endsOn: null, trial: false }])).toBe('active');
+  expect(subscriptionState([{ startsOn: today, endsOn: today, trial: true }])).toBe('trial');
+});

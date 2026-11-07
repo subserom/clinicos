@@ -23,22 +23,13 @@ import {
 } from 'lucide-react';
 import { ar, en, type TranslationKey } from '../../../../packages/localization/src';
 import { permissions, type Identity, type Workspace } from '../../../../packages/contracts/src';
-import PlatformClients from './platform-clients';
+import { SystemIcon } from './ui/system-icon';
 import SignIn from './auth/sign-in';
 
 const clinicModules = new Set(['patients', 'appointments', 'encounters', 'finance', 'inventory']);
 
 type Page =
-  | 'overview'
-  | 'branches'
-  | 'team'
-  | 'roles'
-  | 'settings'
-  | 'modules'
-  | 'platform'
-  | 'clients'
-  | 'audit'
-  | 'invitations';
+  'overview' | 'branches' | 'team' | 'roles' | 'settings' | 'modules' | 'audit' | 'invitations';
 type Member = {
   id: string;
   active: boolean;
@@ -48,12 +39,6 @@ type Member = {
 };
 type Role = { id: string; name: string; systemKey: string | null; permissions: string[] };
 type EventRow = { id: string; action: string; targetId: string; createdAt: string };
-type PlatformRow = {
-  id: string;
-  name: string;
-  createdAt: string;
-  _count: { branches: number; memberships: number };
-};
 class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -159,26 +144,29 @@ export default function Application({
   const [members, setMembers] = useState<Member[]>([]);
   const [roles, setRoles] = useState<Role[]>([]);
   const [events, setEvents] = useState<EventRow[]>([]);
-  const [organizations, setOrganizations] = useState<PlatformRow[]>([]);
   const [listPage, setListPage] = useState(1);
   const [fetching, setFetching] = useState(false);
   const [inviteToken, setInviteToken] = useState('');
   const [inviteScope, setInviteScope] = useState('wide');
-  const [newWorkspace, setNewWorkspace] = useState(false);
   const workspace =
     identity?.workspaces.find((w) => w.id === workspaceId) || identity?.workspaces[0];
   const can = (permission: string) =>
     !!workspace?.organizationWide && !!workspace?.permissions.includes(permission);
+  useEffect(() => {
+    if (!mobile) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [mobile]);
   const reload = useCallback(async () => {
     const me = await api<Identity>('auth/me');
     setIdentity(me);
-    setPage((current) =>
-      me.user.platformAdmin && me.workspaces.length === 0
-        ? 'platform'
-        : current === 'platform' && !me.user.platformAdmin
-          ? 'overview'
-          : current,
-    );
+    if (me.user.platformAdmin) {
+      window.location.assign('/owner');
+      return;
+    }
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );
@@ -254,11 +242,6 @@ export default function Application({
     setFetching(true);
     const load = async () => {
       const prefix = `organizations/${workspace?.id}`;
-      if (page === 'platform') {
-        const rows = await api<PlatformRow[]>(`platform/organizations?page=${listPage}`);
-        if (!cancelled) setOrganizations(rows);
-        return;
-      }
       if (!workspace) return;
       if (page === 'overview') {
         const data = await api<{ branches: number; members: number }>(
@@ -405,7 +388,7 @@ export default function Application({
                 }
                 await api('auth/developer-login', {});
                 await reload();
-                go('platform');
+                window.location.assign('/owner');
               }
             : undefined
         }
@@ -420,8 +403,7 @@ export default function Application({
     (page === 'team' && !can('staff.manage')) ||
     (page === 'roles' && !can('roles.manage')) ||
     (page === 'audit' && !can('audit.view')) ||
-    (page === 'settings' && !can('settings.manage')) ||
-    (['platform', 'clients'].includes(page) && !identity.user.platformAdmin);
+    (page === 'settings' && !can('settings.manage'));
   return (
     <div className="app-shell">
       <button
@@ -436,7 +418,7 @@ export default function Application({
       >
         <div className="brand">
           <span className="brand-icon">
-            <Activity size={24} />
+            <SystemIcon system="ClinicOS" />
           </span>
           <b dir="ltr">
             ClinicOS<span>✦</span>
@@ -492,22 +474,7 @@ export default function Application({
             {t('clinicWorkspace')}
           </a>
         )}
-        {identity.user.platformAdmin && (
-          <>
-            <span className="nav-label">{t('management')}</span>
-            <button
-              className={page === 'clients' ? 'nav-link active' : 'nav-link'}
-              onClick={() => go('clients')}
-            >
-              <Users size={19} />
-              {t('clients')}
-            </button>
-            <button className="nav-link" onClick={() => go('platform')}>
-              <ShieldCheck size={19} />
-              {t('platform')}
-            </button>
-          </>
-        )}
+
         <div className="sidebar-bottom">
           <div className="development">
             <ShieldCheck size={18} />
@@ -519,20 +486,20 @@ export default function Application({
               <b>{identity.user.name}</b>
               <small>{workspace ? roleLabel(workspace.roleName) : t('workspace')}</small>
             </div>
-            <button
-              className="icon-button"
-              aria-label={t('logout')}
-              title={t('logout')}
-              onClick={() =>
-                void perform(async () => {
-                  await api('auth/logout', {});
-                  setIdentity(null);
-                }, false)
-              }
-            >
-              <LogOut size={18} />
-            </button>
           </div>
+          <button
+            className="workspace-signout"
+            aria-label={t('logout')}
+            title={t('logout')}
+            onClick={() =>
+              void perform(async () => {
+                await api('auth/logout', {});
+                setIdentity(null);
+              }, false)
+            }
+          >
+            <LogOut size={18} /> {t('logout')}
+          </button>
         </div>
       </aside>
       <div className="main-column">
@@ -1003,27 +970,6 @@ export default function Application({
                       </button>
                     </form>
                   </Panel>
-                  {identity.user.platformAdmin && (
-                    <Panel title={t('newWorkspace')}>
-                      <form
-                        className="form"
-                        onSubmit={(e) => {
-                          const v = data(e);
-                          void perform(async () => {
-                            const result = await api<Workspace>('organizations', v);
-                            await reload();
-                            switchWorkspace(result.id);
-                          });
-                        }}
-                      >
-                        <Field label={t('organization')} name="name" />
-                        <Field label={t('firstBranch')} name="branchName" />
-                        <button className="button secondary" disabled={busy}>
-                          {t('create')}
-                        </button>
-                      </form>
-                    </Panel>
-                  )}
                 </div>
               )}
               {page === 'modules' && (
@@ -1115,40 +1061,8 @@ export default function Application({
                   {events.length === 0 && <p>{t('empty')}</p>}
                 </Panel>
               )}
-              {page === 'platform' && (
-                <Panel title={t('platform')} description={t('platformDescription')}>
-                  <button className="button primary" onClick={() => go('clients')}>
-                    {t('clients')}
-                  </button>{' '}
-                  <a className="button primary" href="/doctor-preview">
-                    {t('doctorPreview')}
-                  </a>
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>{t('organization')}</th>
-                          <th>{t('branches')}</th>
-                          <th>{t('team')}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {organizations.map((o) => (
-                          <tr key={o.id}>
-                            <td>{o.name}</td>
-                            <td>{o._count.branches}</td>
-                            <td>{o._count.memberships}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </Panel>
-              )}
-              {page === 'clients' && identity.user.platformAdmin && (
-                <PlatformClients locale={locale} />
-              )}
-              {['audit', 'team', 'platform'].includes(page) && (
+
+              {['audit', 'team'].includes(page) && (
                 <div className="pagination">
                   <button disabled={listPage === 1} onClick={() => setListPage((p) => p - 1)}>
                     {t('previous')}
@@ -1157,39 +1071,16 @@ export default function Application({
                     {t('page')} {new Intl.NumberFormat(locale).format(listPage)}
                   </span>
                   <button
-                    disabled={
-                      (page === 'team' ? members : page === 'audit' ? events : organizations)
-                        .length < 50
-                    }
+                    disabled={(page === 'team' ? members : events).length < 50}
                     onClick={() => setListPage((p) => p + 1)}
                   >
                     {t('next')}
                   </button>
                 </div>
               )}
-              {!workspace && !['platform', 'clients'].includes(page) && (
+              {!workspace && (
                 <Panel title={t('accept')} description={t('acceptDescription')}>
                   {acceptForm}
-                  {identity.user.platformAdmin && (
-                    <button className="text-button" onClick={() => setNewWorkspace((v) => !v)}>
-                      {t('newWorkspace')}
-                    </button>
-                  )}
-                  {identity.user.platformAdmin && newWorkspace && (
-                    <form
-                      className="form"
-                      onSubmit={(e) => {
-                        const v = data(e);
-                        void perform(() => api('organizations', v));
-                      }}
-                    >
-                      <Field label={t('organization')} name="name" />
-                      <Field label={t('firstBranch')} name="branchName" />
-                      <button disabled={busy} className="button primary">
-                        {t('create')}
-                      </button>
-                    </form>
-                  )}
                 </Panel>
               )}
             </>

@@ -258,7 +258,7 @@ function SettingsForm({ initial, actions: a }: { initial: Profile; actions: Acti
           إدارة حسابات الموظفين والدعوات وصلاحيات الطبيب والسكرتير والجلسة وسجل التغييرات متاحة من
           إدارة المؤسسة.
         </p>
-        <a className="button secondary" href="/login">
+        <a className="button secondary" href="/workspace">
           فتح إدارة المؤسسة
         </a>
       </Panel>

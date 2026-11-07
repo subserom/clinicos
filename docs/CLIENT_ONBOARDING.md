@@ -1,3 +1,5 @@
+Current owner entity/account provisioning and subscriptions: [PLATFORM_MANAGEMENT.md](PLATFORM_MANAGEMENT.md). The older API below is retained for compatibility.
+
 # Platform client onboarding
 
 Sign in with an existing platform administrator and open **العملاء / Clients** in the administration menu or from Platform administration, then **إضافة عميل / Add client**.

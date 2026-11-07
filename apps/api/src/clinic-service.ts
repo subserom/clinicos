@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
+import { tenantAccess } from './system-access';
 import { authenticate } from './security';
 import * as c from '../../../packages/contracts/src/clinic';
 import { baghdadDay, addDays, dayStart, isOpenDay } from '../../../packages/config/src/clinic-time';
@@ -53,6 +54,8 @@ export class ClinicalService {
     parse(z.uuid(), organizationId);
     parse(z.uuid(), branchId);
     const user = await authenticate(this.db, req);
+    const tenant = await tenantAccess(this.db, organizationId);
+    if (!['ClinicOS', 'ClinicOS+'].includes(tenant.system)) throw new ForbiddenException();
     const member = await this.db.membership.findUnique({
       where: { organizationId_userId: { organizationId, userId: user.id } },
       include: { role: true, branches: true },

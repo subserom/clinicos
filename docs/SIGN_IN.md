@@ -1,5 +1,7 @@
 # ClinicOS sign-in screen
 
+The latest system-aware login, owner interface, themes and updated routes are documented in [PLATFORM_MANAGEMENT.md](PLATFORM_MANAGEMENT.md). The remaining notes describe the earlier sign-in redesign.
+
 The Arabic-first screen follows the supplied visual reference: warm off-white background, ClinicOS logo, mint queue-ticket illustration, username/password fields, password visibility control and a green sign-in button. The illustration is decorative SVG; its ticket numbers are not live queue data. On narrow screens the form takes priority and the illustration is hidden. English is available from the footer.
 
 Routes:
