@@ -91,8 +91,14 @@ beforeAll(async () => {
   otherBranch = them.workspaces[0].branches[0].id;
   root = `/api/organizations/${org}/clinic/${branch}`;
   secondBranch = (
-    await post(`/api/organizations/${org}/branches`, { name: 'Second clinic' }).expect(201)
-  ).body.id;
+    await post('/api/clinic-sites/' + org + '/split', {
+      keepBranchId: branch,
+      keeper: { name: 'Main', address: 'Synthetic first' },
+      others: [{ name: 'Second clinic', address: 'Synthetic second' }],
+      version: 0,
+      staff: [],
+    }).expect(201)
+  ).body.siteIds[1];
   const role = await service.db.role.findUniqueOrThrow({
     where: { organizationId_systemKey: { organizationId: org, systemKey: 'receptionist' } },
   });

@@ -104,6 +104,8 @@ export const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(10
 export type BranchView = { id: string; name: string; address: string };
 export type Workspace = {
   system?: string;
+  clinicMode?: 'comprehensive' | 'separate' | null;
+  roleKey?: string | null;
   id: string;
   name: string;
   timezone: string;

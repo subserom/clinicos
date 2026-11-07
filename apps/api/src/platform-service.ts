@@ -358,6 +358,7 @@ export class PlatformService {
         where: { id: org.id },
         data: {
           system: input.system,
+          ...(input.system === 'ClinicOS' ? { clinicMode: null } : {}),
           phone: input.phone,
           governorate: input.governorate,
           labSpecialties: input.labSpecialties,
@@ -370,6 +371,11 @@ export class PlatformService {
                 : null,
         },
       });
+      if (input.system === 'ClinicOS')
+        await tx.branch.updateMany({
+          where: { organizationId: org.id },
+          data: { clinicActive: false },
+        });
       await tx.membership.update({
         where: { organizationId_userId: { organizationId: org.id, userId: user.id } },
         data: { labScopes: input.labSpecialties },
@@ -486,15 +492,25 @@ export class PlatformService {
       const role = await tx.role.create({
         data: { organizationId: org.id, name: 'مسؤول ' + user.id, permissions: input.permissions },
       });
-      await tx.membership.create({
+      const membership = await tx.membership.create({
         data: {
           organizationId: org.id,
           userId: user.id,
           roleId: role.id,
-          organizationWide: true,
+          organizationWide: !(org.system === 'ClinicOS' && org.clinicMode === 'separate'),
           labScopes: input.labScopes,
         },
       });
+      if (org.system === 'ClinicOS' && org.clinicMode === 'separate') {
+        const first = await tx.branch.findFirst({
+          where: { organizationId: org.id, clinicActive: true },
+          orderBy: { createdAt: 'asc' },
+        });
+        if (first)
+          await tx.membershipBranch.create({
+            data: { membershipId: membership.id, organizationId: org.id, branchId: first.id },
+          });
+      }
       await this.event(tx, actor, 'account.created', org.id, null, {
         username: user.username,
         permissions: input.permissions,

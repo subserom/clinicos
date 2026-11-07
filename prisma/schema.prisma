@@ -38,6 +38,8 @@ model Organization {
   timezone String @default("Asia/Baghdad")
   currency String @default("IQD")
   locale String @default("ar")
+  clinicMode String? @default("comprehensive")
+  clinicVersion Int @default(0)
   system String @default("ClinicOS")
   governorate String @default("")
   phone String @default("")
@@ -56,6 +58,7 @@ model Organization {
   @@index([clientType, createdAt])
 }
 model Branch {
+  clinicActive Boolean @default(true)
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)

@@ -49,14 +49,28 @@ const sections = [
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
   { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'settings.manage' },
 ] as const;
-export default function ClinicWorkspace({ identity }: { identity: Identity }) {
+export default function ClinicWorkspace({
+  identity,
+  selectedSite,
+}: {
+  identity: Identity;
+  selectedSite?: {
+    organizationId: string;
+    branchId: string;
+    mode: string | null;
+    name: string;
+    address: string;
+  };
+}) {
+  const [ready, setReady] = useState(false);
   const initial =
+    identity.workspaces.find((w) => w.id === selectedSite?.organizationId) ||
     identity.workspaces.find((w) => w.permissions.includes('clinical.manage')) ||
     identity.workspaces.find((w) =>
       w.permissions.some((p) => ['patients.manage', 'queue.manage', 'finance.manage'].includes(p)),
     )!;
   const [org, setOrg] = useState(initial.id),
-    [branch, setBranch] = useState(initial.branches[0]?.id || '');
+    [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
   const can = useCallback((p: string) => workspace.permissions.includes(p), [workspace]);
   const [screen, setScreen] = useState<Screen>(sections.find((s) => can(s.permission))!.id),
@@ -72,6 +86,7 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
   useEffect(() => {
     document.documentElement.dir = 'rtl';
     document.documentElement.lang = 'ar';
+    setReady(true);
     setNow(new Date());
     const clock = setInterval(() => setNow(new Date()), 60000),
       poll = setInterval(() => setTick((v) => v + 1), 15000);
@@ -144,7 +159,7 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
     flush.current = value;
   }, []);
   return (
-    <div className="clinic-shell" dir="rtl">
+    <div inert={!ready} className="clinic-shell" dir="rtl">
       {mobile && (
         <button
           className="clinic-scrim"
@@ -159,7 +174,7 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
         </a>
         <div className="clinic-identity">
           <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
-          <b>{workspace.name}</b>
+          <b>{selectedSite?.name || workspace.name}</b>
           <small>{identity.user.name}</small>
         </div>
         <nav>
@@ -167,6 +182,7 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
             .filter((s) => can(s.permission))
             .map((s) => (
               <button
+                disabled={!ready}
                 key={s.id}
                 className={screen === s.id ? 'active' : ''}
                 onClick={() => navigate(s.id)}
@@ -176,23 +192,43 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
               </button>
             ))}
         </nav>
-        <a
-          className="clinic-back"
-          href="/workspace"
-          onClick={(e) => {
-            if (flush.current) {
-              e.preventDefault();
-              void run(async () => {
-                await flush.current?.();
-                location.href = '/workspace';
-              });
-            }
-          }}
-        >
-          <ArrowRight size={18} />
-          إدارة المؤسسة والعملاء
-        </a>
+        {workspace.system === 'ClinicOS+' && (
+          <a
+            className="clinic-back"
+            href="/workspace"
+            onClick={(e) => {
+              if (flush.current) {
+                e.preventDefault();
+                void run(async () => {
+                  await flush.current?.();
+                  location.href = '/workspace';
+                });
+              }
+            }}
+          >
+            <ArrowRight size={18} />
+            إدارة المؤسسة والعملاء
+          </a>
+        )}
+        {selectedSite?.mode === 'separate' && (
+          <a
+            className="clinic-back"
+            href="/clinic?choose=1"
+            onClick={(e) => {
+              if (flush.current) {
+                e.preventDefault();
+                void run(async () => {
+                  await flush.current?.();
+                  location.assign('/clinic?choose=1');
+                });
+              }
+            }}
+          >
+            اختيار عيادة أخرى
+          </a>
+        )}
         <button
+          disabled={!ready || busy}
           className="clinic-logout"
           onClick={() =>
             void run(async () => {
@@ -226,70 +262,78 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
       <div className="clinic-main">
         <header className="clinic-topbar">
           <button
+            disabled={!ready}
             className="icon-button clinic-menu"
             aria-label="فتح القائمة"
             onClick={() => setMobile((v) => !v)}
           >
             {mobile ? <X /> : <Menu />}
           </button>
-          <div className="clinic-selectors">
-            <label>
-              المؤسسة
-              <select
-                aria-label="المؤسسة"
-                value={org}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  void run(async () => {
-                    await flush.current?.();
-                    const next = identity.workspaces.find((w) => w.id === id)!;
-                    setOrg(id);
-                    setBranch(next.branches[0]?.id || '');
-                    setVisitId('');
-                    setScreen(sections.find((s) => next.permissions.includes(s.permission))!.id);
-                  });
-                }}
-              >
-                {identity.workspaces
-                  .filter((w) =>
-                    w.permissions.some((p) =>
-                      [
-                        'patients.manage',
-                        'clinical.manage',
-                        'finance.manage',
-                        'queue.manage',
-                      ].includes(p),
-                    ),
-                  )
-                  .map((w) => (
-                    <option key={w.id} value={w.id}>
-                      {w.name}
+          {selectedSite ? (
+            <div className="clinic-site-heading">
+              <strong>{selectedSite.name}</strong>
+              <small>{selectedSite.address}</small>
+            </div>
+          ) : (
+            <div className="clinic-selectors">
+              <label>
+                المؤسسة
+                <select
+                  aria-label="المؤسسة"
+                  value={org}
+                  onChange={(e) => {
+                    const id = e.target.value;
+                    void run(async () => {
+                      await flush.current?.();
+                      const next = identity.workspaces.find((w) => w.id === id)!;
+                      setOrg(id);
+                      setBranch(next.branches[0]?.id || '');
+                      setVisitId('');
+                      setScreen(sections.find((s) => next.permissions.includes(s.permission))!.id);
+                    });
+                  }}
+                >
+                  {identity.workspaces
+                    .filter((w) =>
+                      w.permissions.some((p) =>
+                        [
+                          'patients.manage',
+                          'clinical.manage',
+                          'finance.manage',
+                          'queue.manage',
+                        ].includes(p),
+                      ),
+                    )
+                    .map((w) => (
+                      <option key={w.id} value={w.id}>
+                        {w.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label>
+                العيادة / الفرع
+                <select
+                  aria-label="العيادة / الفرع"
+                  value={branch}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    void run(async () => {
+                      await flush.current?.();
+                      setBranch(value);
+                      setVisitId('');
+                    });
+                  }}
+                >
+                  {workspace.branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}
                     </option>
                   ))}
-              </select>
-            </label>
-            <label>
-              العيادة / الفرع
-              <select
-                aria-label="العيادة / الفرع"
-                value={branch}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  void run(async () => {
-                    await flush.current?.();
-                    setBranch(value);
-                    setVisitId('');
-                  });
-                }}
-              >
-                {workspace.branches.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
+                </select>
+              </label>
+            </div>
+          )}
           <time className="clinic-clock">
             {now
               ? new Intl.DateTimeFormat('ar-IQ', {
@@ -304,7 +348,9 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
         <main className="clinic-content">
           <div className="clinic-title">
             <div>
-              <p>ClinicOS / {workspace.name}</p>
+              <p>
+                {workspace.system || 'ClinicOS'} / {selectedSite?.name || workspace.name}
+              </p>
               <h1>{sections.find((s) => s.id === screen)?.name}</h1>
             </div>
             {can('queue.manage') && (
@@ -331,7 +377,13 @@ export default function ClinicWorkspace({ identity }: { identity: Identity }) {
               )}
               {screen === 'visits' && can('clinical.manage') && <VisitsPanel {...actions} />}
               {screen === 'accounts' && can('finance.manage') && <AccountsPanel {...actions} />}
-              {screen === 'settings' && can('settings.manage') && <ClinicSettings {...actions} />}
+              {screen === 'settings' && can('settings.manage') && (
+                <ClinicSettings
+                  {...actions}
+                  organizationId={org}
+                  clinicOS={workspace.system !== 'ClinicOS+'}
+                />
+              )}
             </div>
           )}
           <footer className="clinic-footer">

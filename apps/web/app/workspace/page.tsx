@@ -5,5 +5,10 @@ export default async function WorkspacePage() {
   const me = await identity();
   if (!me || me.user.mustChangePassword) redirect('/login');
   if (me.user.platformAdmin) redirect('/owner');
+  if (
+    me.workspaces.some((w: { system?: string }) => w.system === 'ClinicOS') &&
+    !me.workspaces.some((w: { system?: string }) => w.system === 'ClinicOS+')
+  )
+    redirect('/clinic');
   return <Application />;
 }

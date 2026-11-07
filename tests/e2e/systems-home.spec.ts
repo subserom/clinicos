@@ -93,6 +93,21 @@ test('all four systems use their selected icon and login, enforce lab specialty 
       await page.getByLabel('اختصاص LabOS').selectOption('pathology');
     }
     await submitLogin();
+    if (system === 'ClinicOS') {
+      await page.getByRole('button', { name: 'إضافة عيادة', exact: true }).click();
+      await page
+        .getByRole('dialog')
+        .getByLabel('اسم العيادة', { exact: true })
+        .fill('Synthetic primary clinic');
+      await page
+        .getByRole('dialog')
+        .getByLabel('الموقع', { exact: true })
+        .fill('Synthetic Baghdad');
+      await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'حفظ العيادة', exact: true })
+        .click();
+    }
     await expect(
       page.getByRole('heading', {
         name: ['ClinicOS', 'ClinicOS+'].includes(system) ? 'نظرة عامة' : 'مساحة العمل قيد التجهيز',

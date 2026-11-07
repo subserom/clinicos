@@ -31,7 +31,8 @@ export default async function SystemPage({
       (specialty ? '&specialty=' + encodeURIComponent(specialty) : ''),
     { headers: { Cookie: 'clinicos_session=' + raw }, cache: 'no-store' },
   );
-  if (res.ok && ['ClinicOS', 'ClinicOS+'].includes(system)) redirect('/clinic');
+  if (res.ok && ['ClinicOS', 'ClinicOS+'].includes(system))
+    redirect('/clinic?system=' + encodeURIComponent(system));
   return (
     <main className="ui-card" style={{ maxWidth: 650, margin: '70px auto', padding: 32 }}>
       <SystemIcon system={system} />

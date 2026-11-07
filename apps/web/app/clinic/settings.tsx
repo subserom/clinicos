@@ -1,17 +1,29 @@
 'use client';
+import { SiteManagement } from './sites';
 import { useState } from 'react';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
 const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-export default function ClinicSettings(a: Actions) {
+export default function ClinicSettings(a: Actions & { organizationId: string; clinicOS: boolean }) {
   const { value: profile, error } = useLoad<Profile>(a.api, 'profile');
   return (
     <>
       <ErrorBox message={error} />
-      {profile && <SettingsForm key={profile.version} initial={profile} actions={a} />}
+      {profile && (
+        <SettingsForm key={profile.version} initial={profile} actions={a} clinicOS={a.clinicOS} />
+      )}
+      {a.clinicOS && <SiteManagement organizationId={a.organizationId} />}
     </>
   );
 }
-function SettingsForm({ initial, actions: a }: { initial: Profile; actions: Actions }) {
+function SettingsForm({
+  initial,
+  actions: a,
+  clinicOS,
+}: {
+  initial: Profile;
+  actions: Actions;
+  clinicOS: boolean;
+}) {
   const [profile, setProfile] = useState(initial),
     [saved, setSaved] = useState(false);
   const [holidaysText, setHolidaysText] = useState(initial.holidays.join('\n'));
@@ -253,15 +265,17 @@ function SettingsForm({ initial, actions: a }: { initial: Profile; actions: Acti
           )}
         </form>
       </Panel>
-      <Panel title="الموظفون والأمان">
-        <p>
-          إدارة حسابات الموظفين والدعوات وصلاحيات الطبيب والسكرتير والجلسة وسجل التغييرات متاحة من
-          إدارة المؤسسة.
-        </p>
-        <a className="button secondary" href="/workspace">
-          فتح إدارة المؤسسة
-        </a>
-      </Panel>
+      {!clinicOS && (
+        <Panel title="الموظفون والأمان">
+          <p>
+            إدارة حسابات الموظفين والدعوات وصلاحيات الطبيب والسكرتير والجلسة وسجل التغييرات متاحة من
+            إدارة المؤسسة.
+          </p>
+          <a className="button secondary" href="/workspace">
+            فتح إدارة المؤسسة
+          </a>
+        </Panel>
+      )}
     </>
   );
 }

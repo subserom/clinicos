@@ -65,6 +65,13 @@ describe.sequential('persisted foundation and access boundaries', () => {
         organizationName: `Organization ${name}`,
         branchName: 'Main',
       });
+      const fixtureUser = await service.db.user.findUniqueOrThrow({
+        where: { username: username(name) },
+      });
+      await service.db.organization.updateMany({
+        where: { memberships: { some: { userId: fixtureUser.id } } },
+        data: { system: 'ClinicOS+' },
+      });
       const r = await mutation('auth/login')
         .send({ username: username(name), password })
         .expect(201);

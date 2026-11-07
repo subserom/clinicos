@@ -7,6 +7,7 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
 }) => {
   const staffEmail = `staff-${crypto.randomUUID()}`;
   await provisionTestClient(page.context(), baseURL!, {
+    clientType: 'medical_complex',
     name: 'مالك تجريبي',
     username: `owner-${crypto.randomUUID()}`,
     password: 'testpass',

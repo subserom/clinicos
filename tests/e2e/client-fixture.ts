@@ -4,6 +4,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { database } from '../../apps/api/src/database';
 import { hashPassword, digest, token } from '../../apps/api/src/security';
 type ClientInput = {
+  clientType?: 'doctor' | 'medical_complex';
   name: string;
   username: string;
   password: string;
@@ -41,13 +42,13 @@ export async function provisionTestClient(
     const result = await context.request.post('/api/platform/clients', {
       headers: { Origin: origin, 'X-Clinicos-CSRF': '1', Cookie: `clinicos_session=${raw}` },
       data: {
-        clientType: 'doctor',
+        clientType: data.clientType || 'doctor',
         organizationName: data.organizationName,
         accountName: data.name,
         username: data.username,
         password: data.password,
         branchName: data.branchName,
-        specialty: 'generalMedicine',
+        ...(data.clientType === 'medical_complex' ? {} : { specialty: 'generalMedicine' }),
       },
     });
     if (result.status() !== 201)

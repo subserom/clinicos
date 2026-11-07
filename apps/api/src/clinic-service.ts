@@ -67,7 +67,7 @@ export class ClinicalService {
     )
       throw new ForbiddenException();
     const branch = await this.db.branch.findFirst({
-      where: { id: branchId, organizationId },
+      where: { id: branchId, organizationId, clinicActive: true },
       select: { id: true, name: true, organization: { select: { name: true } } },
     });
     if (!branch) throw new NotFoundException();

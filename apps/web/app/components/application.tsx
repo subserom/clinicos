@@ -167,6 +167,13 @@ export default function Application({
       window.location.assign('/owner');
       return;
     }
+    if (
+      me.workspaces.some((w) => w.system === 'ClinicOS') &&
+      !me.workspaces.some((w) => w.system === 'ClinicOS+')
+    ) {
+      window.location.assign('/clinic');
+      return;
+    }
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );

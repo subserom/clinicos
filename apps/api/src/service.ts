@@ -245,6 +245,8 @@ export class ClinicService {
         id: m.organizationId,
         name: m.organization.name,
         system: m.organization.system,
+        clinicMode: m.organization.clinicMode as 'comprehensive' | 'separate' | null,
+        roleKey: m.role.systemKey,
         timezone: m.organization.timezone,
         currency: m.organization.currency,
         locale: m.organization.locale,
@@ -252,7 +254,10 @@ export class ClinicService {
         permissions: m.role.permissions,
         organizationWide: m.organizationWide,
         branches: m.organization.branches
-          .filter((b) => m.organizationWide || m.branches.some((g) => g.branchId === b.id))
+          .filter(
+            (b) =>
+              b.clinicActive && (m.organizationWide || m.branches.some((g) => g.branchId === b.id)),
+          )
           .map((b) => ({ id: b.id, name: b.name, address: b.address })),
       })),
     };
@@ -281,6 +286,12 @@ export class ClinicService {
             : {}),
         },
         orderBy: { createdAt: 'asc' },
+      });
+    const organization = await this.db.organization.findUniqueOrThrow({ where: { id } });
+    if (organization.system === 'ClinicOS')
+      throw new ForbiddenException({
+        code: 'USE_CLINIC_SITES',
+        message: 'Use clinic location management',
       });
     const input = parse(contract.branchSchema, body);
     return this.db.$transaction(async (tx) => {
