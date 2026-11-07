@@ -1,6 +1,6 @@
 # Username/password interface
 
-Regular sign-in, account registration, staff invitations and staff lists now use **username**, not email. Usernames are case-insensitive ASCII letters/digits with dots, underscores or hyphens (3–64 characters). Passwords accept **4–12 characters** on both API and browser forms. Sessions, scrypt hashing, CSRF, rate limits and tenant permissions remain enforced.
+Regular sign-in, administrator-provisioned accounts, staff invitations and staff lists use **username**, not email. Customers are created by the platform administrator; public customer self-registration is disabled. Invited staff can join at `/join` and gain workspace access only after a valid invitation is accepted. See [the current sign-in screen](SIGN_IN.md). Usernames are case-insensitive ASCII letters/digits with dots, underscores or hyphens (3–64 characters). Passwords accept **4–12 characters** on both API and browser forms. Sessions, scrypt hashing, CSRF, rate limits and tenant permissions remain enforced.
 
 ## Requested synthetic admin
 

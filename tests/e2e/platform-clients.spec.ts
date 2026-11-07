@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { database } from '../../apps/api/src/database';
-import { hashPassword } from '../../apps/api/src/security';
+import { hashPassword, digest, token } from '../../apps/api/src/security';
 
 const suffix = randomUUID();
 const adminUsername = `clients-admin-${suffix}`;
@@ -43,11 +43,16 @@ test('admin provisions doctor and complex, persists specialty, and both accounts
   baseURL,
   browser,
 }, testInfo) => {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
-    data: { username: adminUsername, password },
+  const admin = await db.user.findUniqueOrThrow({ where: { username: adminUsername } });
+  const raw = token();
+  await db.session.create({
+    data: { userId: admin.id, tokenHash: digest(raw), expiresAt: new Date(Date.now() + 600000) },
   });
-  expect(login.status()).toBe(201);
+  await page
+    .context()
+    .addCookies([
+      { name: 'clinicos_session', value: raw, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+    ]);
   await page.goto('/');
   await openClients(page);
   const doctorUsername = `doctor-${suffix}`,
@@ -105,7 +110,7 @@ test('admin provisions doctor and complex, persists specialty, and both accounts
     const clientPage = await context.newPage();
     await clientPage.goto('/');
     await clientPage.getByLabel('اسم المستخدم', { exact: true }).fill(username);
-    await clientPage.getByLabel('كلمة المرور', { exact: false }).fill(password);
+    await clientPage.getByLabel('كلمة المرور', { exact: true }).fill(password);
     await clientPage.getByRole('button', { name: 'تسجيل الدخول', exact: true }).last().click();
     await expect(clientPage.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
     const me = await (await context.request.get('/api/auth/me')).json();

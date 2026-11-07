@@ -60,17 +60,13 @@ beforeAll(async () => {
   });
   adminId = admin.id;
   adminCookie = `clinicos_session=${await service.newSession(admin.id)}`;
-  ordinaryCookie = cookieOf(
-    await post('auth/register')
-      .send({
-        name: 'Existing ordinary owner',
-        username: `ordinary-${suffix}`,
-        password,
-        organizationName: 'Existing synthetic tenant',
-        branchName: 'Main',
-      })
-      .expect(201),
-  );
+  ordinaryCookie = `clinicos_session=${await service.register({
+    name: 'Existing ordinary owner',
+    username: `ordinary-${suffix}`,
+    password,
+    organizationName: 'Existing synthetic tenant',
+    branchName: 'Main',
+  })}`;
   ordinaryId = (await get('auth/me', ordinaryCookie)).body.user.id;
 });
 afterAll(async () => {

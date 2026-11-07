@@ -2,6 +2,7 @@ import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
 import { createApp } from '../apps/api/src/app';
+import { ClinicService } from '../apps/api/src/service';
 let app: INestApplication;
 const origin = 'https://production.example.test';
 beforeAll(async () => {
@@ -49,17 +50,19 @@ it('keeps normal HTTPS authentication operational in production while the develo
     .set('X-Clinicos-CSRF', '1')
     .send({ username: 'hasn', password: 'testpass' })
     .expect(403);
+  const username = `production-${crypto.randomUUID()}`;
+  await app.get(ClinicService).register({
+    name: 'Production test',
+    username,
+    password: 'testpass',
+    organizationName: 'Synthetic production test',
+    branchName: 'Synthetic branch',
+  });
   const normal = await request(app.getHttpServer())
-    .post('/api/auth/register')
+    .post('/api/auth/login')
     .set('Origin', origin)
     .set('X-Clinicos-CSRF', '1')
-    .send({
-      name: 'Production test',
-      username: `production-${crypto.randomUUID()}`,
-      password: 'testpass',
-      organizationName: 'Synthetic production test',
-      branchName: 'Synthetic branch',
-    })
+    .send({ username, password: 'testpass' })
     .expect(201);
   expect(normal.headers['set-cookie'][0]).toContain('Secure');
   const cookie = normal.headers['set-cookie'][0].split(';')[0];

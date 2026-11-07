@@ -5,6 +5,7 @@ import {
   Catch,
   Controller,
   ExceptionFilter,
+  ForbiddenException,
   Get,
   HttpException,
   Inject,
@@ -82,21 +83,11 @@ export class ApiController {
   }
   @Post('auth/register')
   @Throttle({ default: { limit: 8, ttl: 60000 } })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['name', 'username', 'password', 'organizationName', 'branchName'],
-      properties: Object.fromEntries(
-        ['name', 'username', 'password', 'organizationName', 'branchName'].map((k) => [
-          k,
-          { type: 'string' },
-        ]),
-      ),
-    },
-  })
-  async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    this.cookie(res, await this.service.register(body));
-    return { ok: true };
+  register() {
+    throw new ForbiddenException({
+      code: 'SELF_REGISTRATION_DISABLED',
+      message: 'Clinic accounts are created by the platform administrator',
+    });
   }
   @Post('auth/signup')
   @Throttle({ default: { limit: 8, ttl: 60000 } })

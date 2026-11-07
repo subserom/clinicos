@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { provisionTestClient } from './client-fixture';
 import { database } from '../../apps/api/src/database';
 import { baghdadDay, addDays } from '../../packages/config/src/clinic-time';
 test.use({ actionTimeout: 15000 });
@@ -20,15 +21,12 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
     password = randomBytes(6).toString('hex'),
     today = baghdadDay();
   const headers = { Origin: baseURL!, 'X-Clinicos-CSRF': '1' };
-  const register = await page.request.post('/api/auth/register', {
-    headers,
-    data: {
-      name: 'طبيب تجريبي',
-      username: `clinic-${suffix}`,
-      password,
-      organizationName: 'عيادة اختبار الدليل',
-      branchName: 'العيادة التجريبية',
-    },
+  const register = await provisionTestClient(page.context(), baseURL!, {
+    name: 'طبيب تجريبي',
+    username: `clinic-${suffix}`,
+    password,
+    organizationName: 'عيادة اختبار الدليل',
+    branchName: 'العيادة التجريبية',
   });
   expect(register.status()).toBe(201);
   const me = await (await page.request.get('/api/auth/me')).json(),

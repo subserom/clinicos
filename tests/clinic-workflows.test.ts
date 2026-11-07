@@ -72,19 +72,15 @@ beforeAll(async () => {
   await app.listen(0, '127.0.0.1');
   service = app.get(ClinicService);
   for (const name of ['owner', 'other']) {
-    const r = await post(
-      '/api/auth/register',
-      {
-        name: 'Synthetic clinic ' + name,
-        username: `${name}-${suffix}`,
-        password: 'testpass',
-        organizationName: 'Synthetic ' + name,
-        branchName: 'Main',
-      },
-      '',
-    ).expect(201);
-    if (name === 'owner') owner = cookieOf(r);
-    else other = cookieOf(r);
+    const session = await service.register({
+      name: 'Synthetic clinic ' + name,
+      username: `${name}-${suffix}`,
+      password: 'testpass',
+      organizationName: 'Synthetic ' + name,
+      branchName: 'Main',
+    });
+    if (name === 'owner') owner = `clinicos_session=${session}`;
+    else other = `clinicos_session=${session}`;
   }
   const me = (await get('/api/auth/me')).body;
   ownerId = me.user.id;

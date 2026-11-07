@@ -56,16 +56,17 @@ afterAll(async () => {
   await app?.close();
 });
 describe.sequential('persisted foundation and access boundaries', () => {
-  it('registers two isolated organizations with HttpOnly sessions', async () => {
+  it('signs into two isolated fixture organizations with HttpOnly sessions', async () => {
     for (const name of ['ownerA', 'ownerB']) {
-      const r = await mutation('auth/register')
-        .send({
-          name,
-          username: username(name),
-          password,
-          organizationName: `Organization ${name}`,
-          branchName: 'Main',
-        })
+      await service.register({
+        name,
+        username: username(name),
+        password,
+        organizationName: `Organization ${name}`,
+        branchName: 'Main',
+      });
+      const r = await mutation('auth/login')
+        .send({ username: username(name), password })
         .expect(201);
       expect(r.headers['set-cookie'][0]).toContain('HttpOnly');
       expect(r.headers['set-cookie'][0]).toContain('SameSite=Lax');

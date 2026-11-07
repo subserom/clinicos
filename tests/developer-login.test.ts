@@ -72,17 +72,13 @@ it('creates only the configured synthetic admin with a hashed, revocable normal 
   await get('auth/me', cookie).expect(401);
 });
 it('does not grant tenant access or bypass JSON/custom-header CSRF checks', async () => {
-  const normal = cookieOf(
-    await post('auth/register')
-      .send({
-        name: 'Synthetic owner',
-        username: `owner-${crypto.randomUUID()}`,
-        password: 'testpass',
-        organizationName: 'Synthetic tenant',
-        branchName: 'Main branch',
-      })
-      .expect(201),
-  );
+  const normal = `clinicos_session=${await service.register({
+    name: 'Synthetic owner',
+    username: `owner-${crypto.randomUUID()}`,
+    password: 'testpass',
+    organizationName: 'Synthetic tenant',
+    branchName: 'Main branch',
+  })}`;
   const org = (await get('auth/me', normal)).body.workspaces[0].id;
   const developer = cookieOf(await post('auth/developer-login').send({}).expect(201));
   await get(`organizations/${org}/branches`, developer).expect(403);

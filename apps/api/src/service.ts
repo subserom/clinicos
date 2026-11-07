@@ -235,6 +235,7 @@ export class ClinicService {
   }
   async organization(req: Request, body: unknown) {
     const user = await authenticate(this.db, req);
+    if (!user.platformAdmin) throw new ForbiddenException();
     const input = parse(contract.organizationSchema, body);
     return this.db.$transaction((tx) =>
       createOrganization(tx, user.id, input.name, input.branchName),

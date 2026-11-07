@@ -2,7 +2,7 @@ import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { database } from '../../apps/api/src/database';
-import { hashPassword } from '../../apps/api/src/security';
+import { hashPassword, digest, token } from '../../apps/api/src/security';
 
 const password = randomBytes(6).toString('hex');
 const suffix = randomUUID();
@@ -42,22 +42,31 @@ test('preview rejects anonymous and ordinary accounts on the server', async ({
 }) => {
   const anonymous = await request.get('/doctor-preview', { maxRedirects: 0 });
   expect(anonymous.status()).toBe(307);
-  await request.post('/api/auth/login', {
-    headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
-    data: { username: ordinary, password },
+  const user = await db.user.findUniqueOrThrow({ where: { username: ordinary } });
+  const raw = token();
+  await db.session.create({
+    data: { userId: user.id, tokenHash: digest(raw), expiresAt: new Date(Date.now() + 600000) },
   });
-  const denied = await request.get('/doctor-preview', { maxRedirects: 0 });
+  const denied = await request.get('/doctor-preview', {
+    maxRedirects: 0,
+    headers: { Cookie: `clinicos_session=${raw}` },
+  });
   expect(denied.status()).toBe(307);
 });
 test('admin explores clearly labeled synthetic doctor workspace without medical writes', async ({
   page,
   baseURL,
 }) => {
-  const login = await page.request.post('/api/auth/login', {
-    headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
-    data: { username, password },
+  const user = await db.user.findUniqueOrThrow({ where: { username } });
+  const raw = token();
+  await db.session.create({
+    data: { userId: user.id, tokenHash: digest(raw), expiresAt: new Date(Date.now() + 600000) },
   });
-  expect(login.status()).toBe(201);
+  await page
+    .context()
+    .addCookies([
+      { name: 'clinicos_session', value: raw, url: baseURL!, httpOnly: true, sameSite: 'Lax' },
+    ]);
   await page.goto('/');
   await page.getByRole('link', { name: 'معاينة واجهة الطبيب', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'يوم منظّم، ورعاية أفضل.' })).toBeVisible();

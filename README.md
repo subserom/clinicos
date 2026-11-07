@@ -10,7 +10,7 @@ The admin-only [doctor workspace preview](docs/DOCTOR_PREVIEW.md) is available a
 
 Temporary private-development **دخول كمطوّر** setup, safeguards and pre-launch removal steps are in [docs/DEVELOPER_LOGIN.md](docs/DEVELOPER_LOGIN.md). It is disabled by default, cannot run in production, and is separate from the [Codespaces Origin fix](docs/CODESPACES_ORIGIN.md).
 
-Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md).
+Current username/password flow and synthetic admin setup: [USERNAME_LOGIN.md](docs/USERNAME_LOGIN.md). The redesigned Arabic-first sign-in screen, invitation entry and account-provisioning policy are documented in [SIGN_IN.md](docs/SIGN_IN.md).
 
 Platform administrators can [add doctor/practice and medical-complex clients](docs/CLIENT_ONBOARDING.md), supplying usernames, passwords and doctor specialties. Each client receives a separate organization and tenant-owner account.
 
@@ -32,15 +32,15 @@ npm run db:migrate
 npm run dev
 ```
 
-Open the web server on port 3000. Create an organization using your own username/password (4–12 characters); registration creates the owner and first branch atomically. No seeded or hardcoded credentials are required. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
+Open the web server on port 3000 and sign in with a provisioned username/password (4–12 characters). Only a platform administrator can create customer organizations and their initial accounts through Platform → Clients. Public customer self-registration is disabled. For an isolated synthetic review database, initialize the administrator using the hidden password prompt above; no passwords are hardcoded. API runs on private loopback port 4000 and is proxied by Next at `/api`. Database readiness: `GET /api/health`. OpenAPI explorer is available on the private API at `/api/docs`; request-body contracts and authorization details are in [docs/API.md](docs/API.md).
 
 ### Foundation workflow
 
-1. Register → organization overview; the counts come from your actual authorized database records.
+1. Sign in with an administrator-provisioned account → organization overview; the counts come from your actual authorized database records.
 2. Branches → add a branch. Reload to verify persistence.
 3. Roles → create a role from the permission catalog, or use a protected built-in role.
 4. Team → generate an invitation with organization-wide or branch-specific access. Copy the token and share it privately; email delivery is not implemented.
-5. In a separate browser/session, choose “Join with an invitation” to create a staff account and accept the token. Existing users can sign in and accept a token from “Join a workspace” (or the empty-workspace view). Tokens are username-bound, expire after 7 days and are single-use.
+5. In a separate browser/session, choose “Join with an invitation” (`/join`) to create a staff account and accept the token. Existing users can sign in and accept a token from “Join a workspace” (or the empty-workspace view). Tokens are username-bound, expire after 7 days and are single-use.
 6. Suspensions revoke organization access immediately on the next request. The owner cannot be suspended.
 7. Switch language from the header. Switch organizations/authorized branches using the selectors. Settings stores name, language, currency and IANA timezone per organization.
 
@@ -64,7 +64,7 @@ npm run test:e2e
 CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
-The browser tests register synthetic organizations in the database used by the running API. Use a disposable development/test database. CI config supplies an isolated PostgreSQL service and runs the real API, builds and desktop/mobile flows.
+The browser tests provision synthetic clients through the administrator endpoint in the database used by the running API. Set DATABASE_URL for the browser-test process to that same disposable database, whose name must end in `_demo` or `_test`. CI config supplies an isolated PostgreSQL service and runs the real API, builds and desktop/mobile flows.
 
 ### Migrations and the cloud environment
 

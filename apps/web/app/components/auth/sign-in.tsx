@@ -1,0 +1,314 @@
+'use client';
+import { useEffect, useRef, useState } from 'react';
+import { Eye, EyeOff, X } from 'lucide-react';
+import AuthShell from './shell';
+import styles from './auth.module.css';
+
+type Login = { username: string; password: string };
+type Invitation = Login & { name: string; token: string };
+const copy = {
+  ar: {
+    title: 'تسجيل الدخول',
+    subtitle: 'ادخل إلى مساحة عمل عيادتك',
+    username: 'اسم المستخدم',
+    usernamePlaceholder: 'أدخل اسم المستخدم',
+    password: 'كلمة المرور',
+    passwordPlaceholder: 'أدخل كلمة المرور',
+    forgot: 'نسيت كلمة المرور؟',
+    show: 'إظهار كلمة المرور',
+    hide: 'إخفاء كلمة المرور',
+    submit: 'تسجيل الدخول',
+    loading: 'جارٍ تسجيل الدخول…',
+    invalid: 'تحقق من اسم المستخدم وكلمة المرور. كلمة المرور من ٤ إلى ١٢ حرفاً.',
+    credentials: 'اسم المستخدم أو كلمة المرور غير صحيحة.',
+    unavailable: 'خدمة تسجيل الدخول غير متاحة حالياً. حاول بعد قليل أو تواصل مع مسؤول الحساب.',
+    limited: 'محاولات دخول كثيرة. انتظر دقيقة وحاول مجدداً.',
+    security: 'تعذّر التحقق من طلب الدخول. حدّث الصفحة وحاول مجدداً.',
+    recovery:
+      'للمساعدة في استعادة الوصول، تواصل مع مسؤول عيادتك أو إدارة ClinicOS. استعادة كلمة المرور تلقائياً غير متاحة حالياً.',
+    close: 'إغلاق',
+    invited: 'الانضمام بدعوة',
+    invitationTitle: 'انضم إلى فريق عيادتك',
+    invitationDescription: 'استخدم الدعوة التي استلمتها من مسؤول العيادة.',
+    name: 'الاسم الكامل',
+    token: 'رمز الدعوة',
+    inviteError: 'تعذّر قبول الدعوة. تحقق من البيانات والرمز أو تواصل مع مسؤول العيادة.',
+    inviteBusy: 'جارٍ قبول الدعوة…',
+    backLogin: 'العودة لتسجيل الدخول',
+  },
+  en: {
+    title: 'Sign in',
+    subtitle: 'Enter your clinic workspace',
+    username: 'Username',
+    usernamePlaceholder: 'Enter your username',
+    password: 'Password',
+    passwordPlaceholder: 'Enter your password',
+    forgot: 'Forgot your password?',
+    show: 'Show password',
+    hide: 'Hide password',
+    submit: 'Sign in',
+    loading: 'Signing in…',
+    invalid: 'Check your username and password. Passwords contain 4–12 characters.',
+    credentials: 'The username or password is incorrect.',
+    unavailable:
+      'Sign-in is temporarily unavailable. Try again shortly or contact your account administrator.',
+    limited: 'Too many sign-in attempts. Wait a minute and try again.',
+    security: 'This sign-in request could not be verified. Refresh the page and try again.',
+    recovery:
+      'For help recovering access, contact your clinic administrator or ClinicOS support. Automatic password recovery is not available yet.',
+    close: 'Close',
+    invited: 'Join with an invitation',
+    invitationTitle: 'Join your clinic team',
+    invitationDescription: 'Use the invitation you received from your clinic administrator.',
+    name: 'Full name',
+    token: 'Invitation token',
+    inviteError:
+      'The invitation could not be accepted. Check your details and token or contact your clinic administrator.',
+    inviteBusy: 'Accepting invitation…',
+    backLogin: 'Back to sign in',
+  },
+};
+export default function SignIn({
+  locale,
+  onLanguage,
+  onLogin,
+  onInvitation,
+  onDeveloper,
+  invited = false,
+}: {
+  locale: 'ar' | 'en';
+  onLanguage: () => void;
+  onLogin: (credentials: Login) => Promise<void>;
+  onInvitation: (credentials: Invitation) => Promise<void>;
+  onDeveloper?: () => Promise<void>;
+  invited?: boolean;
+}) {
+  const t = copy[locale],
+    [visible, setVisible] = useState(false),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(''),
+    [help, setHelp] = useState(false);
+  const pending = useRef(false),
+    helpButton = useRef<HTMLButtonElement>(null),
+    closeButton = useRef<HTMLButtonElement>(null),
+    dialog = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!help) return;
+    const previous = document.activeElement;
+    closeButton.current?.focus();
+    const key = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setHelp(false);
+      if (event.key === 'Tab' && dialog.current) {
+        event.preventDefault();
+        closeButton.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', key);
+    return () => {
+      document.removeEventListener('keydown', key);
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, [help]);
+  const fail = (cause: unknown) => {
+    const status =
+      typeof cause === 'object' && cause !== null && 'status' in cause ? Number(cause.status) : 0;
+    setError(
+      invited
+        ? t.inviteError
+        : status === 401
+          ? t.credentials
+          : status === 400
+            ? t.invalid
+            : status === 403
+              ? t.security
+              : status === 429
+                ? t.limited
+                : t.unavailable,
+    );
+  };
+  const run = async (action: () => Promise<void>) => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  return (
+    <AuthShell
+      locale={locale}
+      footer={
+        <>
+          <button className={styles.language} type="button" onClick={onLanguage}>
+            {locale === 'ar' ? 'English' : 'العربية'}
+          </button>
+          {invited ? <a href="/login">{t.backLogin}</a> : <a href="/join">{t.invited}</a>}
+        </>
+      }
+    >
+      <div className={styles.intro}>
+        <span className={styles.lockIcon} aria-hidden="true">
+          <svg viewBox="0 0 32 42">
+            <circle cx="16" cy="13" r="9" />
+            <path d="m12 19-5 20h18l-5-20Z" />
+          </svg>
+        </span>
+        <h1>{invited ? t.invitationTitle : t.title}</h1>
+        <p>{invited ? t.invitationDescription : t.subtitle}</p>
+      </div>
+      <form
+        className={styles.form}
+        aria-label={invited ? t.invited : t.title}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const credentials = {
+            username: String(form.get('username') || ''),
+            password: String(form.get('password') || ''),
+          };
+          void run(() =>
+            invited
+              ? onInvitation({
+                  ...credentials,
+                  name: String(form.get('name') || ''),
+                  token: String(form.get('token') || ''),
+                })
+              : onLogin(credentials),
+          );
+        }}
+      >
+        {invited && (
+          <label className={styles.field}>
+            <span>{t.name}</span>
+            <input
+              name="name"
+              required
+              minLength={2}
+              maxLength={120}
+              autoComplete="name"
+              disabled={busy}
+            />
+          </label>
+        )}
+        <label className={styles.field}>
+          <span>{t.username}</span>
+          <input
+            name="username"
+            required
+            minLength={3}
+            maxLength={64}
+            autoComplete="username"
+            autoCapitalize="none"
+            spellCheck={false}
+            placeholder={t.usernamePlaceholder}
+            dir="auto"
+            disabled={busy}
+            aria-describedby={error ? 'signin-error' : undefined}
+          />
+        </label>
+        <label className={styles.field}>
+          <span>{t.password}</span>
+          <span className={styles.passwordField}>
+            <input
+              name="password"
+              type={visible ? 'text' : 'password'}
+              required
+              minLength={4}
+              maxLength={12}
+              autoComplete={invited ? 'new-password' : 'current-password'}
+              placeholder={t.passwordPlaceholder}
+              dir="auto"
+              disabled={busy}
+              aria-describedby={error ? 'signin-error' : undefined}
+            />
+            <button
+              className={styles.visibility}
+              type="button"
+              aria-label={visible ? t.hide : t.show}
+              aria-pressed={visible}
+              onClick={() => setVisible((v) => !v)}
+            >
+              {visible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            </button>
+          </span>
+        </label>
+        {invited && (
+          <label className={styles.field}>
+            <span>{t.token}</span>
+            <input
+              name="token"
+              dir="ltr"
+              required
+              pattern="[a-f0-9]{64}"
+              autoComplete="off"
+              disabled={busy}
+            />
+          </label>
+        )}
+        {error && (
+          <p id="signin-error" className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
+        {!invited && (
+          <button
+            ref={helpButton}
+            className={styles.forgot}
+            type="button"
+            onClick={() => setHelp(true)}
+          >
+            {t.forgot}
+          </button>
+        )}
+        <button className={styles.submit} type="submit" disabled={busy} aria-busy={busy}>
+          {busy ? (invited ? t.inviteBusy : t.loading) : invited ? t.invited : t.submit}
+        </button>
+      </form>
+      {onDeveloper && (
+        <button
+          className={styles.developer}
+          type="button"
+          disabled={busy}
+          onClick={() => void run(onDeveloper)}
+        >
+          {locale === 'ar' ? 'دخول كمطوّر' : 'Developer login'}
+        </button>
+      )}
+      {help && (
+        <div
+          className={styles.backdrop}
+          onClick={(event) => {
+            if (event.currentTarget === event.target) setHelp(false);
+          }}
+        >
+          <section
+            ref={dialog}
+            className={styles.help}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="recovery-title"
+            aria-describedby="recovery-description"
+          >
+            <button
+              ref={closeButton}
+              className={styles.close}
+              type="button"
+              aria-label={t.close}
+              onClick={() => setHelp(false)}
+            >
+              <X />
+            </button>
+            <h2 id="recovery-title">{t.forgot}</h2>
+            <p id="recovery-description">{t.recovery}</p>
+          </section>
+        </div>
+      )}
+    </AuthShell>
+  );
+}
