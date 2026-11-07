@@ -25,6 +25,8 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import { ClinicService } from './service';
+import { ClinicalService } from './clinic-service';
+import { ClinicalController } from './clinic-controller';
 import { resolveAppOrigin, secureCookies } from '../../../packages/config/src/origin';
 import { assertDeveloperConfiguration, developerDemoEmail } from './developer-config';
 
@@ -35,6 +37,16 @@ class SafeErrors implements ExceptionFilter {
     if (error instanceof HttpException) {
       res.status(error.getStatus()).json(error.getResponse());
       return;
+    }
+    if (typeof error === 'object' && error !== null && 'type' in error) {
+      if (error.type === 'entity.too.large') {
+        res.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'Request is too large' });
+        return;
+      }
+      if (error.type === 'entity.parse.failed') {
+        res.status(400).json({ code: 'VALIDATION', message: 'Invalid JSON' });
+        return;
+      }
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       res.status(409).json({ code: 'CONFLICT', message: 'Record already exists' });
@@ -120,6 +132,22 @@ export class ApiController {
   }
   @Get('auth/me') me(@Req() r: Request) {
     return this.service.me(r);
+  }
+  @Post('auth/change-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async changePassword(
+    @Req() r: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.service.changePassword(r, body);
+    res.clearCookie('clinicos_session', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: secureCookies(),
+    });
+    return result;
   }
   @Get('auth/browser-origin') browserOrigin() {
     return process.env.NODE_ENV === 'development' ? { configuredOrigin: resolveAppOrigin() } : {};
@@ -219,8 +247,8 @@ export class ApiController {
 }
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
-  controllers: [ApiController],
-  providers: [ClinicService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [ApiController, ClinicalController],
+  providers: [ClinicService, ClinicalService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 class AppModule {}
 export async function createApp() {
@@ -242,6 +270,7 @@ export async function createApp() {
   const express = await import('express');
   app.use(helmet());
   app.use(cookieParser());
+  app.use('/api/organizations/:org/clinic/:branch', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '32kb' }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');

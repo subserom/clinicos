@@ -1,8 +1,10 @@
 # ClinicOS
 
-Arabic-first, English-capable healthcare SaaS. **Current increment: development foundation**, with real PostgreSQL persistence, authentication, organizations, scoped branches, invitations, custom roles, settings, administrative audit, and platform metadata administration. Clinical and financial modules are explicitly disabled/planned. Not ready for real patient information.
+Arabic-first, English-capable healthcare SaaS with PostgreSQL persistence, authentication, scoped organizations/branches, staff roles and platform client administration. The operational clinic workspace at `/clinic` implements patient registration, numbered daily queues, medical drafts/completed visits, prescriptions, accounts/payroll and consumable inventory. This is a development version for synthetic information.
 
-For browser-based review and current GitHub/preview status, see [docs/REVIEW.md](docs/REVIEW.md).
+For the supplied implementation guide, new screens, authorization, updating a Codespace and current limits, see [docs/CLINIC_WORKFLOWS.md](docs/CLINIC_WORKFLOWS.md).
+
+For earlier browser-based review and GitHub/preview status, see [docs/REVIEW.md](docs/REVIEW.md).
 
 The admin-only [doctor workspace preview](docs/DOCTOR_PREVIEW.md) is available at `/doctor-preview`, with clearly labeled synthetic data and disabled clinical actions.
 
@@ -89,4 +91,4 @@ An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run
 
 ## Remaining work
 
-Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical records/patients/calendar/queue/prescriptions; finances; subscriptions; documents; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.
+Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical expansion and interoperability; refunds and ledger reversals; subscriptions; large private files; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.

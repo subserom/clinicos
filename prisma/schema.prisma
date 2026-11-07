@@ -55,6 +55,16 @@ model Branch {
   address String @default("")
   createdAt DateTime @default(now())
   memberships MembershipBranch[]
+  clinicProfile ClinicProfile?
+  patients Patient[]
+  queueEntries QueueEntry[]
+  visits Visit[]
+  followUps FollowUp[]
+  inventory InventoryItem[]
+  expenses ClinicExpense[]
+  payments ClinicPayment[]
+  expensePayments ExpensePayment[]
+  attachments ClinicalAttachment[]
   @@unique([organizationId, id])
   @@unique([organizationId, name])
 }
@@ -121,4 +131,216 @@ model AuditLog {
   targetId String
   createdAt DateTime @default(now())
   @@index([organizationId, createdAt])
+}
+
+model ClinicProfile {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  doctorName String @default("")
+  specialty String @default("")
+  address String @default("")
+  phone String @default("")
+  logo String @default("")
+  workdays Int[] @default([0,1,2,3,4,6])
+  opensAt String @default("16:00")
+  closesAt String @default("21:00")
+  holidays String[] @default([])
+  capacity Int @default(40)
+  latePriority String @default("number")
+  defaultFee Int @default(0)
+  services Json @default("[]")
+  printFooter String @default("")
+  version Int @default(0)
+  @@unique([organizationId, branchId])
+}
+model Patient {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  fileNumber Int
+  name String
+  phone String @default("")
+  birthDate String?
+  sex String @default("unspecified")
+  address String @default("")
+  allergyStatus String @default("unknown")
+  allergies String @default("")
+  chronicConditions String @default("")
+  currentMedications String @default("")
+  createdAt DateTime @default(now())
+  queueEntries QueueEntry[]
+  visits Visit[]
+  followUps FollowUp[]
+  attachments ClinicalAttachment[]
+  @@unique([branchId, id])
+  @@unique([branchId, fileNumber])
+  @@index([organizationId, branchId, name])
+}
+model QueueEntry {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  patientId String @db.Uuid
+  patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
+  day String
+  number Int
+  status String @default("booked")
+  arrivedAt DateTime?
+  startedAt DateTime?
+  completedAt DateTime?
+  createdAt DateTime @default(now())
+  visit Visit?
+  @@unique([branchId, id])
+  @@unique([branchId, day, number])
+  @@index([branchId, day, status])
+}
+model Visit {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  patientId String @db.Uuid
+  patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
+  queueId String @unique @db.Uuid
+  queue QueueEntry @relation(fields: [branchId, queueId], references: [branchId, id], onDelete: Restrict)
+  doctorId String @db.Uuid
+  doctorName String
+  reason String @default("")
+  examination String @default("")
+  diagnosis String @default("")
+  plan String @default("")
+  prescription String @default("")
+  followUpPeriod String @default("")
+  followUpDay String?
+  serviceName String @default("")
+  fee Int @default(0)
+  discount Int @default(0)
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  completedAt DateTime?
+  completedDay String?
+  materials VisitMaterial[]
+  corrections VisitCorrection[]
+  payments ClinicPayment[]
+  followUp FollowUp?
+  @@unique([branchId, id])
+  @@unique([branchId, queueId])
+  @@index([branchId, completedDay])
+  @@index([branchId, patientId, completedAt])
+}
+model VisitMaterial {
+  id String @id @default(uuid()) @db.Uuid
+  branchId String @db.Uuid
+  visitId String @db.Uuid
+  visit Visit @relation(fields: [branchId, visitId], references: [branchId, id], onDelete: Restrict)
+  itemId String @db.Uuid
+  item InventoryItem @relation(fields: [branchId, itemId], references: [branchId, id], onDelete: Restrict)
+  quantity Int
+  unitCost Int @default(0)
+  @@unique([visitId, itemId])
+}
+model VisitCorrection {
+  id String @id @default(uuid()) @db.Uuid
+  visitId String @db.Uuid
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  doctorId String @db.Uuid
+  doctorName String
+  text String
+  createdAt DateTime @default(now())
+}
+model FollowUp {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  patientId String @db.Uuid
+  patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
+  visitId String @unique @db.Uuid
+  visit Visit @relation(fields: [branchId, visitId], references: [branchId, id], onDelete: Restrict)
+  period String
+  requestedDay String?
+  bookedQueueId String? @db.Uuid
+  createdAt DateTime @default(now())
+  @@unique([branchId, visitId])
+  @@index([branchId, bookedQueueId])
+}
+model InventoryItem {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  name String
+  quantity Int
+  unitCost Int
+  lowThreshold Int @default(5)
+  expiresOn String?
+  createdAt DateTime @default(now())
+  materials VisitMaterial[]
+  @@unique([branchId, id])
+}
+model ClinicExpense {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  description String
+  category String
+  amount Int
+  dueOn String
+  employeeId String? @db.Uuid
+  month String?
+  salaryKey String?
+  requestKey String
+  createdAt DateTime @default(now())
+  payments ExpensePayment[]
+  @@unique([branchId, id])
+  @@unique([branchId, salaryKey])
+  @@unique([branchId, requestKey])
+}
+model ClinicPayment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  visitId String @db.Uuid
+  visit Visit @relation(fields: [branchId, visitId], references: [branchId, id], onDelete: Restrict)
+  amount Int
+  receivedOn String
+  method String
+  requestKey String
+  createdAt DateTime @default(now())
+  @@unique([branchId, requestKey])
+  @@index([branchId, receivedOn])
+}
+model ExpensePayment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  expenseId String @db.Uuid
+  expense ClinicExpense @relation(fields: [branchId, expenseId], references: [branchId, id], onDelete: Restrict)
+  amount Int
+  paidOn String
+  requestKey String
+  createdAt DateTime @default(now())
+  @@unique([branchId, requestKey])
+  @@index([branchId, paidOn])
+}
+model ClinicalAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  patientId String @db.Uuid
+  patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
+  filename String
+  mime String
+  contentBase64 String
+  uploadedBy String @db.Uuid
+  createdAt DateTime @default(now())
+  @@index([branchId, patientId])
 }

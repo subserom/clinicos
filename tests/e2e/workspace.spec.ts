@@ -12,9 +12,7 @@ test('register, persisted branch, RTL/LTR, responsive navigation and logout', as
   await page.getByLabel('اسم الفرع الأول').fill('الفرع الأول');
   await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
-  await expect(
-    page.getByText('العمليات السريرية في المرحلة القادمة', { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText('مساحة العيادة متاحة الآن', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^إضافة فرع/ }).click();
   await page.getByLabel('اسم الفرع', { exact: true }).fill('فرع الاختبار الجديد');
   await page.getByLabel('العنوان').fill('عنوان افتراضي');

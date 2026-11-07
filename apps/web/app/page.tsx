@@ -25,6 +25,8 @@ import { ar, en, type TranslationKey } from '../../../packages/localization/src'
 import { permissions, type Identity, type Workspace } from '../../../packages/contracts/src';
 import PlatformClients from './components/platform-clients';
 
+const clinicModules = new Set(['patients', 'appointments', 'encounters', 'finance', 'inventory']);
+
 type Page =
   | 'overview'
   | 'branches'
@@ -560,6 +562,14 @@ export default function Home() {
               </button>
             ))}
         </nav>
+        {workspace?.permissions.some((p) =>
+          ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
+        ) && (
+          <a className="nav-link" href="/clinic">
+            <Stethoscope size={19} />
+            {t('clinicWorkspace')}
+          </a>
+        )}
         {identity.user.platformAdmin && (
           <>
             <span className="nav-label">{t('management')}</span>
@@ -635,6 +645,15 @@ export default function Home() {
               <p>{page === 'overview' ? t('subtitle') : t('scopeNote')}</p>
             </div>
             <div className="date-branch">
+              {workspace?.permissions.some((p) =>
+                ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(
+                  p,
+                ),
+              ) && (
+                <a className="button primary" href="/clinic">
+                  {t('clinicWorkspace')}
+                </a>
+              )}
               <span className="date">{date}</span>
               {workspace && (
                 <label className="branch-filter">
@@ -1110,10 +1129,21 @@ export default function Home() {
                         'customization',
                       ] as const
                     ).map((key) => (
-                      <article className="panel planned" key={key}>
-                        <span className="badge muted">{t('comingSoon')}</span>
+                      <article
+                        className={clinicModules.has(key) ? 'panel' : 'panel planned'}
+                        key={key}
+                      >
+                        <span className="badge muted">
+                          {t(clinicModules.has(key) ? 'implemented' : 'comingSoon')}
+                        </span>
                         <h3>{t(key)}</h3>
-                        <p>{t('plannedDescription')}</p>
+                        <p>
+                          {t(
+                            clinicModules.has(key)
+                              ? 'clinicModuleDescription'
+                              : 'plannedDescription',
+                          )}
+                        </p>
                       </article>
                     ))}
                   </div>

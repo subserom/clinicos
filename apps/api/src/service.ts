@@ -47,9 +47,27 @@ export async function createOrganization(
     {
       name: 'Administrator',
       systemKey: 'admin',
-      permissions: contract.permissions.filter((p) => p !== 'roles.manage'),
+      permissions: contract.permissions.filter(
+        (p) => !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
+      ),
     },
-    { name: 'Receptionist', systemKey: 'receptionist', permissions: ['workspace.view'] },
+    {
+      name: 'Receptionist',
+      systemKey: 'receptionist',
+      permissions: ['workspace.view', 'patients.manage', 'queue.manage'],
+    },
+    {
+      name: 'Doctor',
+      systemKey: 'doctor',
+      permissions: [
+        'workspace.view',
+        'patients.manage',
+        'queue.manage',
+        'clinical.manage',
+        'finance.manage',
+        'settings.manage',
+      ],
+    },
     { name: 'Auditor', systemKey: 'auditor', permissions: ['workspace.view', 'audit.view'] },
   ];
   for (const role of roles) await tx.role.create({ data: { ...role, organizationId } });
@@ -84,6 +102,29 @@ export class ClinicService {
       },
     });
     return raw;
+  }
+  async changePassword(req: Request, body: unknown) {
+    const user = await authenticate(this.db, req);
+    if (user.developerDemoKey) throw new ForbiddenException();
+    const input = parse(
+      z.strictObject({
+        currentPassword: contract.passwordSchema,
+        newPassword: contract.passwordSchema,
+      }),
+      body,
+    );
+    if (!(await verifyPassword(input.currentPassword, user.passwordHash)))
+      throw new UnauthorizedException();
+    const passwordHash = await hashPassword(input.newPassword);
+    await this.db.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash },
+        data: { passwordHash },
+      });
+      if (changed.count !== 1) throw new ConflictException();
+      await tx.session.deleteMany({ where: { userId: user.id } });
+    });
+    return { ok: true };
   }
   async register(body: unknown) {
     const input = parse(contract.registerSchema, body);

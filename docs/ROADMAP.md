@@ -1,3 +1,7 @@
+# Delivery update
+
+The supplied guide’s operational clinic scope is implemented on `feat/clinic-workflows`; see [the implementation matrix and limits](CLINIC_WORKFLOWS.md). The phase list below is the original roadmap; advanced structured records, pharmacy/lab, refunds, large files, subscriptions and production readiness remain future work.
+
 # Implementation checklist
 
 ## P0: design

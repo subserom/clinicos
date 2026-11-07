@@ -6,6 +6,10 @@ export const permissions = [
   'roles.manage',
   'settings.manage',
   'audit.view',
+  'patients.manage',
+  'queue.manage',
+  'clinical.manage',
+  'finance.manage',
 ] as const;
 export type Permission = (typeof permissions)[number];
 const name = z.string().trim().min(2).max(120);
