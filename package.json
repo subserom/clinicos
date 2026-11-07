@@ -20,7 +20,8 @@
     "db:seed": "tsx prisma/seed.ts",
     "platform:grant": "tsx scripts/grant-platform.ts",
     "db:migrate:test": "node scripts/migrate-test.mjs",
-    "demo:admin": "tsx scripts/create-demo-admin.ts"
+    "demo:admin": "tsx scripts/create-demo-admin.ts",
+    "demo:setup": "node scripts/setup-demo.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "6.19.3",

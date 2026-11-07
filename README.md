@@ -16,6 +16,8 @@ Platform administrators can [add doctor/practice and medical-complex clients](do
 
 ## Quick start
 
+For a fresh Codespace with missing `.env`/database settings and installed dependencies, run `npm run demo:setup`. It prepares a private local synthetic database and applies migrations without deleting data or changing accounts. Then initialize a missing synthetic administrator with `npm run demo:admin` (hidden password prompt) and run `npm run dev`. See [the fresh-Codespace troubleshooting steps](docs/CLINIC_WORKFLOWS.md#fresh-codespace-with-missing-database-configuration).
+
 Use the existing checkout. Each Codex task is already isolated; do not create a Git worktree unless explicitly requested.
 
 Requirements: Node 22.12+ (validated with Node 24), npm, PostgreSQL 17. Docker is optional for developers; customers use a browser only.

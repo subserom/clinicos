@@ -19,6 +19,12 @@ npm run dev
 
 Preserve the existing `.env` selecting the synthetic demo database and keep forwarded port 3000 private. Do not reset the administrator, recreate the database, or reseed existing accounts. Migration `202611070001_clinic_workflows` is additive and uses the existing canonical migration runner. Nothing is merged into main or published by these commands.
 
+### Fresh Codespace with missing database configuration
+
+If `DATABASE_URL` is undefined, `POSTGRES_PASSWORD` is missing, or PostgreSQL has not been started, run `npm run demo:setup`. It prepares an ignored mode-600 `.env`, generates a random local database credential only for a new database volume, starts PostgreSQL on private loopback, waits for readiness, creates the selected `_demo` database if absent, regenerates Prisma and runs the canonical additive migrations. Existing configured demo credentials/settings and all accounts/data are preserved. Production, remote databases, ordinary database names and unknown credentials on an existing data volume are refused. Errors never dump connection URLs or passwords.
+
+This command does not create or reset application accounts. For a genuinely new synthetic database, initialize `hasn` with `npm run demo:admin` (hidden password prompt), then `npm run dev`. An existing Codespace's PostgreSQL data is not transferred into a newly created Codespace by cloning Git. Keep the browser's forwarded port 3000 private.
+
 ## Screens and workflows
 
 | Guide area        | Implemented behavior                                                                                                                                                                                                                                                                                                                                                                                                                                         |
