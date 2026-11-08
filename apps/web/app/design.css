@@ -119,10 +119,17 @@ a:focus-visible {
   max-width: 110px;
 }
 .global-theme {
-  position: fixed;
-  bottom: 12px;
-  left: 12px;
+  position: sticky;
+  top: 0;
   z-index: 80;
+  min-height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  direction: ltr;
+  padding: 8px 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border);
 }
 .os-icon {
   width: 1.5em;
@@ -486,8 +493,7 @@ pre {
     padding: var(--space-16);
   }
   .global-theme {
-    bottom: 8px;
-    left: 8px;
+    padding-inline: 12px;
   }
   .theme-control {
     font-size: var(--type-caption);
@@ -499,11 +505,42 @@ pre {
   font-size: var(--type-small);
   line-height: 1.8;
 }
-/* Keep global appearance controls clear of the organization sidebar in both directions. */
-.global-theme {
-  left: auto;
-  right: auto;
-  inset-inline-end: 12px;
+.theme-control {
+  border-radius: 999px;
+  padding: 3px 9px 3px 3px;
+  direction: ltr;
+}
+.theme-control select {
+  direction: rtl;
+  font-size: var(--type-caption);
+}
+.theme-segments {
+  display: inline-flex;
+  background: var(--surface);
+  border-radius: 999px;
+  padding: 2px;
+  gap: 3px;
+}
+.theme-segments button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.theme-segments button[aria-pressed='true'] {
+  background: var(--panel);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+}
+@media print {
+  .global-theme {
+    display: none !important;
+  }
 }
 .workspace-signout {
   display: flex;

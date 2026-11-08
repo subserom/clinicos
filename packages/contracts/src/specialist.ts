@@ -1,0 +1,143 @@
+import { z } from 'zod';
+import { daySchema, labSpecialties } from './platform';
+const name = z.string().trim().min(2).max(160);
+const money = z.number().int().min(0).max(1000000000);
+export const contactSchema = z.strictObject({
+  name,
+  phone: z.string().trim().max(40).default(''),
+  kind: z.enum(['customer', 'supplier']),
+});
+export const productSchema = z.strictObject({
+  name,
+  scientificName: z.string().trim().max(160).default(''),
+  strength: z.string().trim().max(60).default(''),
+  barcode: z.string().trim().min(1).max(80),
+  unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).default('علبة'),
+  price: money,
+  lowThreshold: z.number().int().min(0).max(1000000).default(5),
+});
+export const purchaseSchema = z.strictObject({
+  contactId: z.uuid(),
+  requestKey: z.uuid(),
+  paid: money,
+  day: daySchema,
+  lines: z
+    .array(
+      z.strictObject({
+        productId: z.uuid(),
+        batch: name,
+        expiresOn: daySchema,
+        quantity: z.number().int().min(1).max(100000),
+        unitCost: money,
+      }),
+    )
+    .min(1)
+    .max(100),
+});
+export const saleSchema = z.strictObject({
+  contactId: z.uuid().nullable().default(null),
+  requestKey: z.uuid(),
+  paid: money,
+  lines: z
+    .array(z.strictObject({ productId: z.uuid(), quantity: z.number().int().min(1).max(100000) }))
+    .min(1)
+    .max(100),
+});
+export const receiptSchema = z.strictObject({
+  amount: money.refine((v) => v > 0),
+  day: daySchema,
+  requestKey: z.uuid(),
+});
+export const labRequestSchema = z.strictObject({
+  reference: name,
+  service: name,
+  price: money,
+  paid: money,
+  requestKey: z.uuid(),
+});
+export const labDetailsSchema = z.strictObject({
+  version: z.number().int().min(0),
+  status: z.enum(['registered', 'in_progress', 'review', 'approved', 'delivered']),
+  details: z
+    .record(z.string().max(40), z.string().trim().max(5000))
+    .refine((v) => Object.keys(v).length <= 25),
+});
+export const labFields: Record<(typeof labSpecialties)[number], { key: string; label: string }[]> =
+  {
+    pathology: [
+      { key: 'sample', label: 'رمز العينة' },
+      { key: 'tests', label: 'الفحوصات والنتائج والوحدات' },
+      { key: 'reference', label: 'المجالات المرجعية حسب إعداد المختبر' },
+      { key: 'notes', label: 'ملاحظات العينة' },
+    ],
+    radiology: [
+      { key: 'exam', label: 'نوع الفحص' },
+      { key: 'description', label: 'وصف الفحص' },
+      { key: 'findings', label: 'النتائج' },
+      { key: 'impression', label: 'الانطباع' },
+    ],
+    dental: [
+      { key: 'work', label: 'نوع العمل' },
+      { key: 'teeth', label: 'الأسنان أو الوحدات المطلوبة' },
+      { key: 'material', label: 'المادة واللون' },
+      { key: 'notes', label: 'ملاحظات التصنيع والتجربة' },
+    ],
+    optics: [
+      { key: 'od', label: 'العين اليمنى OD — SPH / CYL / AXIS / ADD' },
+      { key: 'os', label: 'العين اليسرى OS — SPH / CYL / AXIS / ADD' },
+      { key: 'pd', label: 'PD حسب الوصفة المعتمدة' },
+      { key: 'lens', label: 'العدسات والإطار' },
+    ],
+  };
+export const labStates: Record<string, string> = {
+  registered: 'مسجّل',
+  in_progress: 'قيد الإجراء',
+  review: 'بانتظار الاعتماد',
+  approved: 'معتمد',
+  delivered: 'تم التسليم',
+};
+export type SpecialistContact = { id: string; name: string; phone: string; kind: string };
+export type SpecialistProduct = {
+  id: string;
+  name: string;
+  scientificName: string;
+  strength: string;
+  barcode: string;
+  unit: string;
+  price: number;
+  lowThreshold: number;
+  batches: { id: string; batch: string; expiresOn: string; quantity: number; unitCost?: number }[];
+};
+export type SpecialistInvoice = {
+  id: string;
+  kind: string;
+  reference: string;
+  contactId: string | null;
+  total: number;
+  day: string;
+  lines: { name: string; quantity: number; price: number; batch?: string }[];
+  receipts: { id: string; amount: number; day: string }[];
+};
+export type SpecialistRequest = {
+  id: string;
+  reference: string;
+  service: string;
+  specialty: string;
+  status: string;
+  version: number;
+  details: Record<string, string>;
+  createdAt: string;
+  approvedAt: string | null;
+  invoiceId: string;
+};
+export type SpecialistData = {
+  organization: { id: string; name: string; phone: string; governorate: string };
+  branch: { id: string; name: string };
+  permissions: string[];
+  owner: boolean;
+  specialties: string[];
+  contacts: SpecialistContact[];
+  products: SpecialistProduct[];
+  invoices: SpecialistInvoice[];
+  requests: SpecialistRequest[];
+};

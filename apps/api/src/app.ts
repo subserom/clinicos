@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { SpecialistController } from './specialist-controller';
 import { ClinicSitesController } from './clinic-sites';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
@@ -259,7 +260,13 @@ export class ApiController {
 }
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
-  controllers: [ApiController, ClinicalController, PlatformController, ClinicSitesController],
+  controllers: [
+    SpecialistController,
+    ApiController,
+    ClinicalController,
+    PlatformController,
+    ClinicSitesController,
+  ],
   providers: [
     ClinicService,
     ClinicalService,

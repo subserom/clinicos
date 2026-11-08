@@ -46,7 +46,7 @@ export async function systemAccess(
       organizationId: m.organizationId,
       system,
       specialty,
-      ready: ['ClinicOS', 'ClinicOS+'].includes(system),
+      ready: true,
     };
   }
   throw new ForbiddenException({

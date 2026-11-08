@@ -1,54 +1,78 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { SunMoon } from 'lucide-react';
+import { Sun, Moon, Monitor } from 'lucide-react';
+type Theme = 'light' | 'dark' | 'system';
 export default function ThemeSwitch() {
-  const [theme, setTheme] = useState('system');
-  const [ready, setReady] = useState(false);
+  const [theme, setTheme] = useState<Theme>('system'),
+    [ready, setReady] = useState(false);
   useEffect(() => {
-    setTheme(localStorage.getItem('clinicos-theme') || 'system');
     const media = matchMedia('(prefers-color-scheme: dark)');
-    const apply = () => {
-      const value = localStorage.getItem('clinicos-theme') || 'system';
+    const sync = () => {
+      let value: Theme = 'system';
+      try {
+        const saved = localStorage.getItem('clinicos-theme');
+        if (saved === 'light' || saved === 'dark') value = saved;
+      } catch {}
+      setTheme(value);
       document.documentElement.dataset.theme =
         value === 'system' ? (media.matches ? 'dark' : 'light') : value;
     };
-    apply();
+    sync();
     setReady(true);
-    media.addEventListener('change', apply);
-    const sync = () => {
-      setTheme(localStorage.getItem('clinicos-theme') || 'system');
-      apply();
-    };
+    media.addEventListener('change', sync);
     window.addEventListener('storage', sync);
     return () => {
-      media.removeEventListener('change', apply);
+      media.removeEventListener('change', sync);
       window.removeEventListener('storage', sync);
     };
   }, []);
+  const choose = (value: Theme) => {
+    setTheme(value);
+    try {
+      localStorage.setItem('clinicos-theme', value);
+    } catch {}
+    document.documentElement.dataset.theme =
+      value === 'system'
+        ? matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light'
+        : value;
+  };
   return (
-    <label className="theme-control">
-      <SunMoon size={17} aria-hidden="true" />
-      <span>المظهر</span>
+    <div className="theme-control" role="group" aria-label="اختيار مظهر الواجهة">
+      <div className="theme-segments">
+        <button
+          type="button"
+          title="فاتح"
+          aria-label="المظهر الفاتح"
+          aria-pressed={theme === 'light'}
+          disabled={!ready}
+          onClick={() => choose('light')}
+        >
+          <Sun size={19} />
+        </button>
+        <button
+          type="button"
+          title="داكن"
+          aria-label="المظهر الداكن"
+          aria-pressed={theme === 'dark'}
+          disabled={!ready}
+          onClick={() => choose('dark')}
+        >
+          <Moon size={19} />
+        </button>
+      </div>
+      <Monitor size={16} aria-hidden="true" />
       <select
         aria-label="المظهر"
         disabled={!ready}
         value={theme}
-        onChange={(e) => {
-          const v = e.target.value;
-          setTheme(v);
-          localStorage.setItem('clinicos-theme', v);
-          document.documentElement.dataset.theme =
-            v === 'system'
-              ? matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light'
-              : v;
-        }}
+        onChange={(e) => choose(e.target.value as Theme)}
       >
         <option value="light">فاتح</option>
         <option value="dark">داكن</option>
         <option value="system">حسب الجهاز</option>
       </select>
-    </label>
+    </div>
   );
 }

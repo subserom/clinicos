@@ -71,6 +71,10 @@ model Branch {
   queueEntries QueueEntry[]
   visits Visit[]
   followUps FollowUp[]
+  systemContacts SystemContact[]
+  pharmacyProducts PharmacyProduct[]
+  systemInvoices SystemInvoice[]
+  labRequests LabRequest[]
   inventory InventoryItem[]
   expenses ClinicExpense[]
   payments ClinicPayment[]
@@ -401,4 +405,100 @@ model PlatformPeriodEnd {
   periodId String @id @db.Uuid
   endsOn String
   createdAt DateTime @default(now())
+}
+
+model SystemContact {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  name String
+  phone String @default("")
+  kind String
+  createdAt DateTime @default(now())
+  invoices SystemInvoice[]
+  @@unique([organizationId,branchId,id])
+  @@index([organizationId,branchId,kind])
+}
+model PharmacyProduct {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  name String
+  scientificName String @default("")
+  strength String @default("")
+  barcode String
+  unit String
+  price Int
+  lowThreshold Int @default(5)
+  createdAt DateTime @default(now())
+  batches PharmacyBatch[]
+  @@unique([organizationId,branchId,id])
+  @@unique([branchId,barcode])
+}
+model PharmacyBatch {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  productId String @db.Uuid
+  product PharmacyProduct @relation(fields:[organizationId,branchId,productId],references:[organizationId,branchId,id],onDelete:Restrict)
+  batch String
+  expiresOn String
+  quantity Int
+  unitCost Int
+  @@index([branchId,productId,expiresOn])
+}
+model SystemInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  specialty String?
+  requestHash String?
+  contactId String? @db.Uuid
+  contact SystemContact? @relation(fields:[organizationId,branchId,contactId],references:[organizationId,branchId,id],onDelete:Restrict)
+  kind String
+  reference String
+  total Int
+  day String
+  lines Json
+  requestKey String
+  createdAt DateTime @default(now())
+  receipts SystemReceipt[]
+  labRequest LabRequest?
+  @@unique([organizationId,branchId,id])
+  @@unique([branchId,requestKey])
+  @@index([organizationId,branchId,day])
+}
+model SystemReceipt {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice SystemInvoice @relation(fields:[organizationId,branchId,invoiceId],references:[organizationId,branchId,id],onDelete:Restrict)
+  amount Int
+  day String
+  requestKey String
+  createdAt DateTime @default(now())
+  @@unique([branchId,requestKey])
+}
+model LabRequest {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  invoiceId String @unique @db.Uuid
+  invoice SystemInvoice @relation(fields:[organizationId,branchId,invoiceId],references:[organizationId,branchId,id],onDelete:Restrict)
+  specialty String
+  reference String
+  service String
+  status String @default("registered")
+  details Json @default("{}")
+  version Int @default(0)
+  approvedBy String? @db.Uuid
+  approvedAt DateTime?
+  createdAt DateTime @default(now())
+  @@unique([organizationId,branchId,invoiceId])
+  @@index([organizationId,branchId,specialty])
 }

@@ -1,3 +1,5 @@
+واجهات الصيدلية والمختبرات: [التشغيل والصلاحيات وحدود المرحلة](docs/SPECIALIST_WORKSPACES.md).
+
 # ClinicOS
 
 Doctor first-clinic setup, comprehensive/separate sites and atomic splitting: [CLINIC_SITES.md](docs/CLINIC_SITES.md).

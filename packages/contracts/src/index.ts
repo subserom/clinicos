@@ -1,6 +1,11 @@
 import { z } from 'zod';
 export const permissions = [
   'workspace.view',
+  'pharmacy.sell',
+  'pharmacy.manage',
+  'lab.requests',
+  'lab.results',
+  'lab.approve',
   'branches.manage',
   'staff.manage',
   'roles.manage',
