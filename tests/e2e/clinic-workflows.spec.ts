@@ -321,7 +321,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
     page.getByRole('img', { name: 'الزيارات المكتملة خلال الفترة', exact: true }),
   ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
-  for (const theme of ['light', 'dark', 'glass']) {
+  for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
     await page.screenshot({
       path: info.outputPath('clinic-overview-' + theme + '.png'),

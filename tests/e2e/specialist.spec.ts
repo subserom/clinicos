@@ -133,7 +133,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await page.getByRole('button', { name: 'إضافة عميل', exact: true }).click();
   await form.getByLabel('الاسم', { exact: true }).fill('Synthetic customer');
   await save(page);
-  for (const theme of ['light', 'dark', 'glass']) {
+  for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
     for (const label of [
       'نظرة عامة',
@@ -208,7 +208,7 @@ test('LabOS runs all four specialty workspaces and preserves drafts through appr
     if (specialty === 'pathology')
       await page.pdf({ path: info.outputPath('laboratory-report.pdf'), format: 'A4' });
     await page.emulateMedia({ media: 'screen' });
-    for (const theme of ['light', 'dark', 'glass']) {
+    for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
       await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(250);

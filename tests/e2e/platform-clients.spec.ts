@@ -81,7 +81,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await expect(page.getByRole('cell', { name: 'تسجيل دفعة', exact: true }).first()).toBeVisible();
   await page.getByRole('cell', { name: 'تسجيل دفعة', exact: true }).first().click();
   await expect(page.getByText('للقراءة فقط', { exact: true })).toBeVisible();
-  for (const theme of ['dark', 'light', 'glass']) {
+  for (const theme of ['dark', 'light', 'glass', 'glass-dark']) {
     await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
     await page.screenshot({ path: info.outputPath('owner-' + theme + '.png'), fullPage: true });
   }

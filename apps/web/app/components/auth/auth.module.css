@@ -596,8 +596,8 @@
   }
 }
 
-:global(html[data-theme='glass']) .illustration {
-  background: var(--surface);
+:global(html[data-theme^='glass']) .illustration {
+  background: var(--glass-material);
   box-shadow: var(--shadow);
   border: 1px solid var(--border);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
