@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { Sun, Moon, Monitor } from 'lucide-react';
-type Theme = 'light' | 'dark' | 'system';
+import { Sun, Moon, Monitor, Blend } from 'lucide-react';
+type Theme = 'light' | 'dark' | 'glass' | 'system';
 export default function ThemeSwitch() {
   const [theme, setTheme] = useState<Theme>('system'),
     [ready, setReady] = useState(false);
@@ -11,7 +11,7 @@ export default function ThemeSwitch() {
       let value: Theme = 'system';
       try {
         const saved = localStorage.getItem('clinicos-theme');
-        if (saved === 'light' || saved === 'dark') value = saved;
+        if (saved === 'light' || saved === 'dark' || saved === 'glass') value = saved;
       } catch {}
       setTheme(value);
       document.documentElement.dataset.theme =
@@ -61,6 +61,16 @@ export default function ThemeSwitch() {
         >
           <Moon size={19} />
         </button>
+        <button
+          type="button"
+          title="زجاجي"
+          aria-label="المظهر الزجاجي"
+          aria-pressed={theme === 'glass'}
+          disabled={!ready}
+          onClick={() => choose('glass')}
+        >
+          <Blend size={19} />
+        </button>
       </div>
       <Monitor size={16} aria-hidden="true" />
       <select
@@ -71,6 +81,7 @@ export default function ThemeSwitch() {
       >
         <option value="light">فاتح</option>
         <option value="dark">داكن</option>
+        <option value="glass">زجاجي</option>
         <option value="system">حسب الجهاز</option>
       </select>
     </div>

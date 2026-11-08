@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import './design.css';
+import './glass.css';
 import { cairo } from './components/auth/font';
 import ThemeSwitch from './components/ui/theme';
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={cairo.variable}>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{const t=localStorage.getItem('clinicos-theme')||'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch{}`,
+            __html: `try{const s=localStorage.getItem('clinicos-theme');const t=['light','dark','glass'].includes(s)?s:'system';document.documentElement.dataset.theme=t==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t}catch{}`,
           }}
         />
         <div className="global-theme">

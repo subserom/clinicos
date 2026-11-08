@@ -595,3 +595,11 @@
     transition: none !important;
   }
 }
+
+:global(html[data-theme='glass']) .illustration {
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}

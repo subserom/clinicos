@@ -1,0 +1,102 @@
+/* A third, explicit appearance. System appearance continues to resolve to light/dark. */
+:root[data-theme='glass'] {
+  --bg: transparent;
+  --panel: rgb(255 255 255 / 76%);
+  --surface: rgb(233 247 243 / 70%);
+  --surface-strong: rgb(205 235 225 / 85%);
+  --ink: #123e3d;
+  --muted: #455e69;
+  --green: #17664f;
+  --green-hover: #10533f;
+  --mint: #7de1c2;
+  --border: rgb(55 102 119 / 28%);
+  --on-primary: #fff;
+  --overlay: rgb(22 48 66 / 30%);
+  --shadow: 0 14px 40px rgb(38 75 106 / 10%), inset 0 1px 0 rgb(255 255 255 / 95%);
+  --glass-blur: 18px;
+  color-scheme: light;
+  background: #edf3f8;
+}
+html[data-theme='glass'] body {
+  background:
+    radial-gradient(ellipse at 8% 12%, #c3e5fa 0, transparent 47%),
+    radial-gradient(ellipse at 90% 28%, #d5cef4 0, transparent 46%),
+    radial-gradient(ellipse at 40% 92%, #c4eadb 0, transparent 50%), #edf3f8;
+  background-attachment: fixed;
+}
+html[data-theme='glass']
+  :is(
+    .ui-card,
+    .stat-card,
+    .clinic-card,
+    .clinic-dialog,
+    .ui-dialog,
+    .special-cart,
+    .theme-control
+  ) {
+  background: var(--panel);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+html[data-theme='glass']
+  :is(.sidebar, .admin-side, .clinic-sidebar, .special-sidebar, .global-theme, .clinic-topbar) {
+  background: rgb(244 250 253 / 79%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+  backdrop-filter: blur(24px) saturate(140%);
+  border-color: var(--border);
+}
+html[data-theme='glass'] :is(input, select, textarea) {
+  background-color: rgb(255 255 255 / 88%);
+}
+html[data-theme='glass'] :is(.ui-button, .theme-segments button[aria-pressed='true']) {
+  box-shadow:
+    0 4px 14px rgb(36 88 91 / 10%),
+    inset 0 1px 0 rgb(255 255 255 / 35%);
+}
+/* Status fills remain opaque enough to distinguish warnings and errors. */
+html[data-theme='glass'] .special-warning {
+  background: var(--warning-bg);
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-theme='glass'] {
+    --panel: #f8fbfd;
+    --surface: #e9f5ef;
+  }
+  html[data-theme='glass']
+    :is(.sidebar, .admin-side, .clinic-sidebar, .special-sidebar, .global-theme, .clinic-topbar) {
+    background: #f3f8fb;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme='glass'] {
+    --panel: #f8fbfd;
+    --surface: #e9f5ef;
+    --glass-blur: 0px;
+  }
+  html[data-theme='glass']
+    :is(.sidebar, .admin-side, .clinic-sidebar, .special-sidebar, .global-theme, .clinic-topbar) {
+    background: #f3f8fb;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media print {
+  html[data-theme='glass'] body {
+    background: white;
+  }
+  html[data-theme='glass'] :is(.ui-card, .clinic-card, .ui-dialog, .clinic-dialog) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+}
+
+html[data-theme='glass'] .clinic-shell {
+  background: transparent;
+}
+html[data-theme='glass']
+  :is(.clinic-identity span, .clinic-identity small, .clinic-back, .clinic-logout) {
+  color: var(--muted);
+}

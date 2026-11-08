@@ -123,7 +123,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
   }
   await page.context().clearCookies();
   await page.goto('/');
-  for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark', 'glass']) {
     await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath('systems-' + theme + '.png'), fullPage: true });

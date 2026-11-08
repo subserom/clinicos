@@ -94,7 +94,7 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
   await expect(page.getByRole('heading', { name: 'اختيار العيادة', exact: true })).toBeVisible();
   await expect(page.locator('.picker-site')).toHaveCount(2);
   expect(await page.locator('.picker-grid > *').last().innerText()).toContain('إضافة عيادة');
-  for (const theme of ['light', 'dark']) {
+  for (const theme of ['light', 'dark', 'glass']) {
     await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
     await page.screenshot({
       path: info.outputPath('chooser-' + theme + '.png'),

@@ -583,3 +583,12 @@ body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Leave the shared appearance bar visible without covering workspace branding. */
+body :is(.clinic-sidebar, .admin-side, .sidebar) {
+  inset-block-start: 62px;
+  max-height: calc(100dvh - 62px);
+}
+body .sidebar {
+  height: calc(100dvh - 62px);
+}

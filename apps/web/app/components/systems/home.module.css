@@ -331,3 +331,9 @@
     border-radius: var(--radius);
   }
 }
+
+:global(html[data-theme='glass']) .card {
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
