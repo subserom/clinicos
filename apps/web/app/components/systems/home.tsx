@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { systems } from '../../../../../packages/contracts/src/platform';
 import { SystemIcon } from '../ui/system-icon';
+import { loginPath } from './login-catalog';
 import styles from './home.module.css';
 const descriptions = [
   'إدارة العيادات',
@@ -35,7 +36,7 @@ export default function SystemsHome() {
               <p>{descriptions[i]}</p>
               <Link
                 className={styles.choose}
-                href={'/login?system=' + encodeURIComponent(system)}
+                href={loginPath(system)}
                 aria-label={'اختيار نظام ' + system}
               >
                 اختيار النظام

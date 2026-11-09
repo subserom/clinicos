@@ -4,6 +4,7 @@ import { Eye, EyeOff, X } from 'lucide-react';
 import { SystemIcon } from '../ui/system-icon';
 import { labLabels } from '../../../../../packages/contracts/src/platform';
 import AuthShell from './shell';
+import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
 import styles from './auth.module.css';
 
 type Login = { username: string; password: string };
@@ -28,7 +29,7 @@ const copy = {
     security:
       'النظام أو الاختصاص غير مخوّل لحسابك، أو الوصول غير مفعّل. غيّر الاختيار أو تواصل مع المسؤول.',
     recovery:
-      'للمساعدة في استعادة الوصول، تواصل مع مسؤول عيادتك أو إدارة ClinicOS. استعادة كلمة المرور تلقائياً غير متاحة حالياً.',
+      'للمساعدة في استعادة الوصول، تواصل مع مسؤول حسابك أو إدارة النظام. استعادة كلمة المرور تلقائياً غير متاحة حالياً.',
     close: 'إغلاق',
     invited: 'الانضمام بدعوة',
     invitationTitle: 'انضم إلى فريق عيادتك',
@@ -58,7 +59,7 @@ const copy = {
     limited: 'Too many sign-in attempts. Wait a minute and try again.',
     security: 'This sign-in request could not be verified. Refresh the page and try again.',
     recovery:
-      'For help recovering access, contact your clinic administrator or ClinicOS support. Automatic password recovery is not available yet.',
+      'For help recovering access, contact your account administrator or system support. Automatic password recovery is not available yet.',
     close: 'Close',
     invited: 'Join with an invitation',
     invitationTitle: 'Join your clinic team',
@@ -94,6 +95,8 @@ export default function SignIn({
 }) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
+  const selectedSystem: LoginSystem = system in loginCatalog ? (system as LoginSystem) : 'ClinicOS';
+  const systemCopy = loginCatalog[selectedSystem][locale];
   const t = copy[locale],
     [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
@@ -154,6 +157,7 @@ export default function SignIn({
   return (
     <AuthShell
       locale={locale}
+      system={selectedSystem}
       footer={
         <>
           <button className={styles.language} type="button" disabled={!ready} onClick={onLanguage}>
@@ -169,7 +173,7 @@ export default function SignIn({
         </span>
         <h1>{invited ? t.invitationTitle : t.title}</h1>
         {!invited && <h2 dir="ltr">{system}</h2>}
-        <p>{invited ? t.invitationDescription : t.subtitle}</p>
+        <p>{invited ? t.invitationDescription : systemCopy.subtitle}</p>
       </div>
       <form
         className={styles.form}

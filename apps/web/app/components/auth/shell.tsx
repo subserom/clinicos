@@ -1,13 +1,14 @@
 import { SystemIcon } from '../ui/system-icon';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
 import { cairo } from './font';
 import styles from './auth.module.css';
-export function AuthBrand() {
+export function AuthBrand({ system = 'ClinicOS' }: { system?: LoginSystem }) {
   return (
     <span className={styles.brand} dir="ltr">
-      <span className={styles.brandCross} aria-hidden="true" />
-      ClinicOS
+      <SystemIcon system={system} />
+      {system}
     </span>
   );
 }
@@ -15,16 +16,19 @@ export default function AuthShell({
   children,
   locale = 'ar',
   footer,
+  system = 'ClinicOS',
 }: {
   children: ReactNode;
   locale?: 'ar' | 'en';
   footer?: ReactNode;
+  system?: LoginSystem;
 }) {
+  const content = loginCatalog[system][locale];
   return (
     <div className={`${styles.shell} ${cairo.variable}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <header className={styles.header}>
-        <a className={styles.brandLink} href="/" aria-label="ClinicOS">
-          <AuthBrand />
+        <a className={styles.brandLink} href="/" aria-label={system}>
+          <AuthBrand system={system} />
         </a>
         <a className={styles.back} href="/">
           {locale === 'ar' ? <ArrowLeft aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
@@ -33,12 +37,25 @@ export default function AuthShell({
       </header>
       <main className={styles.layout}>
         <section className={styles.panel}>{children}</section>
-        <aside
-          className={styles.illustration}
-          aria-label={locale === 'ar' ? 'إدارة العيادة تبدأ من هنا' : 'Your clinic starts here'}
-        >
-          <h2>{locale === 'ar' ? 'إدارة العيادة تبدأ من هنا' : 'Your clinic starts here'}</h2>
-          <QueueIllustration />
+        <aside className={styles.illustration} aria-label={content.headline}>
+          <h2>{content.headline}</h2>
+          {system === 'ClinicOS' ? (
+            <QueueIllustration />
+          ) : (
+            <div className={styles.systemArt} aria-hidden="true">
+              <div className={styles.systemEmblem}>
+                <SystemIcon system={system} />
+              </div>
+              <div className={styles.featureList}>
+                {content.features.map((feature) => (
+                  <div className={styles.featureItem} key={feature}>
+                    <CheckCircle2 size={23} />
+                    <span>{feature}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </aside>
       </main>
       {footer && <footer className={styles.footer}>{footer}</footer>}

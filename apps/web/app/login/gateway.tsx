@@ -1,13 +1,16 @@
 'use client';
 import { useState, useEffect } from 'react';
 import SignIn from '../components/auth/sign-in';
+import { loginPath } from '../components/systems/login-catalog';
 import { labSpecialties, type systems } from '../../../../packages/contracts/src/platform';
 export default function Gateway({
   system,
   specialty: initial,
+  canonical = false,
 }: {
   system: (typeof systems)[number];
   specialty?: (typeof labSpecialties)[number];
+  canonical?: boolean;
 }) {
   const [developer, setDeveloper] = useState(false);
   useEffect(() => {
@@ -58,9 +61,8 @@ export default function Gateway({
         });
         if (!result.ok) throw { status: result.status };
         location.assign(
-          '/login?system=' +
-            encodeURIComponent(system) +
-            (system === 'LabOS' ? '&specialty=' + specialty : ''),
+          (canonical ? loginPath(system) : '/login?system=' + encodeURIComponent(system)) +
+            (system === 'LabOS' ? (canonical ? '?' : '&') + 'specialty=' + specialty : ''),
         );
       }}
     />

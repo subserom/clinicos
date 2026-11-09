@@ -42,31 +42,11 @@
   letter-spacing: -1.8px;
   line-height: 1.1;
 }
-.brandCross {
-  display: block;
+.brand :global(.os-icon) {
   width: 39px;
   height: 39px;
-  position: relative;
   flex-shrink: 0;
-}
-.brandCross:before,
-.brandCross:after {
-  content: '';
-  position: absolute;
-  background: var(--auth-mint, var(--mint));
-  border-radius: var(--radius-sm);
-}
-.brandCross:before {
-  height: 12px;
-  width: 39px;
-  top: 14px;
-  left: 0;
-}
-.brandCross:after {
-  height: 39px;
-  width: 12px;
-  top: 0;
-  left: 14px;
+  color: var(--auth-ink);
 }
 .back {
   display: flex;
@@ -147,7 +127,8 @@
 .lockIcon svg {
   width: 28px;
   height: 36px;
-  fill: var(--green);
+  color: var(--green);
+  fill: none;
 }
 .intro h1 {
   font-size: clamp(36px, 2.85vw, 49px);
@@ -474,19 +455,9 @@
     gap: 10px;
     letter-spacing: -1.2px;
   }
-  .brandCross {
-    height: 27px;
+  .brand :global(.os-icon) {
     width: 27px;
-  }
-  .brandCross:before {
-    height: 9px;
-    width: 27px;
-    top: 9px;
-  }
-  .brandCross:after {
     height: 27px;
-    width: 9px;
-    left: 9px;
   }
   .back {
     font-size: var(--type-small);
@@ -602,4 +573,58 @@
   border: 1px solid var(--border);
   -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(135%);
   backdrop-filter: blur(var(--glass-blur)) saturate(135%);
+}
+
+.systemArt {
+  position: absolute;
+  inset: 34% 10% 7%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 28px;
+}
+.systemEmblem {
+  display: grid;
+  place-items: center;
+  width: clamp(110px, 11vw, 180px);
+  aspect-ratio: 1;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 32px;
+  box-shadow: var(--shadow);
+  transform: rotate(-7deg);
+}
+.systemEmblem :global(.os-icon) {
+  width: 65%;
+  height: 65%;
+  color: var(--ink);
+}
+.featureList {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  max-width: 400px;
+}
+.featureItem {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: clamp(15px, 1.25vw, 22px);
+}
+.featureItem svg {
+  flex-shrink: 0;
+  color: var(--green);
+}
+.featureItem:nth-child(2) {
+  margin-inline-start: 20px;
+}
+.featureItem:nth-child(3) {
+  margin-inline-start: 40px;
 }
