@@ -49,7 +49,10 @@ export class SpecialistController {
       where: {
         userId: user.id,
         active: true,
-        organization: { system },
+        organization: {
+          system: { in: [system, 'ClinicOS+'] },
+          branches: { some: { id: branchId } },
+        },
         OR: [{ organizationWide: true }, { branches: { some: { branchId } } }],
       },
       include: { role: true, organization: true },
@@ -59,11 +62,38 @@ export class SpecialistController {
     const branch = await this.db.branch.findFirst({
       where: { id: branchId, organizationId: member.organizationId, clinicActive: true },
     });
+    const department =
+      member.organization.system === 'ClinicOS+'
+        ? await this.db.complexDestination.findFirst({
+            where: {
+              organizationId: member.organizationId,
+              branchId,
+              active: true,
+              kind: system === 'PharmaOS' ? 'pharmacy' : specialty,
+            },
+          })
+        : null;
     if (
       !branch ||
+      (member.organization.system === 'ClinicOS+' && !department) ||
       (specialty &&
-        (!member.labScopes.includes(specialty) ||
-          !member.organization.labSpecialties.includes(specialty)))
+        (!(
+          member.labScopes.includes(specialty) ||
+          (member.organization.system === 'ClinicOS+' && member.role.systemKey === 'owner')
+        ) ||
+          (member.organization.system !== 'ClinicOS+' &&
+            !member.organization.labSpecialties.includes(specialty))))
+    )
+      throw new ForbiddenException();
+    if (
+      member.organization.system === 'ClinicOS+' &&
+      member.role.systemKey !== 'owner' &&
+      !member.role.permissions.some((p) =>
+        (system === 'PharmaOS'
+          ? ['pharmacy.sell', 'pharmacy.manage', 'finance.manage']
+          : ['lab.requests', 'lab.results', 'lab.approve', 'finance.manage']
+        ).includes(p),
+      )
     )
       throw new ForbiddenException();
     if (!member.role.permissions.includes('workspace.view') && member.role.systemKey !== 'owner')
@@ -152,9 +182,48 @@ export class SpecialistController {
       branch: { id: s.branchId, name: s.branch.name },
       permissions: s.member.role.permissions,
       owner: s.member.role.systemKey === 'owner',
-      specialties: s.member.labScopes.filter((v) =>
-        s.member.organization.labSpecialties.includes(v),
-      ),
+      specialties:
+        s.member.organization.system === 'ClinicOS+'
+          ? s.member.role.systemKey === 'owner'
+            ? [s.specialty!]
+            : s.member.labScopes.filter((v) => v === s.specialty)
+          : s.member.labScopes.filter((v) => s.member.organization.labSpecialties.includes(v)),
+      departmentQueue:
+        s.member.organization.system === 'ClinicOS+' &&
+        (pharma ? sell || stock : lab || s.can('lab.results') || s.can('lab.approve'))
+          ? await this.db.complexQueue.findMany({
+              where: {
+                organizationId: s.organizationId,
+                destinationId: {
+                  in: (
+                    await this.db.complexDestination.findMany({ where: { branchId: s.branchId } })
+                  ).map((d) => d.id),
+                },
+                day: baghdadDay(),
+              },
+              select: { id: true, personId: true, number: true, status: true },
+            })
+          : [],
+      incoming:
+        s.member.organization.system === 'ClinicOS+'
+          ? await this.db.complexReferral.findMany({
+              where: {
+                organizationId: s.organizationId,
+                toId: {
+                  in: (
+                    await this.db.complexDestination.findMany({ where: { branchId: s.branchId } })
+                  ).map((d) => d.id),
+                },
+              },
+              select: {
+                id: true,
+                service: true,
+                status: true,
+                labRequestId: true,
+                createdAt: true,
+              },
+            })
+          : [],
       contacts,
       products: products.map((p) => ({
         ...p,

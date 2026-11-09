@@ -34,7 +34,7 @@ export default async function ClinicPage({
         <a href="/">العودة لاختيار النظام</a>
       </main>
     );
-  if (system === 'ClinicOS+') return <ClinicWorkspace identity={{ ...me, workspaces: allowed }} />;
+  if (system === 'ClinicOS+') redirect('/complex');
   const raw = (await cookies()).get('clinicos_session')!.value;
   const result = await fetch(
     (process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') + '/api/clinic-sites',

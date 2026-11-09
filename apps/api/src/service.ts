@@ -296,6 +296,16 @@ export class ClinicService {
     const input = parse(contract.branchSchema, body);
     return this.db.$transaction(async (tx) => {
       const branch = await tx.branch.create({ data: { ...input, organizationId: id } });
+      if ((await tx.organization.findUniqueOrThrow({ where: { id } })).system === 'ClinicOS+')
+        await tx.complexDestination.create({
+          data: {
+            organizationId: id,
+            branchId: branch.id,
+            name: branch.name,
+            kind: 'doctor',
+            room: branch.address,
+          },
+        });
       await audit(tx, id, user.id, 'branch.created', branch.id);
       return branch;
     });

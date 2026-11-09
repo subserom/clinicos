@@ -131,6 +131,14 @@ export type SpecialistRequest = {
   invoiceId: string;
 };
 export type SpecialistData = {
+  departmentQueue?: { id: string; personId: string; number: number; status: string }[];
+  incoming?: {
+    id: string;
+    service: string;
+    status: string;
+    labRequestId: string | null;
+    createdAt: string;
+  }[];
   organization: { id: string; name: string; phone: string; governorate: string };
   branch: { id: string; name: string };
   permissions: string[];

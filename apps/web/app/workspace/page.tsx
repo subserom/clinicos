@@ -10,5 +10,10 @@ export default async function WorkspacePage() {
     !me.workspaces.some((w: { system?: string }) => w.system === 'ClinicOS+')
   )
     redirect('/clinic');
+  if (
+    me.workspaces.length &&
+    me.workspaces.every((w: { system?: string }) => w.system === 'ClinicOS+')
+  )
+    redirect('/complex');
   return <Application />;
 }

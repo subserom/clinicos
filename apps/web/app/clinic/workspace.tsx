@@ -52,8 +52,10 @@ const sections = [
 export default function ClinicWorkspace({
   identity,
   selectedSite,
+  complexReturn,
 }: {
   identity: Identity;
+  complexReturn?: string;
   selectedSite?: {
     organizationId: string;
     branchId: string;
@@ -192,39 +194,21 @@ export default function ClinicWorkspace({
               </button>
             ))}
         </nav>
-        {workspace.system === 'ClinicOS+' && (
-          <a
-            className="clinic-back"
-            href="/workspace"
-            onClick={(e) => {
-              if (flush.current) {
-                e.preventDefault();
-                void run(async () => {
-                  await flush.current?.();
-                  location.href = '/workspace';
-                });
-              }
-            }}
-          >
-            <ArrowRight size={18} />
-            إدارة المؤسسة والعملاء
-          </a>
-        )}
         {selectedSite?.mode === 'separate' && (
           <a
             className="clinic-back"
-            href="/clinic?choose=1"
+            href={complexReturn || '/clinic?choose=1'}
             onClick={(e) => {
               if (flush.current) {
                 e.preventDefault();
                 void run(async () => {
                   await flush.current?.();
-                  location.assign('/clinic?choose=1');
+                  location.assign(complexReturn || '/clinic?choose=1');
                 });
               }
             }}
           >
-            اختيار عيادة أخرى
+            {complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
           </a>
         )}
         <button

@@ -1,0 +1,196 @@
+import 'dotenv/config';
+import { test, expect, type Page } from '@playwright/test';
+import { provisionTestClient } from './client-fixture';
+const nav = async (page: Page, label: string) => {
+  const menu = page.getByRole('button', { name: 'فتح قائمة المجمع', exact: true });
+  if (page.viewportSize()!.width <= 950) {
+    await expect(menu).toBeVisible();
+    if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
+  }
+  await page
+    .getByRole('navigation', { name: 'تنقل المجمع' })
+    .getByRole('button', { name: label, exact: true })
+    .click();
+};
+const save = async (page: Page) => {
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
+  await expect(page.getByRole('dialog')).not.toBeVisible();
+};
+test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, payments and all nine real screens', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(180000);
+  page.setDefaultTimeout(10000);
+  const browserErrors: string[] = [];
+  page.on('pageerror', (e) => browserErrors.push(e.message));
+  await provisionTestClient(page.context(), baseURL!, {
+    clientType: 'medical_complex',
+    name: 'مدير تجريبي',
+    username: 'complex-ui-' + crypto.randomUUID(),
+    password: 'testpass',
+    organizationName: 'مجمع الرافدين التجريبي',
+    branchName: 'المقر الرئيسي',
+  });
+  await page.goto('/systems/ClinicOS%2B');
+  await expect(page).toHaveURL(/\/complex/);
+  await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'glass');
+  const dialog = page.getByRole('dialog');
+  for (const [name, room] of [
+    ['طبيب تجريبي ١', 'غرفة ١'],
+    ['طبيب تجريبي ٢', 'غرفة ٢'],
+  ]) {
+    await nav(page, 'الأطباء والعيادات');
+    await page.getByRole('button', { name: 'إضافة طبيب', exact: true }).click();
+    await dialog.getByLabel('الاسم', { exact: true }).fill(name);
+    await dialog.getByLabel('الغرفة', { exact: true }).fill(room);
+    await dialog.getByLabel('الدوام', { exact: true }).fill('٤–٨ مساءً');
+    await dialog.getByLabel('الاختصاص', { exact: true }).fill('طب عام');
+    await save(page);
+  }
+  await nav(page, 'الاستقبال المشترك');
+  await page.getByRole('button', { name: 'تسجيل مراجع جديد', exact: true }).click();
+  await dialog.getByLabel('اسم المراجع', { exact: true }).fill('مراجع تجريبي موحد');
+  await dialog.getByLabel('الهاتف', { exact: true }).fill('000');
+  await save(page);
+  for (const doctor of ['طبيب تجريبي ١', 'طبيب تجريبي ٢']) {
+    await page.getByRole('button', { name: 'إضافة للدور', exact: true }).first().click();
+    await dialog.getByLabel('الطبيب أو القسم', { exact: true }).selectOption({ label: doctor });
+    await expect(dialog).toContainText('الغرفة:');
+    await save(page);
+  }
+  const queues = page
+    .locator('.cx-panel')
+    .filter({ has: page.getByRole('heading', { name: 'الدور اليومي', exact: true }) });
+  await expect(queues.getByRole('row').filter({ hasText: 'مراجع تجريبي موحد' })).toHaveCount(2);
+  for (const row of await queues.getByRole('row').filter({ hasText: 'مراجع تجريبي موحد' }).all())
+    await expect(row.getByRole('cell').first()).toHaveText('١');
+  await nav(page, 'الأطباء والعيادات');
+  await page
+    .locator('.cx-doctor')
+    .filter({ hasText: 'طبيب تجريبي ١' })
+    .getByRole('button', { name: 'إدارة العيادة', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'تعديل الدوام والغرفة', exact: true }).click();
+  await dialog.getByLabel('الغرفة', { exact: true }).fill('غرفة ٣');
+  await save(page);
+  await page.getByRole('link', { name: 'مساحة الطبيب', exact: true }).first().click();
+  await expect(page.locator('.clinic-shell')).toBeVisible();
+  if (page.viewportSize()!.width <= 950)
+    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  await page.getByRole('link', { name: 'العودة للمجمع', exact: true }).click();
+  await nav(page, 'الأقسام');
+  await page.getByRole('button', { name: 'إضافة قسم', exact: true }).click();
+  await dialog.getByLabel('الاسم', { exact: true }).fill('مختبر التحاليل التجريبي');
+  await dialog.getByLabel('نوع القسم', { exact: true }).selectOption('pathology');
+  await dialog.getByLabel('الغرفة', { exact: true }).fill('غرفة المختبر');
+  await save(page);
+  await page.getByRole('button', { name: 'طلب داخلي جديد', exact: true }).click();
+  await dialog
+    .getByLabel('العيادة المرسلة', { exact: true })
+    .selectOption({ label: 'طبيب تجريبي ١' });
+  await dialog.getByLabel('الخدمة المطلوبة', { exact: true }).fill('تحليل تجريبي CBC');
+  await save(page);
+  await expect(page.getByRole('row').filter({ hasText: 'تحليل تجريبي CBC' })).toContainText(
+    'مسجّل',
+  );
+  await page
+    .locator('.cx-department')
+    .filter({ hasText: 'مختبر التحاليل التجريبي' })
+    .getByRole('link', { name: 'فتح القسم', exact: false })
+    .click();
+  await expect(
+    page.getByRole('heading', { name: 'الطلبات الداخلية الواردة', exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('تحليل تجريبي CBC', { exact: false }).first()).toBeVisible();
+  await page.getByRole('link', { name: 'العودة إلى المجمع', exact: true }).click();
+  await nav(page, 'الحسابات');
+  await page.getByRole('button', { name: 'تسجيل دفعة', exact: true }).click();
+  await dialog
+    .getByLabel('الموقع أو القسم', { exact: true })
+    .selectOption({ label: 'طبيب تجريبي ١ — غرفة ٣' });
+  await dialog.getByLabel('المبلغ — د.ع', { exact: true }).fill('25000');
+  await dialog.getByLabel('البيان', { exact: true }).fill('مقبوض تجريبي');
+  await save(page);
+  await expect(page.locator('.cx-metric').filter({ hasText: 'المقبوض' })).toContainText('٢٥٬٠٠٠');
+  await nav(page, 'المخزون والمشتريات');
+  await page.getByRole('button', { name: 'تسجيل شراء', exact: true }).click();
+  await dialog
+    .getByLabel('الموقع المصدر', { exact: true })
+    .selectOption({ label: 'طبيب تجريبي ١ — غرفة ٣' });
+  await dialog.getByLabel('اسم الصنف', { exact: true }).fill('قفازات تجريبية');
+  await dialog.getByLabel('الكمية', { exact: true }).fill('10');
+  await dialog.getByLabel('تكلفة الوحدة — د.ع', { exact: true }).fill('1000');
+  await dialog.getByLabel('المورّد', { exact: true }).fill('مورد تجريبي');
+  await save(page);
+  await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toContainText('١٠');
+  await page.getByRole('button', { name: 'نقل بين الأقسام', exact: true }).click();
+  await dialog
+    .getByLabel('الموقع المصدر', { exact: true })
+    .selectOption({ label: 'طبيب تجريبي ١ — غرفة ٣' });
+  await dialog
+    .getByLabel('الموقع المستلم', { exact: true })
+    .selectOption({ label: 'مختبر التحاليل التجريبي — غرفة المختبر' });
+  await dialog.getByLabel('الكمية', { exact: true }).fill('4');
+  await save(page);
+  await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toHaveCount(2);
+  await nav(page, 'الإعدادات');
+  await page.getByRole('button', { name: 'تعديل وحفظ الإعدادات', exact: true }).click();
+  await dialog.getByLabel('اسم المجمع', { exact: true }).fill('مجمع الرافدين — تجربة محفوظة');
+  await dialog.getByLabel('الغرف', { exact: true }).fill('١،٢،٣ والمختبر');
+  await dialog.getByLabel('تعليمات الدور', { exact: true }).fill('دور مستقل لكل وجهة');
+  await save(page);
+  await page.reload();
+  await expect(page.locator('.cx-topbrand')).toContainText('مجمع الرافدين — تجربة محفوظة');
+  for (const theme of ['glass', 'light', 'dark']) {
+    await page
+      .locator('.global-theme')
+      .getByRole('button', {
+        name:
+          theme === 'glass'
+            ? 'المظهر الزجاجي'
+            : theme === 'dark'
+              ? 'المظهر الداكن'
+              : 'المظهر الفاتح',
+        exact: true,
+      })
+      .click();
+    for (const label of [
+      'نظرة عامة',
+      'الاستقبال المشترك',
+      'الأطباء والعيادات',
+      'الأقسام',
+      'الفريق والصلاحيات',
+      'الحسابات',
+      'المخزون والمشتريات',
+      'سجل النشاط',
+      'الإعدادات',
+    ]) {
+      await nav(page, label);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+        false,
+      );
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.waitForTimeout(170);
+      await page.screenshot({
+        path: info.outputPath(theme + '-' + label + '.png'),
+        fullPage: true,
+        animations: 'disabled',
+      });
+    }
+  }
+  await nav(page, 'الإعدادات');
+  await page.getByRole('tab', { name: 'المظهر', exact: true }).click();
+  await page
+    .locator('.cx-panel')
+    .getByRole('button', { name: 'المظهر الزجاجي', exact: true })
+    .click();
+  await expect(
+    page.locator('.global-theme').getByRole('button', { name: 'المظهر الزجاجي', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
+  await page.reload();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'glass');
+  expect(browserErrors).toEqual([]);
+});

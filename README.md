@@ -100,3 +100,5 @@ An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run
 ## Remaining work
 
 Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical expansion and interoperability; refunds and ledger reversals; subscriptions; large private files; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.
+
+ClinicOS+ uses the [medical-complex workspace](docs/CLINICOS_PLUS.md) with shared reception, scoped doctor/department workspaces and the nine management screens.

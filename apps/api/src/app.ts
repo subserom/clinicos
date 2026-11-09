@@ -1,4 +1,5 @@
 import 'reflect-metadata';
+import { ComplexController } from './complex-controller';
 import { SpecialistController } from './specialist-controller';
 import { ClinicSitesController } from './clinic-sites';
 import { systemAccess } from './system-access';
@@ -261,6 +262,7 @@ export class ApiController {
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
   controllers: [
+    ComplexController,
     SpecialistController,
     ApiController,
     ClinicalController,

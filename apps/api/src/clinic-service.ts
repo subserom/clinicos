@@ -1,3 +1,4 @@
+import { syncComplexPatient, syncComplexQueue } from './complex-sync';
 import {
   BadRequestException,
   ConflictException,
@@ -76,6 +77,12 @@ export class ClinicalService {
   private async locked<T>(branchId: string, operation: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.$transaction(
       async (tx) => {
+        const location = await tx.branch.findUnique({
+          where: { id: branchId },
+          include: { organization: true },
+        });
+        if (location?.organization.system === 'ClinicOS+')
+          await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${location.organizationId}::uuid FOR UPDATE`;
         await tx.$queryRaw`SELECT "id" FROM "Branch" WHERE "id"=${branchId}::uuid FOR UPDATE`;
         return operation(tx);
       },
@@ -201,6 +208,7 @@ export class ClinicalService {
             data: { ...data, organizationId: org, branchId: branch, fileNumber: max + 1 },
             select: contact,
           });
+      await syncComplexPatient(tx, org, branch, row);
       await audit(
         tx,
         org,
@@ -344,6 +352,7 @@ export class ClinicalService {
     });
     if (followUp)
       await tx.followUp.update({ where: { id: followUp.id }, data: { bookedQueueId: row.id } });
+    await syncComplexQueue(tx, org, branch, row);
     await audit(tx, org, actorId, 'queue.booked', row.id);
     return row;
   }

@@ -167,6 +167,10 @@ export default function Application({
       window.location.assign('/owner');
       return;
     }
+    if (me.workspaces.length && me.workspaces.every((w) => w.system === 'ClinicOS+')) {
+      location.assign('/complex');
+      return;
+    }
     if (
       me.workspaces.some((w) => w.system === 'ClinicOS') &&
       !me.workspaces.some((w) => w.system === 'ClinicOS+')

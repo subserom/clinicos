@@ -502,3 +502,86 @@ model LabRequest {
   @@unique([organizationId,branchId,invoiceId])
   @@index([organizationId,branchId,specialty])
 }
+
+model ComplexProfile {
+  organizationId String @id @db.Uuid
+  rooms String @default("")
+  hours String @default("")
+  queueNote String @default("")
+}
+model ComplexDestination {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @unique @db.Uuid
+  name String
+  kind String
+  memberId String? @db.Uuid
+  specialty String @default("")
+  room String @default("")
+  schedule String @default("")
+  active Boolean @default(true)
+  @@unique([organizationId,id])
+}
+model ComplexPerson {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  fileNumber Int
+  name String
+  phone String @default("")
+  createdAt DateTime @default(now())
+  @@unique([organizationId,id])
+  @@unique([organizationId,fileNumber])
+}
+model ComplexPatientLink {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  personId String @db.Uuid
+  branchId String @db.Uuid
+  patientId String @db.Uuid
+  @@unique([personId,branchId])
+  @@unique([branchId,patientId])
+}
+model ComplexQueue {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  personId String @db.Uuid
+  destinationId String @db.Uuid
+  day String
+  number Int
+  status String @default("arrived")
+  clinicalQueueId String? @unique @db.Uuid
+  requestKey String
+  createdAt DateTime @default(now())
+  @@unique([organizationId,requestKey])
+  @@unique([destinationId,day,number])
+}
+model ComplexReferral {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  personId String @db.Uuid
+  fromId String @db.Uuid
+  toId String @db.Uuid
+  service String
+  labRequestId String? @unique @db.Uuid
+  status String @default("registered")
+  requestKey String
+  createdAt DateTime @default(now())
+  @@unique([organizationId,requestKey])
+}
+model ComplexEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  actorId String @db.Uuid
+  actorName String
+  action String
+  destinationId String? @db.Uuid
+  amount Int @default(0)
+  day String
+  targetId String
+  before Json?
+  after Json?
+  requestKey String?
+  createdAt DateTime @default(now())
+  @@unique([organizationId,requestKey])
+  @@index([organizationId,createdAt])
+}

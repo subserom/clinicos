@@ -166,7 +166,12 @@ export function EntryDialog({
           <label key={f.name}>
             {f.label}
             {f.options ? (
-              <select name={f.name} required={f.required !== false} defaultValue={f.value ?? ''}>
+              <select
+                aria-label={f.label}
+                name={f.name}
+                required={f.required !== false}
+                defaultValue={f.value ?? ''}
+              >
                 {f.options.map((o) => (
                   <option value={o.value} key={o.value}>
                     {o.label}

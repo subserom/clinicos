@@ -36,8 +36,8 @@ export default async function SystemPage({
       (specialty ? '&specialty=' + encodeURIComponent(specialty) : ''),
     { headers: { Cookie: 'clinicos_session=' + raw }, cache: 'no-store' },
   );
-  if (res.ok && ['ClinicOS', 'ClinicOS+'].includes(system))
-    redirect('/clinic?system=' + encodeURIComponent(system));
+  if (res.ok && system === 'ClinicOS+') redirect('/complex');
+  if (res.ok && system === 'ClinicOS') redirect('/clinic?system=' + encodeURIComponent(system));
   if (res.ok && (system === 'PharmaOS' || system === 'LabOS')) {
     const workspaces = me.workspaces.filter((w) => w.system === system);
     const branch =

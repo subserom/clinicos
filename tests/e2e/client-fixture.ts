@@ -5,6 +5,7 @@ import { database } from '../../apps/api/src/database';
 import { hashPassword, digest, token } from '../../apps/api/src/security';
 type ClientInput = {
   clientType?: 'doctor' | 'medical_complex';
+  workspaceSystem?: 'PharmaOS';
   name: string;
   username: string;
   password: string;
@@ -53,6 +54,18 @@ export async function provisionTestClient(
     });
     if (result.status() !== 201)
       throw new Error(`Synthetic provisioning failed (${result.status()})`);
+    // Generic foundation management remains in use by standalone pharmacy/lab organizations.
+    // ClinicOS+ now has its own management interface, covered by complex.spec.ts.
+    if (data.workspaceSystem) {
+      const user = await db.user.findUniqueOrThrow({
+        where: { username: data.username.toLowerCase() },
+      });
+      const membership = await db.membership.findFirstOrThrow({ where: { userId: user.id } });
+      await db.organization.update({
+        where: { id: membership.organizationId },
+        data: { system: data.workspaceSystem },
+      });
+    }
     if (authenticate) {
       const owner = await db.user.findUniqueOrThrow({
         where: { username: data.username.toLowerCase() },

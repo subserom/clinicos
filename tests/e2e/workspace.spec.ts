@@ -7,6 +7,7 @@ test('admin-provisioned account, persisted branch, RTL/LTR, responsive navigatio
   const username = `e2e-${crypto.randomUUID()}`;
   await provisionTestClient(page.context(), baseURL!, {
     clientType: 'medical_complex',
+    workspaceSystem: 'PharmaOS',
     name: 'فريق الاختبار',
     username,
     password: 'testpass',

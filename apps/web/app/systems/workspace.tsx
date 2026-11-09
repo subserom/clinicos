@@ -50,12 +50,16 @@ export default function SpecialistWorkspace({
   specialty,
   initial,
   initialView,
+  routeBase,
+  complexReturn,
 }: {
   identity: Identity;
   system: 'PharmaOS' | 'LabOS';
   specialty?: (typeof labSpecialties)[number];
   initial: SpecialistData;
   initialView: string;
+  routeBase?: string;
+  complexReturn?: string;
 }) {
   const [data, setData] = useState(initial),
     [view, setView] = useState(initialView),
@@ -90,8 +94,7 @@ export default function SpecialistWorkspace({
     title = nav.find(([v]) => v === active)![1];
   const base = '/api/specialist/' + system + '/' + data.branch.id;
   const link = (v: string, branch = data.branch.id, scope = specialty) =>
-    '/systems/' +
-    system +
+    (routeBase || '/systems/' + system) +
     '?branch=' +
     branch +
     '&view=' +
@@ -235,6 +238,32 @@ export default function SpecialistWorkspace({
             تحديث
           </button>
         </header>
+        {complexReturn && (
+          <a className="ui-button secondary" href={complexReturn}>
+            العودة إلى المجمع
+          </a>
+        )}
+        {!!data.departmentQueue?.length && ['overview', 'requests', 'sales'].includes(active) && (
+          <section className="ui-card">
+            <h2>دور الاستقبال المشترك</h2>
+            {data.departmentQueue.map((q) => (
+              <p key={q.id}>
+                الدور {q.number} — رمز الملف {q.personId.slice(0, 8)}
+              </p>
+            ))}
+          </section>
+        )}
+        {data.incoming?.length && ['overview', 'requests', 'sales'].includes(active) ? (
+          <section className="ui-card">
+            <h2>الطلبات الداخلية الواردة</h2>
+            {data.incoming.map((r) => (
+              <p key={r.id}>
+                طلب {r.id.slice(0, 8)} — {r.service}{' '}
+                {r.labRequestId && <span> — مرتبط بقائمة طلبات الاختصاص</span>}
+              </p>
+            ))}
+          </section>
+        ) : null}
         {error && (
           <p className="ui-error" role="alert">
             {error}
