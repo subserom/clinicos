@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -57,7 +58,7 @@ test('first comprehensive clinic opens overview immediately and bypasses selecti
   await page.goto('/login');
   await expect(page.getByRole('button', { name: 'إضافة عيادة', exact: true })).toBeVisible();
   await expect(page.locator('.picker-grid > *')).toHaveCount(1);
-  await page.getByLabel('المظهر', { exact: true }).selectOption('dark');
+  await setTheme(page, 'dark');
   await page.screenshot({
     path: info.outputPath('empty-dark.png'),
     fullPage: true,
@@ -88,14 +89,14 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
   await page.goto('/clinic');
   await add(page, 'عيادة المنصور', 'بغداد — المنصور', true);
   await expect(page.getByRole('heading', { name: 'اختيار العيادة', exact: true })).toBeVisible();
-  await expect(page.getByText('ماكو منتظرين', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('لا يوجد مراجعين', { exact: true })).toHaveCount(1);
   expect(await page.locator('.picker-grid > *').last().innerText()).toContain('إضافة عيادة');
   await add(page, 'عيادة البصرة', 'البصرة — المركز', true);
   await expect(page.getByRole('heading', { name: 'اختيار العيادة', exact: true })).toBeVisible();
   await expect(page.locator('.picker-site')).toHaveCount(2);
   expect(await page.locator('.picker-grid > *').last().innerText()).toContain('إضافة عيادة');
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     await page.screenshot({
       path: info.outputPath('chooser-' + theme + '.png'),
       fullPage: true,

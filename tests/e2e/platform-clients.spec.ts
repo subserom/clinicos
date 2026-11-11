@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -72,7 +73,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await page.getByRole('dialog').getByLabel('المبلغ — د.ع', { exact: true }).fill('20000');
   await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(page.getByRole('dialog')).not.toBeVisible();
-  await page.getByLabel('المظهر', { exact: true }).selectOption('dark');
+  await setTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -82,7 +83,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await page.getByRole('cell', { name: 'تسجيل دفعة', exact: true }).first().click();
   await expect(page.getByText('للقراءة فقط', { exact: true })).toBeVisible();
   for (const theme of ['dark', 'light', 'glass', 'glass-dark']) {
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     await page.screenshot({ path: info.outputPath('owner-' + theme + '.png'), fullPage: true });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);

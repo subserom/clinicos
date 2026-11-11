@@ -234,7 +234,7 @@ export default function VisitEditor(
                   <Empty />
                 )}
                 <button className="text-button" onClick={() => a.go('queue')}>
-                  فتح جدول الدور
+                  فتح جدول المراجعين
                 </button>
               </>
             )}
@@ -243,9 +243,9 @@ export default function VisitEditor(
         <section>
           {!visit ? (
             <Panel title={id ? 'جارٍ فتح الزيارة…' : 'لا يوجد كشف مفتوح'}>
-              <p>اختر مريضاً حاضراً من جدول الدور لبدء الكشف، أو افتح مسودة من سجل الزيارات.</p>
+              <p>اختر مريضاً حاضراً من جدول المراجعين لبدء الكشف، أو افتح مسودة من سجل الزيارات.</p>
               <button className="button primary" onClick={() => a.go('queue')}>
-                فتح جدول الدور
+                فتح جدول المراجعين
               </button>
             </Panel>
           ) : (

@@ -93,7 +93,7 @@ export default function Overview(a: Actions) {
           ))}
           {!d?.queue.length && <Empty />}
           <button className="text-button" onClick={() => a.go('queue')}>
-            عرض جدول الدور
+            عرض جدول المراجعين
           </button>
         </Panel>
         <Panel title="يحتاج إجراء">

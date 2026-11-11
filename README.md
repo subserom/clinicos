@@ -1,3 +1,5 @@
+ملاحظات الواجهات المشتركة، تصدير البيانات وشاشات الانتظار: [ALL_SYSTEMS_NOTES.md](docs/ALL_SYSTEMS_NOTES.md).
+
 واجهات الصيدلية والمختبرات: [التشغيل والصلاحيات وحدود المرحلة](docs/SPECIALIST_WORKSPACES.md).
 
 # ClinicOS

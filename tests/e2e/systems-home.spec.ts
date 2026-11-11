@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -80,7 +81,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
     await expect(
       page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
     ).toBeVisible();
-    await page.getByLabel('المظهر', { exact: true }).selectOption('dark');
+    await setTheme(page, 'dark');
     await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();
     await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -124,7 +125,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
   await page.context().clearCookies();
   await page.goto('/');
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath('systems-' + theme + '.png'), fullPage: true });
     await page.getByRole('link', { name: 'اختيار نظام LabOS', exact: true }).click();
@@ -138,9 +139,9 @@ test('all four systems use their selected icon and login, enforce lab specialty 
       false,
     );
   }
-  await page.getByLabel('المظهر', { exact: true }).selectOption('system');
+  await setTheme(page, 'system');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
-  await expect(page.getByLabel('المظهر', { exact: true })).toHaveValue('system');
+  expect(await page.evaluate(() => localStorage.getItem('clinicos-theme'))).toBe('system');
 });

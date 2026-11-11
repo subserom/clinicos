@@ -1,9 +1,13 @@
 'use client';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
+import DataExport from '../components/ui/data-export';
+import PasswordChange from '../components/ui/password-change';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
 const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-export default function ClinicSettings(a: Actions & { organizationId: string; clinicOS: boolean }) {
+export default function ClinicSettings(
+  a: Actions & { organizationId: string; clinicOS: boolean; owner?: boolean },
+) {
   const { value: profile, error } = useLoad<Profile>(a.api, 'profile');
   return (
     <>
@@ -12,6 +16,10 @@ export default function ClinicSettings(a: Actions & { organizationId: string; cl
         <SettingsForm key={profile.version} initial={profile} actions={a} clinicOS={a.clinicOS} />
       )}
       {a.clinicOS && <SiteManagement organizationId={a.organizationId} />}
+      <Panel title="الحساب والأمان">
+        <PasswordChange />
+      </Panel>
+      {a.owner && <DataExport organizationId={a.organizationId} />}
     </>
   );
 }
@@ -277,81 +285,5 @@ function SettingsForm({
         </Panel>
       )}
     </>
-  );
-}
-
-export function SecurityForm() {
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
-  return (
-    <form
-      className="form"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const f = new FormData(e.currentTarget);
-        setError('');
-        if (f.get('newPassword') !== f.get('confirmPassword')) {
-          setError('كلمتا المرور غير متطابقتين.');
-          return;
-        }
-        setBusy(true);
-        try {
-          const res = await fetch('/api/auth/change-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-            body: JSON.stringify({
-              currentPassword: f.get('currentPassword'),
-              newPassword: f.get('newPassword'),
-            }),
-          });
-          if (!res.ok) {
-            setError(
-              res.status === 401
-                ? 'كلمة المرور الحالية غير صحيحة أو الجلسة منتهية.'
-                : 'تعذّر تغيير كلمة المرور. تحقق من الحقول وحاول مجدداً.',
-            );
-            return;
-          }
-          location.href = '/login';
-        } catch {
-          setError('تعذّر الاتصال. حاول مجدداً.');
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <p>تغيير كلمة المرور يلغي جميع جلسات الحساب ويعيدك لتسجيل الدخول.</p>
-      <ErrorBox message={error} />
-      <Field
-        label="كلمة المرور الحالية"
-        name="currentPassword"
-        type="password"
-        autoComplete="current-password"
-        required
-        minLength={4}
-        maxLength={12}
-      />
-      <Field
-        label="كلمة المرور الجديدة (٤–١٢ حرفاً)"
-        name="newPassword"
-        type="password"
-        autoComplete="new-password"
-        required
-        minLength={4}
-        maxLength={12}
-      />
-      <Field
-        label="تأكيد كلمة المرور الجديدة"
-        name="confirmPassword"
-        type="password"
-        autoComplete="new-password"
-        required
-        minLength={4}
-        maxLength={12}
-      />
-      <button className="button primary" disabled={busy}>
-        تغيير كلمة المرور وإلغاء الجلسات
-      </button>
-    </form>
   );
 }

@@ -1,17 +1,15 @@
+import { setTheme } from './theme-helper';
 import { test, expect } from '@playwright/test';
 for (const theme of ['glass', 'glass-dark']) {
   test(`${theme} persists across all system logins independently of device appearance`, async ({
     page,
   }, info) => {
     await page.goto('/');
-    const name = theme === 'glass' ? 'المظهر الزجاجي' : 'المظهر الزجاجي الداكن';
-    await page.getByRole('button', { name, exact: true }).click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-    await expect(page.getByLabel('المظهر', { exact: true })).toHaveValue(theme);
-    await expect(page.getByRole('button', { name, exact: true })).toHaveAttribute(
-      'aria-pressed',
-      'true',
-    );
+    const name = 'التأثير الزجاجي';
+    await setTheme(page, theme);
+    await expect(
+      page.locator('.global-theme').getByRole('button', { name, exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
     expect(await page.evaluate(() => localStorage.getItem('clinicos-theme'))).toBe(theme);
     await page.emulateMedia({ colorScheme: theme === 'glass' ? 'dark' : 'light' });
     await page.reload();
@@ -44,13 +42,13 @@ for (const theme of ['glass', 'glass-dark']) {
       await page.getByRole('link', { name: 'العودة لاختيار النظام', exact: true }).click();
     }
     for (const plain of ['light', 'dark']) {
-      await page.getByLabel('المظهر', { exact: true }).selectOption(plain);
+      await setTheme(page, plain);
       await expect(page.locator('html')).toHaveAttribute('data-theme', plain);
     }
-    await page.getByLabel('المظهر', { exact: true }).selectOption('system');
+    await setTheme(page, 'system');
     await page.emulateMedia({ colorScheme: 'dark' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     await page.emulateMedia({ colorScheme: 'light' });
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
     for (const width of [768, 320]) {

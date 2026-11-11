@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Home,
+  Monitor,
   Users,
   Stethoscope,
   Layers,
@@ -39,18 +40,20 @@ import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 import { SystemIcon } from '../components/ui/system-icon';
 import ThemeSwitch from '../components/ui/theme';
 import PasswordChange from '../components/ui/password-change';
+import DataExport from '../components/ui/data-export';
 import { EntryDialog, Empty, api, money, date, number } from '../systems/components/shared';
 import './workspace.css';
 const navigation = [
   ['overview', 'نظرة عامة', Home, 'workspace.view'],
   ['reception', 'الاستقبال المشترك', Users, 'queue.manage'],
+  ['waiting', 'شاشة الانتظار', Monitor, 'queue.manage'],
   ['doctors', 'الأطباء والعيادات', Stethoscope, 'workspace.view'],
   ['departments', 'الأقسام', Layers, 'workspace.view'],
   ['team', 'الفريق والصلاحيات', ShieldCheck, 'staff.manage'],
   ['accounts', 'الحسابات', Wallet, 'finance.manage'],
   ['inventory', 'المخزون والمشتريات', Package, 'stock'],
   ['activity', 'سجل النشاط', History, 'audit.view'],
-  ['settings', 'الإعدادات', Settings, 'settings.manage'],
+  ['settings', 'الإعدادات', Settings, 'account.settings'],
 ] as const;
 const statuses: Record<string, string> = {
   arrived: 'بانتظار الدخول',
@@ -97,7 +100,7 @@ export default function ComplexWorkspace({
     [tab, setTab] = useState(''),
     [from, setFrom] = useState(baghdadDay().slice(0, 7) + '-01'),
     [to, setTo] = useState(baghdadDay());
-  const can = (p: string) => data.owner || data.permissions.includes(p),
+  const can = (p: string) => p === 'account.settings' || data.owner || data.permissions.includes(p),
     stock = can('finance.manage') || can('pharmacy.manage'),
     base = '/api/complex/' + organizationId;
   const available = navigation.filter((n) => (n[3] === 'stock' ? stock : can(n[3])));
@@ -162,8 +165,8 @@ export default function ComplexWorkspace({
     setSelected(d || null);
     setModal(kind);
   };
-  const metric = (label: string, value: string | number, Icon = Users) => (
-    <section className="cx-metric" key={label}>
+  const metric = (label: string, value: string | number, Icon = Users, key = label) => (
+    <section className="cx-metric" key={key}>
       <div className="cx-icon">
         <Icon size={26} />
       </div>
@@ -233,7 +236,7 @@ export default function ComplexWorkspace({
         ))}
       </div>
     ) : (
-      <Empty>ماكو أطباء بعد. أضف حساب الطبيب، وبعدها عيّن غرفته وعيادته.</Empty>
+      <Empty>لا يوجد أطباء بعد. أضف حساب الطبيب، وبعدها عيّن غرفته وعيادته.</Empty>
     );
   const departments = () =>
     data.destinations.filter((d) => d.kind !== 'doctor' && d.active).length ? (
@@ -414,6 +417,7 @@ export default function ComplexWorkspace({
               </div>
             </div>
             <div className="cx-metrics">
+              {metric('المراجعون اليوم', data.summary.visitors || 0)}
               {metric('المنتظرون الآن', data.summary.waiting)}
               {metric('الزيارات المكتملة', data.summary.completed, CheckCircle2)}
               {metric(
@@ -427,6 +431,21 @@ export default function ComplexWorkspace({
                 Wallet,
               )}
             </div>
+            {!!data.departmentStats?.length && (
+              <section className="cx-panel">
+                <h2>الأقسام اليوم</h2>
+                <div className="cx-metrics">
+                  {data.departmentStats.map((d) =>
+                    metric(
+                      d.name + ' — ' + d.label,
+                      d.total,
+                      d.kind === 'pharmacy' ? Pill : FlaskConical,
+                      d.destinationId,
+                    ),
+                  )}
+                </div>
+              </section>
+            )}
             <section className="cx-panel">
               <h2>
                 <Stethoscope />
@@ -976,15 +995,60 @@ export default function ComplexWorkspace({
             </div>
           </>
         )}
+        {active === 'waiting' && (
+          <section className="cx-panel">
+            <h2>شاشة انتظار المجمع</h2>
+            <p>
+              اختر العرض الشامل أو شاشة خاصة لطبيب. تحتاج شاشة التلفزيون إلى جلسة حساب مخوّل؛ لا
+              تُعرض السجلات الطبية.
+            </p>
+            <a
+              className="cx-button"
+              href={'/waiting?org=' + organizationId}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              فتح الشاشة الشاملة
+            </a>
+            <div className="cx-stack">
+              {data.destinations
+                .filter((d) => d.kind === 'doctor' && d.active)
+                .map((d) => (
+                  <a
+                    key={d.id}
+                    className="cx-button secondary"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    href={'/waiting?org=' + organizationId + '&branch=' + d.branchId}
+                  >
+                    شاشة {d.name} — {d.room}
+                  </a>
+                ))}
+            </div>
+          </section>
+        )}
         {active === 'settings' && (
           <>
             <Tabs
-              values={['بيانات المجمع', 'الغرف والدوام', 'قواعد الدور', 'المظهر', 'الحساب والأمان']}
-              value={tab || 'بيانات المجمع'}
+              values={
+                can('settings.manage')
+                  ? [
+                      'بيانات المجمع',
+                      'الغرف والدوام',
+                      'قواعد الدور',
+                      'المظهر',
+                      'الحساب والأمان',
+                      ...(data.owner ? ['تصدير البيانات'] : []),
+                    ]
+                  : ['الحساب والأمان']
+              }
+              value={tab || (can('settings.manage') ? 'بيانات المجمع' : 'الحساب والأمان')}
               set={setTab}
             />
             <section className="cx-panel">
-              {tab === 'المظهر' ? (
+              {!can('settings.manage') ? (
+                <PasswordChange />
+              ) : tab === 'المظهر' ? (
                 <>
                   <h2>معاينة المظهر</h2>
                   <p>نفس التفضيل المستخدم في الشريط العلوي، ويُحفظ بعد التحديث.</p>
@@ -995,6 +1059,8 @@ export default function ComplexWorkspace({
                     <button className="cx-button">إجراء رئيسي</button>
                   </div>
                 </>
+              ) : tab === 'تصدير البيانات' && data.owner ? (
+                <DataExport organizationId={organizationId} />
               ) : tab === 'الحساب والأمان' ? (
                 <PasswordChange />
               ) : (
@@ -1378,7 +1444,7 @@ function Table({ headers, rows }: { headers: string[]; rows: React.ReactNode[][]
       </table>
     </div>
   ) : (
-    <Empty>ماكو سجلات مطابقة بعد.</Empty>
+    <Empty>لا يوجد سجلات مطابقة بعد.</Empty>
   );
 }
 function Tabs({
@@ -1670,6 +1736,7 @@ const actionLabels: Record<string, string> = {
   'lab.request.approved': 'اعتماد نتيجة',
   'lab.request.delivered': 'تسليم نتيجة',
   'system.receipt.created': 'تسجيل دفعة قسم',
+  'data.exported': 'تصدير البيانات',
   'complex.person.created': 'تسجيل مراجع',
   'complex.queue.created': 'إضافة للدور',
   'complex.destination.created': 'إضافة عيادة أو قسم',

@@ -77,6 +77,7 @@ export default async function ClinicPage({
     <ClinicWorkspace
       key={site.id}
       identity={{ ...me, workspaces: allowed.filter((w) => w.id === selected!.id) }}
+      initialScreen={query.view}
       selectedSite={{
         organizationId: selected.id,
         branchId: site.id,

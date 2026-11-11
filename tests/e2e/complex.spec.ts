@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
 import { provisionTestClient } from './client-fixture';
@@ -143,22 +144,43 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   await save(page);
   await page.reload();
   await expect(page.locator('.cx-topbrand')).toContainText('مجمع الرافدين — تجربة محفوظة');
+  await nav(page, 'شاشة الانتظار');
+  const combined = await page
+    .getByRole('link', { name: 'فتح الشاشة الشاملة', exact: true })
+    .getAttribute('href');
+  const org = new URL('http://localhost' + combined).searchParams.get('org');
+  const state = await (await page.request.get('/api/complex/' + org)).json();
+  const queued = state.queues[0],
+    destination = state.destinations.find((d: any) => d.id === queued.destinationId);
+  expect(
+    (
+      await page.request.post(
+        '/api/organizations/' +
+          org +
+          '/clinic/' +
+          destination.branchId +
+          '/queue/' +
+          queued.clinicalQueueId +
+          '/start',
+        { headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' }, data: {} },
+      )
+    ).status(),
+  ).toBe(201);
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await page.goto(combined!);
+  await expect(page.locator('.waiting-person')).toHaveCount(2);
+  await expect(page.locator('.waiting-person.current')).toHaveCount(1);
+  await expect(page.locator('.waiting-person').first()).toContainText('طبيب تجريبي');
+  await page.screenshot({ path: info.outputPath('complex-waiting-16-9.png'), fullPage: true });
+  await page.getByRole('link', { name: 'العودة لمساحة العمل', exact: true }).click();
+  await page.setViewportSize(viewport);
   for (const theme of ['glass', 'light', 'dark']) {
-    await page
-      .locator('.global-theme')
-      .getByRole('button', {
-        name:
-          theme === 'glass'
-            ? 'المظهر الزجاجي'
-            : theme === 'dark'
-              ? 'المظهر الداكن'
-              : 'المظهر الفاتح',
-        exact: true,
-      })
-      .click();
+    await setTheme(page, theme);
     for (const label of [
       'نظرة عامة',
       'الاستقبال المشترك',
+      'شاشة الانتظار',
       'الأطباء والعيادات',
       'الأقسام',
       'الفريق والصلاحيات',
@@ -183,12 +205,11 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   }
   await nav(page, 'الإعدادات');
   await page.getByRole('tab', { name: 'المظهر', exact: true }).click();
-  await page
-    .locator('.cx-panel')
-    .getByRole('button', { name: 'المظهر الزجاجي', exact: true })
-    .click();
+  const controls = page.locator('.cx-panel');
+  await controls.getByRole('button', { name: 'الوضع الداكن', exact: true }).click();
+  await controls.getByRole('button', { name: 'التأثير الزجاجي', exact: true }).click();
   await expect(
-    page.locator('.global-theme').getByRole('button', { name: 'المظهر الزجاجي', exact: true }),
+    page.locator('.global-theme').getByRole('button', { name: 'التأثير الزجاجي', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'glass');

@@ -4,6 +4,7 @@ import { Plus, MapPin, Building2, X, ArrowLeft } from 'lucide-react';
 import { type SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
 import { SystemIcon } from '../components/ui/system-icon';
 import './sites.css';
+import PortfolioPanel from './portfolio';
 type Org = SiteDirectory['organizations'][number];
 async function call<T>(path: string, body?: unknown, method?: string): Promise<T> {
   const res = await fetch('/api/clinic-sites' + path, {
@@ -77,48 +78,54 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
         <h1>{sites.length ? 'اختيار العيادة' : 'عياداتك'}</h1>
         {sites.length > 0 && <p>اختار العيادة اللي تريد تشتغل بيها اليوم</p>}
       </section>
-      <section className={'picker-grid' + (!sites.length ? ' empty' : '')} aria-label="العيادات">
-        {sites.map(({ org, site }) => (
-          <article className="ui-card picker-site" key={site.id}>
-            <Building2 aria-hidden="true" />
-            <h2>{site.name}</h2>
-            <p>
-              <MapPin size={17} />
-              {site.address || 'الموقع غير محدد'}
-            </p>
-            <p>
-              {site.waiting === null
-                ? 'العدد غير متاح'
-                : site.waiting === 0
-                  ? 'ماكو منتظرين'
-                  : new Intl.NumberFormat('ar-IQ').format(site.waiting) + ' منتظرين'}
-            </p>
-            <a className="ui-button" href={'/clinic?org=' + org.id + '&branch=' + site.id}>
-              فتح العيادة <ArrowLeft size={17} />
-            </a>
-          </article>
-        ))}
-        {owners.length > 0 && (
-          <button
-            disabled={!ready}
-            className="ui-card add-clinic"
-            type="button"
-            onClick={() => {
-              setTarget(owners[0]);
-              setMode(owners[0].sites.length ? 'separate' : 'comprehensive');
-              setError('');
-            }}
-          >
-            <Plus size={42} />
-            <span>إضافة عيادة</span>
-          </button>
-        )}
-      </section>
+      <div className={sites.length > 1 ? 'picker-with-portfolio' : undefined}>
+        <section className={'picker-grid' + (!sites.length ? ' empty' : '')} aria-label="العيادات">
+          {sites.map(({ org, site }) => (
+            <article className="ui-card picker-site" key={site.id}>
+              <Building2 aria-hidden="true" />
+              <h2>{site.name}</h2>
+              <p>
+                <MapPin size={17} />
+                {site.address || 'الموقع غير محدد'}
+              </p>
+              <p>
+                {(site.visitors === undefined ? site.waiting : site.visitors) === null
+                  ? 'العدد غير متاح'
+                  : (site.visitors === undefined ? site.waiting : site.visitors) === 0
+                    ? 'لا يوجد مراجعين'
+                    : new Intl.NumberFormat('ar-IQ').format(
+                        (site.visitors === undefined ? site.waiting : site.visitors) || 0,
+                      ) + ' مراجع'}
+              </p>
+              <a className="ui-button" href={'/clinic?org=' + org.id + '&branch=' + site.id}>
+                فتح العيادة <ArrowLeft size={17} />
+              </a>
+            </article>
+          ))}
+          {owners.length > 0 && (
+            <button
+              disabled={!ready}
+              className="ui-card add-clinic"
+              type="button"
+              onClick={() => {
+                setTarget(owners[0]);
+                setMode(owners[0].sites.length ? 'separate' : 'comprehensive');
+                setError('');
+              }}
+            >
+              <Plus size={42} />
+              <span>إضافة عيادة</span>
+            </button>
+          )}
+        </section>
+        {sites.length > 1 && owners.length > 0 && <PortfolioPanel />}
+      </div>
       {!sites.length && !owners.length && (
-        <p>ماكو عيادات مصرّح لك بيها حالياً. تواصل مع مالك العيادة لتحديد صلاحياتك.</p>
+        <p>لا يوجد عيادات مصرّح لك بيها حالياً. تواصل مع مالك العيادة لتحديد صلاحياتك.</p>
       )}
       {target && (
         <Modal title="إضافة عيادة" close={() => !busy && setTarget(null)}>
+          <p>تگدر تستخدم نفس اسم العيادة لموقع مختلف؛ الاسم والموقع معاً يميّزان كل عيادة.</p>
           <form
             className="ui-form"
             onSubmit={async (e) => {

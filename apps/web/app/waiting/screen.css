@@ -1,0 +1,164 @@
+.waiting-screen {
+  min-height: 100svh;
+  height: 100svh;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 20% 80%, #7ee2c9, transparent 70%),
+    linear-gradient(125deg, #93ebed, #b3f2f1 50%, #51d2d2);
+  padding: 1.3vh 1.2vw;
+  color: #083d48;
+  font-family: var(--signin-arabic), Arial, sans-serif;
+}
+.waiting-header {
+  display: flex;
+  align-items: center;
+  gap: 1.4vw;
+  height: 16vh;
+  border: 1px solid #ffffffdb;
+  background: #efffff63;
+  backdrop-filter: blur(18px);
+  border-radius: 2.4vh;
+  padding: 1.3vh 1.6vw;
+  box-shadow: 0 6px 24px #196f6f19;
+}
+.waiting-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.5vw;
+  font-size: clamp(14px, 1.45vw, 30px);
+  font-weight: 850;
+}
+.waiting-title {
+  min-width: 0;
+  flex: 1;
+}
+.waiting-title h1 {
+  font-size: clamp(19px, 2.1vw, 44px);
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.waiting-title p {
+  color: inherit;
+  font-size: clamp(14px, 1.5vw, 31px);
+}
+.waiting-header time {
+  display: flex;
+  align-items: center;
+  gap: 0.7vw;
+  font-weight: 750;
+  font-size: clamp(14px, 1.6vw, 34px);
+  white-space: nowrap;
+  direction: rtl;
+}
+.waiting-header time svg {
+  width: 2.2vw;
+  height: 2.2vw;
+}
+.waiting-grid {
+  display: grid;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-flow: column;
+  gap: 0.75vh 0.8vw;
+  height: 77vh;
+  margin-top: 1.4vh;
+}
+.waiting-person {
+  display: flex;
+  align-items: center;
+  gap: 1.6vw;
+  padding: 0.3vh 1.5vw;
+  border: 1px solid #fff;
+  border-radius: 2vh;
+  background: #e4ffff9c;
+  box-shadow: 0 3px 12px #1a82821a;
+  min-width: 0;
+}
+.waiting-person strong {
+  font-size: clamp(24px, 3.3vw, 68px);
+  min-width: 2.4ch;
+}
+.waiting-person h2 {
+  font-size: clamp(22px, 2.55vw, 55px);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.waiting-person div {
+  min-width: 0;
+}
+.waiting-person p {
+  font-size: clamp(12px, 1.1vw, 24px);
+  line-height: 1.3;
+  color: inherit;
+}
+.waiting-person.current {
+  background: linear-gradient(100deg, #08783b, #159f45);
+  border-color: #a5eeb3;
+  color: #fff;
+}
+.waiting-empty {
+  position: absolute;
+  top: 45%;
+  inset-inline: 10%;
+  text-align: center;
+  font-size: 3vw;
+  color: #14545c;
+}
+.waiting-controls {
+  position: fixed;
+  bottom: 0.5vh;
+  left: 1.4vw;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #144e57;
+  font-size: 12px;
+}
+.waiting-controls button,
+.waiting-controls a {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  background: #ffffff8c;
+  border-radius: 50%;
+  color: inherit;
+}
+.waiting-controls svg {
+  width: 17px;
+}
+@media (max-aspect-ratio: 1/1) {
+  .waiting-screen {
+    overflow: auto;
+    height: auto;
+  }
+  .waiting-header {
+    height: auto;
+    min-height: 110px;
+    flex-wrap: wrap;
+  }
+  .waiting-header time {
+    flex-basis: 100%;
+  }
+  .waiting-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-auto-flow: row;
+    height: auto;
+  }
+  .waiting-person {
+    min-height: 65px;
+    padding: 12px;
+  }
+  .waiting-controls {
+    position: static;
+    margin-top: 15px;
+  }
+  .waiting-person h2 {
+    font-size: 21px;
+  }
+}

@@ -295,6 +295,9 @@ export class ClinicService {
       });
     const input = parse(contract.branchSchema, body);
     return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${id}::uuid FOR UPDATE`;
+      if (await tx.branch.findFirst({ where: { organizationId: id, name: input.name } }))
+        throw new ConflictException();
       const branch = await tx.branch.create({ data: { ...input, organizationId: id } });
       if ((await tx.organization.findUniqueOrThrow({ where: { id } })).system === 'ClinicOS+')
         await tx.complexDestination.create({

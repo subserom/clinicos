@@ -77,7 +77,8 @@ export class ClinicSitesController {
         m.organization.branches
           .filter((b) => m.organizationWide || m.branches.some((g) => g.branchId === b.id))
           .map(async (b) => {
-            let waiting: number | null = null;
+            let waiting: number | null = null,
+              visitors: number | null = null;
             try {
               waiting = await this.db.queueEntry.count({
                 where: {
@@ -88,7 +89,17 @@ export class ClinicSitesController {
                 },
               });
             } catch {}
-            return { id: b.id, name: b.name, address: b.address, waiting };
+            try {
+              visitors = await this.db.queueEntry.count({
+                where: {
+                  branchId: b.id,
+                  organizationId: m.organizationId,
+                  day: baghdadDay(),
+                  status: { notIn: ['cancelled', 'no_show'] },
+                },
+              });
+            } catch {}
+            return { id: b.id, name: b.name, address: b.address, waiting, visitors };
           }),
       );
       const staff = canManage

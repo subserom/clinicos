@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -114,7 +115,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await secretary.getByRole('checkbox', { name: /حضور مباشر/ }).check();
   await secretary.getByRole('button', { name: 'تأكيد حجز الدور', exact: true }).click();
   await expect(
-    secretary.getByRole('heading', { name: 'جدول الدور', level: 1, exact: true }),
+    secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
   ).toBeVisible();
   await expect(
     secretary.getByRole('row').filter({ hasText: 'مريض الدليل التجريبي' }),
@@ -132,7 +133,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await page.getByLabel('المدفوع من الشراء بالدينار', { exact: true }).fill('2000');
   await page.getByRole('button', { name: 'تسجيل شراء المخزون', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toBeVisible();
-  await go(page, 'جدول الدور');
+  await go(page, 'جدول المراجعين');
   await page.getByRole('button', { name: 'بدء الزيارة', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
@@ -237,7 +238,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   expect(totals.patientDebt).toBe(4000);
   expect(totals.net).toBe(4000);
   await secretary.reload();
-  await go(secretary, 'جدول الدور');
+  await go(secretary, 'جدول المراجعين');
   await expect(secretary.getByText('بعد أسبوع', { exact: false })).toBeVisible();
   expect(await secretary.getByText('تشخيص وهمي للاختبار', { exact: true }).count()).toBe(0);
   await secretary.getByRole('button', { name: 'حجز المتابعة', exact: true }).click();
@@ -322,25 +323,28 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   ).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 0));
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     await page.screenshot({
       path: info.outputPath('clinic-overview-' + theme + '.png'),
       fullPage: true,
     });
   }
-  await page.getByLabel('المظهر', { exact: true }).selectOption('system');
+  await setTheme(page, 'system');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   await reception.close();
   const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole('button', { name: 'الحساب والأمان', exact: true }).click();
-  const security = page.getByRole('dialog', { name: 'الحساب والأمان', exact: true });
+  await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
+  const security = page
+    .locator('section')
+    .filter({ has: page.getByRole('heading', { name: 'تغيير كلمة المرور', exact: true }) })
+    .last();
   await security.getByLabel('كلمة المرور الحالية', { exact: true }).fill(password);
   const replacement = randomBytes(2).toString('hex');
-  await security.getByLabel('كلمة المرور الجديدة (٤–١٢ حرفاً)', { exact: true }).fill(replacement);
+  await security.getByLabel('كلمة المرور الجديدة', { exact: true }).fill(replacement);
   await security.getByLabel('تأكيد كلمة المرور الجديدة', { exact: true }).fill(replacement);
   await security
-    .getByRole('button', { name: 'تغيير كلمة المرور وإلغاء الجلسات', exact: true })
+    .getByRole('button', { name: 'حفظ كلمة المرور وإنهاء الجلسات', exact: true })
     .click();
   await expect(
     page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).last(),

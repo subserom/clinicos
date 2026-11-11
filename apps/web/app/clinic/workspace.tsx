@@ -36,7 +36,8 @@ import PatientsPanel from './patients';
 import QueuePanel from './queue';
 import VisitEditor from './visit-editor';
 import AccountsPanel from './accounts';
-import ClinicSettings, { SecurityForm } from './settings';
+import ClinicSettings from './settings';
+import PasswordChange from '../components/ui/password-change';
 import Overview from './overview';
 import './clinic.css';
 
@@ -44,18 +45,20 @@ const sections = [
   { id: 'overview', name: 'نظرة عامة', icon: LayoutDashboard, permission: 'clinical.manage' },
   { id: 'work', name: 'مساحة العمل', icon: Monitor, permission: 'clinical.manage' },
   { id: 'patients', name: 'المرضى', icon: Users, permission: 'patients.manage' },
-  { id: 'queue', name: 'جدول الدور', icon: ListOrdered, permission: 'queue.manage' },
+  { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
   { id: 'visits', name: 'الزيارات', icon: Stethoscope, permission: 'clinical.manage' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
-  { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'settings.manage' },
+  { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'account.settings' },
 ] as const;
 export default function ClinicWorkspace({
   identity,
   selectedSite,
   complexReturn,
+  initialScreen,
 }: {
   identity: Identity;
   complexReturn?: string;
+  initialScreen?: string;
   selectedSite?: {
     organizationId: string;
     branchId: string;
@@ -74,26 +77,27 @@ export default function ClinicWorkspace({
   const [org, setOrg] = useState(initial.id),
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
-  const can = useCallback((p: string) => workspace.permissions.includes(p), [workspace]);
-  const [screen, setScreen] = useState<Screen>(sections.find((s) => can(s.permission))!.id),
+  const can = useCallback(
+    (p: string) => p === 'account.settings' || workspace.permissions.includes(p),
+    [workspace],
+  );
+  const [screen, setScreen] = useState<Screen>(
+      sections.find((s) => s.id === initialScreen && can(s.permission))?.id ||
+        sections.find((s) => can(s.permission))!.id,
+    ),
     [tick, setTick] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [mobile, setMobile] = useState(false),
-    [now, setNow] = useState<Date | null>(null),
     [visitId, setVisitId] = useState('');
-  const [security, setSecurity] = useState(false);
   const [booking, setBooking] = useState<{ patient?: Patient; followUp?: FollowUp } | null>(null);
   const flush = useRef<null | (() => Promise<unknown>)>(null);
   useEffect(() => {
     document.documentElement.dir = 'rtl';
     document.documentElement.lang = 'ar';
     setReady(true);
-    setNow(new Date());
-    const clock = setInterval(() => setNow(new Date()), 60000),
-      poll = setInterval(() => setTick((v) => v + 1), 15000);
+    const poll = setInterval(() => setTick((v) => v + 1), 15000);
     return () => {
-      clearInterval(clock);
       clearInterval(poll);
     };
   }, []);
@@ -194,9 +198,21 @@ export default function ClinicWorkspace({
               </button>
             ))}
         </nav>
+        {can('queue.manage') && (
+          <a
+            className="clinic-back"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={'/waiting?org=' + org + '&branch=' + branch}
+          >
+            <Monitor size={20} /> شاشة الانتظار
+          </a>
+        )}
         {selectedSite?.mode === 'separate' && (
           <a
             className="clinic-back"
+            aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+            title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
             href={complexReturn || '/clinic?choose=1'}
             onClick={(e) => {
               if (flush.current) {
@@ -208,22 +224,16 @@ export default function ClinicWorkspace({
               }
             }}
           >
-            {complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+            {complexReturn ? (
+              'العودة للمجمع'
+            ) : (
+              <>
+                <ArrowRight size={20} />
+                <span className="sr-only">اختيار عيادة أخرى</span>
+              </>
+            )}
           </a>
         )}
-        <button
-          disabled={!ready || busy}
-          className="clinic-logout"
-          onClick={() =>
-            void run(async () => {
-              await flush.current?.();
-              setSecurity(true);
-            })
-          }
-        >
-          <Settings size={18} />
-          الحساب والأمان
-        </button>
         <button
           className="clinic-logout"
           onClick={() =>
@@ -318,16 +328,6 @@ export default function ClinicWorkspace({
               </label>
             </div>
           )}
-          <time className="clinic-clock">
-            {now
-              ? new Intl.DateTimeFormat('ar-IQ', {
-                  weekday: 'long',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  timeZone: 'Asia/Baghdad',
-                }).format(now)
-              : 'توقيت بغداد'}
-          </time>
         </header>
         <main className="clinic-content">
           <div className="clinic-title">
@@ -361,13 +361,19 @@ export default function ClinicWorkspace({
               )}
               {screen === 'visits' && can('clinical.manage') && <VisitsPanel {...actions} />}
               {screen === 'accounts' && can('finance.manage') && <AccountsPanel {...actions} />}
-              {screen === 'settings' && can('settings.manage') && (
-                <ClinicSettings
-                  {...actions}
-                  organizationId={org}
-                  clinicOS={workspace.system !== 'ClinicOS+'}
-                />
-              )}
+              {screen === 'settings' &&
+                (can('settings.manage') ? (
+                  <ClinicSettings
+                    {...actions}
+                    organizationId={org}
+                    owner={workspace.roleKey === 'owner'}
+                    clinicOS={workspace.system !== 'ClinicOS+'}
+                  />
+                ) : (
+                  <Panel title="الحساب والأمان">
+                    <PasswordChange />
+                  </Panel>
+                ))}
             </div>
           )}
           <footer className="clinic-footer">
@@ -375,28 +381,6 @@ export default function ClinicWorkspace({
           </footer>
         </main>
       </div>
-      {security && (
-        <div className="clinic-dialog-backdrop">
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="الحساب والأمان"
-            className="clinic-dialog"
-          >
-            <div className="card-heading">
-              <h2>الحساب والأمان</h2>
-              <button
-                className="icon-button"
-                aria-label="إغلاق الأمان"
-                onClick={() => setSecurity(false)}
-              >
-                <X />
-              </button>
-            </div>
-            <SecurityForm />
-          </section>
-        </div>
-      )}
       {booking && <BookingDialog {...actions} booking={booking} close={() => setBooking(null)} />}
     </div>
   );

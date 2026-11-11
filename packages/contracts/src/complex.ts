@@ -166,5 +166,18 @@ export type ComplexData = {
   }[];
   dues: { reference: string; description: string; total: number; paid: number; branchId: string }[];
   events: ComplexEvent[];
-  summary: { waiting: number; completed: number; received: number | null; expenses: number | null };
+  departmentStats?: {
+    destinationId: string;
+    name: string;
+    kind: string;
+    label: string;
+    total: number;
+  }[];
+  summary: {
+    visitors?: number;
+    waiting: number;
+    completed: number;
+    received: number | null;
+    expenses: number | null;
+  };
 };

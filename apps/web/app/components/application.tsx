@@ -25,6 +25,8 @@ import { ar, en, type TranslationKey } from '../../../../packages/localization/s
 import { permissions, type Identity, type Workspace } from '../../../../packages/contracts/src';
 import { SystemIcon } from './ui/system-icon';
 import SignIn from './auth/sign-in';
+import DataExport from './ui/data-export';
+import PasswordChange from './ui/password-change';
 
 const clinicModules = new Set(['patients', 'appointments', 'encounters', 'finance', 'inventory']);
 
@@ -945,43 +947,51 @@ export default function Application({
                 </div>
               )}
               {page === 'settings' && workspace && (
-                <div className="two-columns">
-                  <Panel title={t('settings')}>
-                    <form
-                      key={workspace.id}
-                      className="form"
-                      onSubmit={(e) => {
-                        const v = data(e);
-                        void perform(() => api(`${prefix}/settings`, v, 'PATCH'));
-                      }}
-                    >
-                      <Field label={t('organization')} name="name" defaultValue={workspace.name} />
-                      <Field
-                        label={t('timezone')}
-                        name="timezone"
-                        defaultValue={workspace.timezone}
-                      />
-                      <label className="field">
-                        <span>{t('currency')}</span>
-                        <select name="currency" defaultValue={workspace.currency}>
-                          {['IQD', 'USD', 'EUR'].map((v) => (
-                            <option key={v}>{v}</option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className="field">
-                        <span>{t('defaultLanguage')}</span>
-                        <select name="locale" defaultValue={workspace.locale}>
-                          <option value="ar">العربية</option>
-                          <option value="en">English</option>
-                        </select>
-                      </label>
-                      <button className="button primary" disabled={busy}>
-                        {t('save')}
-                      </button>
-                    </form>
-                  </Panel>
-                </div>
+                <>
+                  <PasswordChange />
+                  {workspace.roleKey === 'owner' && <DataExport organizationId={workspace.id} />}
+                  <div className="two-columns">
+                    <Panel title={t('settings')}>
+                      <form
+                        key={workspace.id}
+                        className="form"
+                        onSubmit={(e) => {
+                          const v = data(e);
+                          void perform(() => api(`${prefix}/settings`, v, 'PATCH'));
+                        }}
+                      >
+                        <Field
+                          label={t('organization')}
+                          name="name"
+                          defaultValue={workspace.name}
+                        />
+                        <Field
+                          label={t('timezone')}
+                          name="timezone"
+                          defaultValue={workspace.timezone}
+                        />
+                        <label className="field">
+                          <span>{t('currency')}</span>
+                          <select name="currency" defaultValue={workspace.currency}>
+                            {['IQD', 'USD', 'EUR'].map((v) => (
+                              <option key={v}>{v}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className="field">
+                          <span>{t('defaultLanguage')}</span>
+                          <select name="locale" defaultValue={workspace.locale}>
+                            <option value="ar">العربية</option>
+                            <option value="en">English</option>
+                          </select>
+                        </label>
+                        <button className="button primary" disabled={busy}>
+                          {t('save')}
+                        </button>
+                      </form>
+                    </Panel>
+                  </div>
+                </>
               )}
               {page === 'modules' && (
                 <>

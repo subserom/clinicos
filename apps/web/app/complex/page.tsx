@@ -45,7 +45,7 @@ export default async function Page({
     team: 'staff.manage',
     accounts: 'finance.manage',
     activity: 'audit.view',
-    settings: 'settings.manage',
+    waiting: 'queue.manage',
   };
   const denied =
     !!q.view && !!rules[q.view] && !initial.owner && !initial.permissions.includes(rules[q.view]);

@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import { test, expect } from '@playwright/test';
 import { systems } from '../../packages/contracts/src/platform';
 import { loginCatalog, loginPath } from '../../apps/web/app/components/systems/login-catalog';
@@ -45,7 +46,7 @@ test('each system has its own branded login route, keeps selection on submit and
     await expect(page.getByText(loginCatalog[system].en.subtitle, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'العربية', exact: true }).click();
     for (const theme of ['light', 'dark', 'glass']) {
-      await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+      await setTheme(page, theme);
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
         false,

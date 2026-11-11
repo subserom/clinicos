@@ -211,6 +211,8 @@ it('creates real internal lab requests and shows them only to the authorized rec
   );
   const directory = (await call('get', a.base, tech.cookie).expect(200)).body;
   expect(directory.referrals.map((r: any) => r.id)).toEqual([referral.id]);
+  expect(directory.departmentStats.find((d: any) => d.destinationId === lab.id).total).toBe(1);
+  expect(directory.departmentStats.some((d: any) => d.destinationId === rad.id)).toBe(false);
   expect(directory.referrals[0]).not.toHaveProperty('details');
   const data = (
     await call(

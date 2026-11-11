@@ -32,7 +32,7 @@ export default function QueuePanel(a: Actions) {
     <>
       <div className="clinic-filters">
         <Field
-          label="يوم جدول الدور"
+          label="يوم جدول المراجعين"
           type="date"
           value={day}
           onChange={(e) => setDay(e.target.value || baghdadDay())}
@@ -74,7 +74,7 @@ export default function QueuePanel(a: Actions) {
           <p>مستقل عن المريض التالي للكشف.</p>
         </Panel>
       </div>
-      <Panel title={`جدول الدور · ${date(day)}`}>
+      <Panel title={`جدول المراجعين · ${date(day)}`}>
         <div className="table-wrap">
           <table>
             <thead>

@@ -1,4 +1,5 @@
 'use client';
+import DataExport from '../components/ui/data-export';
 import { useEffect, useState } from 'react';
 import {
   Home,
@@ -443,6 +444,7 @@ function WorkspaceSettings({
         </section>
       )}
       {tab === 'security' && <PasswordChange />}
+      {data.owner && <DataExport organizationId={data.organization.id} />}
     </>
   );
 }

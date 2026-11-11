@@ -26,6 +26,7 @@ import { permissions } from '../../../../packages/contracts/src';
 import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
+import DataExport from '../components/ui/data-export';
 type Entity = {
   id: string;
   name: string;
@@ -101,6 +102,7 @@ const actions: Record<string, string> = {
   'password.reset': 'إعادة تعيين كلمة المرور',
   'password.changed': 'تغيير كلمة المرور',
   'sessions.revoked': 'إنهاء الجلسات',
+  'platform.data.exported': 'تصدير بيانات المنصة',
   'settings.updated': 'تعديل الإعدادات',
 };
 const tabs = [
@@ -1060,6 +1062,7 @@ export default function Owner({ name }: { name: string }) {
                 ['rules', 'قواعد الاشتراك'],
                 ['methods', 'طرق الدفع'],
                 ['security', 'حسابي والأمان'],
+                ['export', 'تصدير البيانات'],
               ].map(([key, label]) => (
                 <button
                   key={key}
@@ -1071,7 +1074,9 @@ export default function Owner({ name }: { name: string }) {
                 </button>
               ))}
             </div>
-            {settingsTab === 'security' ? (
+            {settingsTab === 'export' ? (
+              <DataExport platform />
+            ) : settingsTab === 'security' ? (
               <div className="admin-columns">
                 <PasswordChange />
                 <section className="ui-card">

@@ -12,7 +12,8 @@ export default function Gateway({
   specialty?: (typeof labSpecialties)[number];
   canonical?: boolean;
 }) {
-  const [developer, setDeveloper] = useState(false);
+  const [developer, setDeveloper] = useState(false),
+    [invited, setInvited] = useState(false);
   useEffect(() => {
     if (process.env.NODE_ENV === 'development')
       void fetch('/api/auth/developer-access')
@@ -29,6 +30,8 @@ export default function Gateway({
   }, [locale]);
   return (
     <SignIn
+      invited={invited}
+      onModeChange={setInvited}
       onDeveloper={
         process.env.NODE_ENV === 'development' && developer
           ? async () => {
@@ -47,7 +50,24 @@ export default function Gateway({
       onSpecialty={setSpecialty}
       locale={locale}
       onLanguage={() => setLocale(locale === 'ar' ? 'en' : 'ar')}
-      onInvitation={async () => {}}
+      onInvitation={async ({ token, existing, name, username, password }) => {
+        const send = async (path: string, body: unknown) => {
+          const r = await fetch('/api/' + path, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
+            body: JSON.stringify(body),
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!r.ok) throw { status: r.status };
+        };
+        if (existing) await send('auth/login', { username, password });
+        else await send('auth/signup', { name, username, password });
+        await send('invitations/accept', { token });
+        location.assign(
+          (canonical ? loginPath(system) : '/login?system=' + encodeURIComponent(system)) +
+            (system === 'LabOS' ? (canonical ? '?' : '&') + 'specialty=' + specialty : ''),
+        );
+      }}
       onLogin={async (credentials) => {
         const result = await fetch('/api/auth/login', {
           method: 'POST',

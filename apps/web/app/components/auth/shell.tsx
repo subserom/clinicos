@@ -1,9 +1,10 @@
 import { SystemIcon } from '../ui/system-icon';
 import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
 import { cairo } from './font';
 import styles from './auth.module.css';
+import SystemArtwork from './system-artwork';
 export function AuthBrand({ system = 'ClinicOS' }: { system?: LoginSystem }) {
   return (
     <span className={styles.brand} dir="ltr">
@@ -39,23 +40,7 @@ export default function AuthShell({
         <section className={styles.panel}>{children}</section>
         <aside className={styles.illustration} aria-label={content.headline}>
           <h2>{content.headline}</h2>
-          {system === 'ClinicOS' ? (
-            <QueueIllustration />
-          ) : (
-            <div className={styles.systemArt} aria-hidden="true">
-              <div className={styles.systemEmblem}>
-                <SystemIcon system={system} />
-              </div>
-              <div className={styles.featureList}>
-                {content.features.map((feature) => (
-                  <div className={styles.featureItem} key={feature}>
-                    <CheckCircle2 size={23} />
-                    <span>{feature}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+          {system === 'ClinicOS' ? <QueueIllustration /> : <SystemArtwork system={system} />}
         </aside>
       </main>
       {footer && <footer className={styles.footer}>{footer}</footer>}

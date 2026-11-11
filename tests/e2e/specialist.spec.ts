@@ -1,3 +1,4 @@
+import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
@@ -134,7 +135,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await form.getByLabel('الاسم', { exact: true }).fill('Synthetic customer');
   await save(page);
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
-    await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+    await setTheme(page, theme);
     for (const label of [
       'نظرة عامة',
       'البيع',
@@ -157,14 +158,13 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
       });
     }
   }
-  await page.getByRole('button', { name: 'المظهر الفاتح', exact: true }).click();
+  await setTheme(page, 'light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.getByRole('button', { name: 'المظهر الفاتح', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(
+    page.locator('.global-theme').getByRole('button', { name: 'الوضع الداكن', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'false');
 });
 test('LabOS runs all four specialty workspaces and preserves drafts through approval and delivery', async ({
   page,
@@ -209,7 +209,7 @@ test('LabOS runs all four specialty workspaces and preserves drafts through appr
       await page.pdf({ path: info.outputPath('laboratory-report.pdf'), format: 'A4' });
     await page.emulateMedia({ media: 'screen' });
     for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
-      await page.getByLabel('المظهر', { exact: true }).selectOption(theme);
+      await setTheme(page, theme);
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.waitForTimeout(250);
       await page.screenshot({

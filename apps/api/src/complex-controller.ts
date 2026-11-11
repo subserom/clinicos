@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
 import { authenticate, hashPassword } from './security';
 import { tenantAccess } from './system-access';
-import { baghdadDay } from '../../../packages/config/src/clinic-time';
+import { baghdadDay, dayStart, addDays } from '../../../packages/config/src/clinic-time';
 import * as c from '../../../packages/contracts/src/complex';
 @Controller('api/complex/:org')
 export class ComplexController {
@@ -176,6 +176,34 @@ export class ComplexController {
         status: lab.find((v) => v.id === r.labRequestId)?.status || r.status,
         person: people.find((p) => p.id === r.personId),
       }));
+    const departmentStats = await Promise.all(
+      destinations
+        .filter((d) => d.active && d.kind !== 'doctor')
+        .map(async (d) => ({
+          destinationId: d.id,
+          name: d.name,
+          kind: d.kind,
+          label:
+            d.kind === 'pharmacy'
+              ? 'عمليات البيع اليوم'
+              : d.kind === 'radiology'
+                ? 'طلبات الأشعة اليوم'
+                : 'طلبات القسم اليوم',
+          total:
+            d.kind === 'pharmacy'
+              ? await this.db.systemInvoice.count({
+                  where: { organizationId: org, branchId: d.branchId, kind: 'sale', day: today },
+                })
+              : await this.db.labRequest.count({
+                  where: {
+                    organizationId: org,
+                    branchId: d.branchId,
+                    specialty: d.kind,
+                    createdAt: { gte: dayStart(today), lt: dayStart(addDays(today, 1)) },
+                  },
+                }),
+        })),
+    );
     const finance = s.can('finance.manage'),
       stock = finance || s.can('pharmacy.manage');
     const events = await this.db.complexEvent.findMany({
@@ -359,6 +387,7 @@ export class ComplexController {
       referrals: viewReferrals,
       staff,
       inventory,
+      departmentStats,
       ledger,
       dues,
       events: s.can('audit.view')
@@ -367,6 +396,11 @@ export class ComplexController {
           ? events.filter((e) => e.action.startsWith('stock.'))
           : [],
       summary: {
+        visitors: new Set(
+          queues
+            .filter((q) => ['arrived', 'in_progress', 'completed'].includes(q.status))
+            .map((q) => q.personId),
+        ).size,
         waiting: queues.filter((q) => q.status === 'arrived').length,
         completed: clinical.filter((q) => q.status === 'completed').length,
         received: finance

@@ -8,7 +8,7 @@ import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
 import styles from './auth.module.css';
 
 type Login = { username: string; password: string };
-type Invitation = Login & { name: string; token: string };
+type Invitation = Login & { name: string; token: string; existing?: boolean };
 const copy = {
   ar: {
     title: 'تسجيل الدخول',
@@ -32,8 +32,8 @@ const copy = {
       'للمساعدة في استعادة الوصول، تواصل مع مسؤول حسابك أو إدارة النظام. استعادة كلمة المرور تلقائياً غير متاحة حالياً.',
     close: 'إغلاق',
     invited: 'الانضمام بدعوة',
-    invitationTitle: 'انضم إلى فريق عيادتك',
-    invitationDescription: 'استخدم الدعوة التي استلمتها من مسؤول العيادة.',
+    invitationTitle: 'انضم إلى فريق العمل',
+    invitationDescription: 'استخدم الدعوة التي استلمتها من مسؤول حسابك.',
     name: 'الاسم الكامل',
     token: 'رمز الدعوة',
     inviteError: 'تعذّر قبول الدعوة. تحقق من البيانات والرمز أو تواصل مع مسؤول العيادة.',
@@ -62,8 +62,8 @@ const copy = {
       'For help recovering access, contact your account administrator or system support. Automatic password recovery is not available yet.',
     close: 'Close',
     invited: 'Join with an invitation',
-    invitationTitle: 'Join your clinic team',
-    invitationDescription: 'Use the invitation you received from your clinic administrator.',
+    invitationTitle: 'Join your team',
+    invitationDescription: 'Use the invitation you received from your account administrator.',
     name: 'Full name',
     token: 'Invitation token',
     inviteError:
@@ -82,6 +82,7 @@ export default function SignIn({
   system = 'ClinicOS',
   specialty = 'pathology',
   onSpecialty,
+  onModeChange,
 }: {
   system?: string;
   specialty?: string;
@@ -92,6 +93,7 @@ export default function SignIn({
   onInvitation: (credentials: Invitation) => Promise<void>;
   onDeveloper?: () => Promise<void>;
   invited?: boolean;
+  onModeChange?: (invited: boolean) => void;
 }) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
@@ -101,7 +103,8 @@ export default function SignIn({
     [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [help, setHelp] = useState(false);
+    [help, setHelp] = useState(false),
+    [existing, setExisting] = useState(false);
   const pending = useRef(false),
     helpButton = useRef<HTMLButtonElement>(null),
     closeButton = useRef<HTMLButtonElement>(null),
@@ -163,10 +166,58 @@ export default function SignIn({
           <button className={styles.language} type="button" disabled={!ready} onClick={onLanguage}>
             {locale === 'ar' ? 'English' : 'العربية'}
           </button>
-          {invited ? <a href="/login">{t.backLogin}</a> : <a href="/join">{t.invited}</a>}
+          {onModeChange ? (
+            <button
+              type="button"
+              className={styles.language}
+              disabled={busy}
+              onClick={() => {
+                setError('');
+                onModeChange(!invited);
+              }}
+            >
+              {invited ? t.backLogin : t.invited}
+            </button>
+          ) : invited ? (
+            <a href="/login">{t.backLogin}</a>
+          ) : (
+            <a href="/join">{t.invited}</a>
+          )}
         </>
       }
     >
+      {onModeChange && (
+        <div
+          className={styles.entryModes}
+          role="tablist"
+          aria-label={locale === 'ar' ? 'طريقة الدخول' : 'Entry method'}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={!invited}
+            disabled={busy}
+            onClick={() => {
+              setError('');
+              onModeChange(false);
+            }}
+          >
+            {locale === 'ar' ? 'الدخول كمسؤول' : 'Administrator sign-in'}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={invited}
+            disabled={busy}
+            onClick={() => {
+              setError('');
+              onModeChange(true);
+            }}
+          >
+            {locale === 'ar' ? 'الدخول بدعوة' : 'Join by invitation'}
+          </button>
+        </div>
+      )}
       <div className={styles.intro}>
         <span className={styles.lockIcon} aria-hidden="true">
           <SystemIcon system={system} />
@@ -191,12 +242,13 @@ export default function SignIn({
                   ...credentials,
                   name: String(form.get('name') || ''),
                   token: String(form.get('token') || ''),
+                  ...(onModeChange ? { existing } : {}),
                 })
               : onLogin(credentials),
           );
         }}
       >
-        {!invited && system === 'LabOS' && (
+        {system === 'LabOS' && (
           <label className={styles.field}>
             <span>اختصاص LabOS</span>
             <select
@@ -213,7 +265,18 @@ export default function SignIn({
             </select>
           </label>
         )}
-        {invited && (
+        {invited && onModeChange && (
+          <label className={styles.existing}>
+            <input
+              type="checkbox"
+              checked={existing}
+              disabled={busy}
+              onChange={(e) => setExisting(e.target.checked)}
+            />
+            {locale === 'ar' ? 'لدي حساب مسبقاً' : 'I already have an account'}
+          </label>
+        )}
+        {invited && !existing && (
           <label className={styles.field}>
             <span>{t.name}</span>
             <input

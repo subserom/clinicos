@@ -114,14 +114,6 @@
   padding: 15px 30px;
   gap: var(--space-20);
 }
-.clinic-clock {
-  direction: rtl;
-  color: var(--ink);
-  font-size: var(--type-small);
-  font-weight: bold;
-  white-space: nowrap;
-  margin-inline-start: auto;
-}
 .clinic-selectors {
   display: flex;
   gap: 15px;
@@ -848,11 +840,6 @@
     max-width: 100%;
     width: 100%;
     font-size: var(--type-caption);
-  }
-  .clinic-clock {
-    font-size: var(--type-caption);
-    flex: 1;
-    text-align: end;
   }
   .clinic-content {
     padding: var(--space-20) 14px;

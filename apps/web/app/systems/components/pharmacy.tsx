@@ -260,7 +260,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go }: Props) 
                   </div>
                 ) : (
                   <Empty>
-                    ماكو أصناف مطابقة. أضف الأصناف ووارد المخزون من قسم المشتريات أولاً.
+                    لا يوجد أصناف مطابقة. أضف الأصناف ووارد المخزون من قسم المشتريات أولاً.
                   </Empty>
                 )}
               </section>

@@ -88,7 +88,7 @@ export default function Laboratory({
   };
   const list = (rows: SpecialistRequest[]) =>
     !rows.length ? (
-      <Empty>ماكو طلبات مطابقة ضمن هذا الاختصاص.</Empty>
+      <Empty>لا يوجد طلبات مطابقة ضمن هذا الاختصاص.</Empty>
     ) : (
       <div className="special-table-wrap">
         <table className="ui-table">

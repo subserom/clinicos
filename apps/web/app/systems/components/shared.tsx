@@ -39,7 +39,7 @@ export async function api(path: string, body?: unknown, method = 'POST') {
   return r.json();
 }
 export function Empty({
-  children = 'ماكو بيانات بعد. ابدأ بإضافة أول سجل.',
+  children = 'لا يوجد بيانات بعد. ابدأ بإضافة أول سجل.',
 }: {
   children?: ReactNode;
 }) {
@@ -384,7 +384,7 @@ function InvoicePreview({
           </p>
         ))
       ) : (
-        <p>ماكو دفعات بعد.</p>
+        <p>لا يوجد دفعات بعد.</p>
       )}
       <button className="ui-button" onClick={() => window.print()}>
         <Printer size={18} />

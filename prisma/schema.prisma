@@ -81,7 +81,7 @@ model Branch {
   expensePayments ExpensePayment[]
   attachments ClinicalAttachment[]
   @@unique([organizationId, id])
-  @@unique([organizationId, name])
+  @@unique([organizationId, name, address])
 }
 model Role {
   id String @id @default(uuid()) @db.Uuid

@@ -35,7 +35,13 @@ export type SiteDirectory = {
     mode: 'comprehensive' | 'separate' | null;
     version: number;
     canManage: boolean;
-    sites: { id: string; name: string; address: string; waiting: number | null }[];
+    sites: {
+      id: string;
+      name: string;
+      address: string;
+      waiting: number | null;
+      visitors?: number | null;
+    }[];
     staff: { id: string; name: string; username: string | null; branchIds: string[] }[];
   }[];
 };
