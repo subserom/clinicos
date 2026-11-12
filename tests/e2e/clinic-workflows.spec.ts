@@ -106,20 +106,21 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await secretary.getByRole('button', { name: 'تسجيل مريض', exact: true }).click();
   await secretary.getByLabel('اسم المريض', { exact: true }).fill('مريض الدليل التجريبي');
   await secretary.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');
-  await secretary.getByLabel('تاريخ الميلاد', { exact: true }).fill('2000-01-01');
+  await secretary.getByLabel('العمر', { exact: true }).fill('26');
   await secretary.getByRole('button', { name: 'حفظ بيانات المريض', exact: true }).click();
   await expect(
     secretary.getByRole('heading', { name: 'مريض الدليل التجريبي', exact: true }),
   ).toBeVisible();
   await secretary.getByRole('button', { name: 'حجز دور للمريض', exact: true }).click();
+  await secretary.getByRole('button', { name: 'دور بالتسلسل', exact: true }).click();
   await secretary.getByRole('checkbox', { name: /حضور مباشر/ }).check();
-  await secretary.getByRole('button', { name: 'تأكيد حجز الدور', exact: true }).click();
+  await secretary.getByRole('button', { name: 'تأكيد الحجز', exact: true }).click();
   await expect(
     secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
   ).toBeVisible();
   await expect(
     secretary.getByRole('row').filter({ hasText: 'مريض الدليل التجريبي' }),
-  ).toContainText('وصل');
+  ).toContainText('بانتظار الكشف');
   expect((await reception.request.get(`${root}/visits`)).status()).toBe(403);
   expect((await reception.request.get(`${root}/finance?from=${today}&to=${today}`)).status()).toBe(
     403,
@@ -134,7 +135,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await page.getByRole('button', { name: 'تسجيل شراء المخزون', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toBeVisible();
   await go(page, 'جدول المراجعين');
-  await page.getByRole('button', { name: 'بدء الزيارة', exact: true }).click();
+  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
   ).toBeVisible();
@@ -187,16 +188,11 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
       return route.continue();
     });
     await page.getByLabel('خطة العلاج', { exact: true }).fill('تعديل أول قبل تبديل الشاشة');
-    await page
-      .locator('.clinic-sidebar')
-      .getByRole('button', { name: 'الزيارات', exact: true })
-      .click();
+    await page.getByRole('button', { name: 'سجل الزيارات', exact: true }).click();
     await expect.poll(() => release !== null).toBe(true);
     await page.getByLabel('خطة العلاج', { exact: true }).fill('آخر تعديل أثناء الحفظ محفوظ');
     (release as unknown as () => void)();
-    await expect(
-      page.getByRole('heading', { name: 'الزيارات', level: 1, exact: true }),
-    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'سجل الزيارات', exact: true })).toBeVisible();
     expect((await (await page.request.get(`${root}/visits/${visitId}`)).json()).plan).toBe(
       'آخر تعديل أثناء الحفظ محفوظ',
     );
@@ -242,7 +238,8 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await expect(secretary.getByText('بعد أسبوع', { exact: false })).toBeVisible();
   expect(await secretary.getByText('تشخيص وهمي للاختبار', { exact: true }).count()).toBe(0);
   await secretary.getByRole('button', { name: 'حجز المتابعة', exact: true }).click();
-  await secretary.getByRole('button', { name: 'تأكيد حجز الدور', exact: true }).click();
+  await secretary.getByRole('button', { name: 'دور بالتسلسل', exact: true }).click();
+  await secretary.getByRole('button', { name: 'تأكيد الحجز', exact: true }).click();
   await expect
     .poll(async () => (await (await reception.request.get(`${root}/follow-ups`)).json()).length)
     .toBe(0);

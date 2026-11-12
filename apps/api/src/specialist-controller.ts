@@ -179,7 +179,7 @@ export class SpecialistController {
         phone: s.member.organization.phone,
         governorate: s.member.organization.governorate,
       },
-      branch: { id: s.branchId, name: s.branch.name },
+      branch: { id: s.branchId, name: s.branch.name, address: s.branch.address },
       permissions: s.member.role.permissions,
       owner: s.member.role.systemKey === 'owner',
       specialties:

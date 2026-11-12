@@ -9,6 +9,12 @@ export type Patient = {
   name: string;
   phone: string;
   birthDate: string | null;
+  ageValue?: number | null;
+  ageUnit?: string | null;
+  ageRecordedOn?: string | null;
+  maritalStatus?: string | null;
+  occupation?: string | null;
+  registrationNotes?: string;
   sex: string;
   address: string;
   createdAt: string;
@@ -29,6 +35,9 @@ export type QueueRow = {
   day: string;
   number: number;
   status: string;
+  appointmentTime?: string | null;
+  visitType?: string;
+  bookingNote?: string;
   arrivedAt: string | null;
   visit: { id: string; completedAt: string | null } | null;
 };
@@ -171,6 +180,7 @@ export type Actions = {
   busy: boolean;
   go: (screen: Screen) => void;
   openVisit: (id: string) => void;
+  openPatient?: (id: string) => void;
   book: (patient?: Patient, followUp?: FollowUp) => void;
   can: (permission: string) => boolean;
 };
@@ -181,11 +191,11 @@ export const date = (value: string) =>
     new Date(value.length === 10 ? value + 'T12:00:00+03:00' : value),
   );
 export const statuses: Record<string, string> = {
-  booked: 'محجوز',
-  arrived: 'وصل',
-  in_progress: 'داخل الكشف',
+  booked: 'بانتظار الحضور',
+  arrived: 'بانتظار الكشف',
+  in_progress: 'قيد الكشف',
   completed: 'مكتمل',
-  cancelled: 'ملغى',
+  cancelled: 'ملغي',
   no_show: 'لم يحضر',
 };
 export const categories: Record<string, string> = {
@@ -319,6 +329,12 @@ export function Pages({
   );
 }
 export function Age({ patient }: { patient: Patient }) {
+  if (patient.ageValue != null)
+    return (
+      <span title={patient.ageRecordedOn ? `العمر المسجّل في ${patient.ageRecordedOn}` : undefined}>
+        {num(patient.ageValue)} {patient.ageUnit === 'months' ? 'شهر' : 'سنة'}
+      </span>
+    );
   if (!patient.birthDate) return <>العمر غير مسجّل</>;
   const today = baghdadDay();
   let age = Number(today.slice(0, 4)) - Number(patient.birthDate.slice(0, 4));

@@ -974,3 +974,245 @@
     margin: 10mm;
   }
 }
+
+/* Reception: compact daily summary, registration and ten-row schedule. */
+.reception-workspace {
+  display: grid;
+  gap: 18px;
+}
+.reception-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.reception-stats .clinic-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 16px;
+  margin: 0;
+}
+.reception-stats span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.reception-stats strong {
+  display: block;
+  font-size: 26px;
+  line-height: 1.2;
+}
+.reception-layout {
+  display: grid;
+  grid-template-columns: minmax(350px, 0.9fr) minmax(0, 1.25fr);
+  gap: 16px;
+  align-items: start;
+}
+.reception-layout .clinic-card {
+  margin: 0;
+  padding: 18px;
+}
+.reception-layout .card-heading {
+  margin-bottom: 14px;
+}
+.reception-layout h2 {
+  font-size: 20px;
+}
+.reception-form {
+  gap: 12px;
+}
+.reception-form h3 {
+  font-size: 14px;
+  border-radius: 8px;
+  background: var(--surface);
+  padding: 6px 10px;
+  margin: 0;
+}
+.reception-form .clinic-form-grid {
+  gap: 10px 12px;
+}
+.reception-form .field {
+  gap: 5px;
+  font-size: 13px;
+}
+.reception-form :is(input, select, textarea) {
+  padding: 8px 10px;
+  min-width: 0;
+  width: 100%;
+}
+.reception-form textarea {
+  min-height: 55px;
+}
+.reception-tabs {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  overflow: hidden;
+}
+.reception-tabs button {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 0;
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  padding: 8px;
+  font: inherit;
+  font-size: 13px;
+}
+.reception-tabs button[aria-pressed='true'] {
+  background: var(--green);
+  color: var(--on-accent, #fff);
+}
+.reception-age {
+  display: grid;
+  grid-template-columns: 1fr 80px;
+  gap: 8px;
+  min-width: 0;
+}
+.reception-wide {
+  grid-column: 1/-1;
+}
+.reception-selection {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--surface);
+  padding: 8px;
+  border-radius: 9px;
+}
+.reception-form small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.reception-filters {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 16px;
+}
+.reception-filters .field {
+  font-size: 12px;
+}
+.reception-filters :is(input, select) {
+  padding: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.reception-table {
+  min-width: 510px;
+}
+.reception-table :is(th, td) {
+  padding: 9px 7px;
+  font-size: 13px;
+}
+.reception-table th {
+  white-space: normal;
+}
+.reception-table td small {
+  font-size: 11px;
+}
+.reception-table .clinic-actions {
+  gap: 5px;
+}
+.reception-table :is(.text-button, .button) {
+  font-size: 11px;
+  padding: 5px 7px;
+  min-height: 30px;
+}
+.reception-table .queue-status {
+  font-size: 11px;
+  padding: 4px 7px;
+  white-space: nowrap;
+}
+.reception-more summary {
+  cursor: pointer;
+  font-size: 11px;
+}
+.reception-more[open] {
+  display: grid;
+}
+.reception-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 15px;
+  font-size: 12px;
+}
+.reception-pagination .pagination {
+  margin: 0;
+  gap: 8px;
+  font-size: 12px;
+}
+body .clinic-content:has(.reception-workspace) {
+  padding-top: 12px;
+}
+body .clinic-title:has(+ .reception-workspace),
+body .clinic-content:has(.reception-workspace) .clinic-title {
+  margin-bottom: 14px;
+}
+@media (max-width: 1100px) {
+  .reception-layout {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 650px) {
+  .reception-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reception-stats .clinic-card {
+    padding: 12px;
+  }
+  .reception-filters {
+    grid-template-columns: 1fr;
+  }
+  .reception-form .clinic-form-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reception-layout .clinic-card {
+    padding: 14px;
+  }
+  .reception-form .clinic-actions {
+    flex-wrap: wrap;
+  }
+  .reception-form .clinic-actions .button {
+    flex: 1;
+  }
+}
+.reception-workspace,
+.reception-booking,
+.reception-list {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .reception-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 800px) {
+  body .clinic-sidebar.is-open {
+    z-index: 100;
+  }
+  body .clinic-scrim {
+    z-index: 90;
+  }
+}
+.reception-table .clinic-actions {
+  margin: 0;
+}
+.reception-table .queue-status {
+  min-height: 0;
+}
+.reception-tabs button[aria-pressed='true'] {
+  color: var(--on-primary);
+}
+.clinic-identity :is(span, small),
+.clinic-logout {
+  color: var(--muted);
+}

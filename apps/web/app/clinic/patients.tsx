@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import RegistrationFields, { registrationValues } from './registration';
 import { Plus, Search, Paperclip } from 'lucide-react';
 import {
   type Actions,
@@ -18,11 +19,11 @@ import {
   baghdadDay,
   addDays,
 } from './shared';
-export default function PatientsPanel(a: Actions) {
+export default function PatientsPanel(a: Actions & { initialPatientId?: string }) {
   const [q, setQ] = useState(''),
     [day, setDay] = useState(''),
     [page, setPage] = useState(1),
-    [selected, setSelected] = useState(''),
+    [selected, setSelected] = useState(a.initialPatientId || ''),
     [creating, setCreating] = useState(false),
     [editing, setEditing] = useState(false),
     [duplicates, setDuplicates] = useState<Patient[]>([]);
@@ -355,43 +356,14 @@ function ContactForm({
       className="form"
       onSubmit={(e) => {
         e.preventDefault();
-        const f = Object.fromEntries(new FormData(e.currentTarget));
-        onSave({ ...f, birthDate: f.birthDate || null });
+        onSave(registrationValues(new FormData(e.currentTarget)));
       }}
     >
-      <div className="clinic-form-grid">
-        <Field
-          label="اسم المريض"
-          name="name"
-          required
-          minLength={2}
-          maxLength={120}
-          defaultValue={patient?.name}
-        />
-        <Field
-          label="رقم الهاتف"
-          name="phone"
-          type="tel"
-          maxLength={40}
-          defaultValue={patient?.phone}
-        />
-        <Field
-          label="تاريخ الميلاد"
-          name="birthDate"
-          type="date"
-          max={baghdadDay()}
-          defaultValue={patient?.birthDate || ''}
-        />
-        <label className="field">
-          <span>الجنس</span>
-          <select name="sex" defaultValue={patient?.sex || 'unspecified'}>
-            <option value="unspecified">غير مسجّل</option>
-            <option value="male">ذكر</option>
-            <option value="female">أنثى</option>
-          </select>
-        </label>
-        <Field label="العنوان" name="address" maxLength={300} defaultValue={patient?.address} />
-      </div>
+      <RegistrationFields
+        patient={patient}
+        nameLabel="اسم المريض"
+        phoneRequired={!patient || !!patient.phone}
+      />
       <button className="button primary" disabled={busy}>
         حفظ بيانات المريض
       </button>

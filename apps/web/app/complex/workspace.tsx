@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
+import WorkspaceHeading from '../components/ui/workspace-heading';
 import {
   Home,
   Monitor,
@@ -86,7 +86,6 @@ export default function ComplexWorkspace({
     [view, setView] = useState(initialView),
     [mobile, setMobile] = useState(false),
     [ready, setReady] = useState(false),
-    [target, setTarget] = useState<Element | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [notice, setNotice] = useState(''),
@@ -107,7 +106,6 @@ export default function ComplexWorkspace({
   const active = available.some((n) => n[0] === view) ? view : 'overview';
   useEffect(() => {
     setReady(true);
-    setTarget(document.querySelector('.global-theme'));
   }, []);
   useEffect(() => {
     const fn = () => setView(new URL(location.href).searchParams.get('view') || 'overview');
@@ -295,22 +293,22 @@ export default function ComplexWorkspace({
   );
   return (
     <div className="cx-shell" dir="rtl" inert={!ready}>
-      {target &&
-        createPortal(
-          <div className="cx-topbrand">
-            <SystemIcon system="ClinicOS+" />
-            <span>{data.organization.name}</span>
-          </div>,
-          target,
-        )}
-      <button
-        className="icon-button cx-menu-button"
-        aria-label="فتح قائمة المجمع"
-        aria-expanded={mobile}
-        onClick={() => setMobile(!mobile)}
-      >
-        <Menu />
-      </button>
+      <WorkspaceHeading>
+        <button
+          className="icon-button cx-menu-button"
+          aria-label="فتح قائمة المجمع"
+          aria-expanded={mobile}
+          onClick={() => setMobile(!mobile)}
+        >
+          <Menu />
+        </button>
+        <SystemIcon system="ClinicOS+" />
+        <div>
+          <strong>{data.organization.name}</strong>
+          <small>{data.organization.governorate}</small>
+        </div>
+      </WorkspaceHeading>
+
       {mobile && (
         <button
           className="cx-scrim"

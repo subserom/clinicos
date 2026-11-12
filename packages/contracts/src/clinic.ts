@@ -12,7 +12,12 @@ export const moneySchema = z.number().int().min(0).max(1_000_000_000);
 export const patientSchema = z.strictObject({
   name: label,
   phone: z.string().trim().max(40).default(''),
-  birthDate: daySchema.nullable().default(null),
+  birthDate: daySchema.nullable().optional(),
+  ageValue: z.number().int().min(0).max(1500).nullable().optional(),
+  ageUnit: z.enum(['years', 'months']).nullable().optional(),
+  maritalStatus: z.enum(['single', 'married']).nullable().optional(),
+  occupation: z.enum(['student', 'employee', 'self_employed', 'unemployed']).nullable().optional(),
+  registrationNotes: text.optional(),
   sex: z.enum(['male', 'female', 'unspecified']).default('unspecified'),
   address: z.string().trim().max(300).default(''),
 });
@@ -58,6 +63,34 @@ export const bookingSchema = z.strictObject({
   day: daySchema,
   walkIn: z.boolean().default(false),
   followUpId: z.uuid().optional(),
+  appointmentTime: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable()
+    .default(null),
+  visitType: z.enum(['initial', 'follow_up']).default('initial'),
+  bookingNote: z.string().trim().max(1000).default(''),
+});
+export const receptionBookingSchema = z
+  .strictObject({
+    requestKey: z.uuid(),
+    patientId: z.uuid().optional(),
+    patient: patientSchema
+      .omit({ birthDate: true })
+      .extend({ phone: z.string().trim().min(1).max(40) })
+      .optional(),
+    booking: bookingSchema.omit({ patientId: true }),
+  })
+  .refine((v) => !!v.patientId !== !!v.patient, {
+    message: 'Choose an existing patient or register one',
+  });
+export const scheduleQuerySchema = z.object({
+  day: daySchema.optional(),
+  q: z.string().trim().max(120).default(''),
+  status: z
+    .enum(['booked', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_show'])
+    .optional(),
+  page: z.coerce.number().int().min(1).max(10000).default(1),
 });
 export const queueStatusSchema = z.strictObject({
   status: z.enum(['arrived', 'cancelled', 'no_show']),

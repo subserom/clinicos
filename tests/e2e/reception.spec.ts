@@ -1,0 +1,200 @@
+import 'dotenv/config';
+import { test, expect } from '@playwright/test';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { provisionTestClient } from './client-fixture';
+import { setTheme } from './theme-helper';
+import { baghdadDay } from '../../packages/config/src/clinic-time';
+
+test('reception registers, books, pages ten patients and retains privacy in every theme', async ({
+  page,
+  browser,
+  baseURL,
+}, info) => {
+  test.setTimeout(150000);
+  page.setDefaultTimeout(15000);
+  if (info.project.name === 'desktop') await page.setViewportSize({ width: 1600, height: 1100 });
+  const suffix = randomUUID(),
+    password = randomBytes(6).toString('hex'),
+    headers = { Origin: baseURL!, 'X-Clinicos-CSRF': '1' };
+  await provisionTestClient(page.context(), baseURL!, {
+    name: 'طبيب اصطناعي',
+    username: 'reception-ui-' + suffix,
+    password,
+    organizationName: 'عيادة النخيل — تجربة',
+    branchName: 'موقع بغداد التجريبي',
+  });
+  const me = await (await page.request.get('/api/auth/me')).json(),
+    org = me.workspaces[0].id,
+    branch = me.workspaces[0].branches[0].id,
+    root = `/api/organizations/${org}/clinic/${branch}`;
+  const { clinicName, branchName, branchId, organizationId, ...profile } = await (
+    await page.request.get(root + '/profile')
+  ).json();
+  expect(
+    (
+      await page.request.patch(root + '/profile', {
+        headers,
+        data: { ...profile, workdays: [0, 1, 2, 3, 4, 5, 6] },
+      })
+    ).status(),
+  ).toBe(200);
+  await page.goto('/clinic?view=queue');
+  await expect(
+    page.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
+  ).toBeVisible();
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  await expect(page.locator('.clinic-sidebar nav button')).toHaveText([
+    'نظرة عامة',
+    'مساحة العمل',
+    'المرضى',
+    'جدول المراجعين',
+    'الحسابات',
+    'الإعدادات',
+  ]);
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'إغلاق القائمة', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'حجز دور', exact: true })).toHaveCount(0);
+  await expect(page.locator('.global-theme')).toContainText('موقع بغداد التجريبي');
+  const form = page.locator('.reception-booking');
+  await form.getByRole('button', { name: 'مريض جديد', exact: true }).click();
+  await expect(form.getByLabel('تاريخ الميلاد', { exact: true })).toHaveCount(0);
+  await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع جديد اصطناعي');
+  await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');
+  await form.getByLabel('العمر', { exact: true }).fill('8');
+  await form.getByLabel('وحدة العمر', { exact: true }).selectOption('months');
+  await form.getByLabel('الجنس', { exact: true }).selectOption('male');
+  await form.getByLabel('الحالة الاجتماعية', { exact: true }).selectOption('single');
+  await form.getByLabel('الحالة المهنية', { exact: true }).selectOption('student');
+  await form.getByLabel('العنوان', { exact: true }).fill('بغداد — عنوان اصطناعي');
+  await form.getByLabel('ملاحظات التسجيل (اختياري)', { exact: true }).fill('تسجيل اصطناعي');
+  await form.getByLabel('وقت الموعد', { exact: true }).fill('18:30');
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: info.outputPath('registration-before-save.png'), fullPage: true });
+  expect(
+    await form.locator('form').evaluate((f: HTMLFormElement) =>
+      Array.from(f.elements)
+        .filter((e: any) => e.willValidate && !e.validity.valid)
+        .map((e: any) => ({ name: e.name, message: e.validationMessage })),
+    ),
+  ).toEqual([]);
+  const savedResponse = page.waitForResponse(
+    (r) => r.url().endsWith('/reception-bookings') && r.request().method() === 'POST',
+    { timeout: 10000 },
+  );
+  await form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز', exact: true }).click();
+  const response = await savedResponse;
+  expect(response.status()).toBe(201);
+  const saved = await response.json();
+  expect(saved.patient.ageUnit).toBe('months');
+  expect(saved.status).toBe('booked');
+  await expect(page.locator('.reception-table tbody')).toContainText('مراجع جديد اصطناعي');
+  await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الحضور');
+  for (let i = 0; i < 11; i++)
+    expect(
+      (
+        await page.request.post(root + '/reception-bookings', {
+          headers,
+          data: {
+            requestKey: randomUUID(),
+            patient: { name: 'مراجع اصطناعي ' + i, phone: '07000000000' },
+            booking: { day: baghdadDay(), walkIn: i < 2 },
+          },
+        })
+      ).status(),
+    ).toBe(201);
+  await page.reload();
+  await expect(page.locator('.reception-table tbody tr')).toHaveCount(10);
+  await expect(page.locator('.reception-pagination')).toContainText('١٢');
+  await page
+    .locator('.reception-pagination')
+    .getByRole('button', { name: 'التالي', exact: true })
+    .click();
+  await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
+  await page
+    .locator('.reception-pagination')
+    .getByRole('button', { name: 'السابق', exact: true })
+    .click();
+  await page.getByLabel('حالة الحجز', { exact: true }).selectOption('arrived');
+  await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
+  await expect(page.locator('.reception-stats')).toContainText('حجوزات اليوم');
+  await page.getByLabel('حالة الحجز', { exact: true }).selectOption('');
+  await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع جديد اصطناعي');
+  await expect(page.locator('.reception-table tbody tr')).toHaveCount(1);
+  await page
+    .locator('.reception-table')
+    .getByRole('button', { name: 'تسجيل الحضور', exact: true })
+    .click();
+  await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الكشف');
+  await expect(
+    page.locator('.reception-table').getByRole('button', { name: 'تسجيل الحضور', exact: true }),
+  ).toHaveCount(0);
+  await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('');
+  const booking = page.locator('.reception-booking');
+  await booking.getByRole('button', { name: 'مريض جديد', exact: true }).click();
+  for (const theme of ['light', 'dark', 'glass', 'glass-dark'] as const) {
+    await setTheme(page, theme);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: info.outputPath('schedule-' + theme + '.png'), fullPage: true });
+    await page.reload();
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await page
+      .locator('.reception-booking')
+      .getByRole('button', { name: 'مريض جديد', exact: true })
+      .click();
+  }
+  if (info.project.name === 'desktop') {
+    const dimensions = await page.locator('.clinic-sidebar').boundingBox();
+    expect(dimensions!.y).toBeLessThan(16);
+    expect(dimensions!.height).toBeGreaterThan(670);
+    const rows = await page.locator('.reception-table tbody tr').count();
+    expect(rows).toBe(10);
+  }
+  // Real invitation grants receptionist operations while preserving server clinical restrictions.
+  const reception = await browser.newContext({
+    baseURL,
+    viewport:
+      info.project.name === 'mobile' ? { width: 390, height: 844 } : { width: 1440, height: 1000 },
+  });
+  const username = 'reception-secretary-' + suffix;
+  expect(
+    (
+      await reception.request.post('/api/auth/signup', {
+        headers,
+        data: { name: 'سكرتير اصطناعي', username, password },
+      })
+    ).status(),
+  ).toBe(201);
+  const roles = await (await page.request.get(`/api/organizations/${org}/roles`)).json();
+  const invitation = await (
+    await page.request.post(`/api/organizations/${org}/invitations`, {
+      headers,
+      data: {
+        username,
+        roleId: roles.find((r: any) => r.systemKey === 'receptionist').id,
+        organizationWide: false,
+        branchIds: [branch],
+      },
+    })
+  ).json();
+  expect(
+    (
+      await reception.request.post('/api/invitations/accept', {
+        headers,
+        data: { token: invitation.token },
+      })
+    ).status(),
+  ).toBe(201);
+  const secretary = await reception.newPage();
+  await secretary.goto('/clinic?view=queue');
+  await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(10);
+  await expect(secretary.getByRole('button', { name: 'بدء الكشف', exact: true })).toHaveCount(0);
+  expect(
+    (
+      await reception.request.post(`${root}/queue/${saved.id}/start`, { headers, data: {} })
+    ).status(),
+  ).toBe(403);
+  expect((await reception.request.get(root + '/visits')).status()).toBe(403);
+  await secretary.screenshot({ path: info.outputPath('secretary-schedule.png'), fullPage: true });
+  await reception.close();
+});

@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceHeading from './ui/workspace-heading';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import {
@@ -516,7 +517,7 @@ export default function Application({
         </div>
       </aside>
       <div className="main-column">
-        <header className="topbar">
+        <WorkspaceHeading>
           <div className="breadcrumb">
             <button
               className="icon-button mobile-toggle"
@@ -525,7 +526,10 @@ export default function Application({
             >
               <Menu />
             </button>
-            <span>{workspace?.name || t('workspace')}</span>
+            <div>
+              <strong>{workspace?.name || t('workspace')}</strong>
+              <small>{workspace?.branches.find((b) => b.id === branch)?.address}</small>
+            </div>
             <ChevronLeft size={14} />
             <strong>{pageTitle}</strong>
           </div>
@@ -533,7 +537,7 @@ export default function Application({
             {languageButton}
             <span className="avatar small">{identity.user.name.slice(0, 1)}</span>
           </div>
-        </header>
+        </WorkspaceHeading>
         <main className="content">
           <div className="page-header">
             <div>

@@ -143,7 +143,9 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   await dialog.getByLabel('تعليمات الدور', { exact: true }).fill('دور مستقل لكل وجهة');
   await save(page);
   await page.reload();
-  await expect(page.locator('.cx-topbrand')).toContainText('مجمع الرافدين — تجربة محفوظة');
+  await expect(page.locator('.global-theme .workspace-heading')).toContainText(
+    'مجمع الرافدين — تجربة محفوظة',
+  );
   await nav(page, 'شاشة الانتظار');
   const combined = await page
     .getByRole('link', { name: 'فتح الشاشة الشاملة', exact: true })

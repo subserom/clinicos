@@ -225,7 +225,7 @@ export default function VisitEditor(
                       <span>
                         <b>{row.patient.name}</b>
                         <small>
-                          {row.status === 'in_progress' ? 'داخل الكشف' : 'وصل · بانتظار الكشف'}
+                          {row.status === 'in_progress' ? 'قيد الكشف' : 'بانتظار الكشف'}
                         </small>
                       </span>
                     </button>

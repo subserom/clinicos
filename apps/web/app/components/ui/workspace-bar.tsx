@@ -42,6 +42,7 @@ export default function WorkspaceBar() {
           {date || 'توقيت بغداد'}
         </span>
       </time>
+      <div className="workspace-heading-slot" />
     </div>
   );
 }

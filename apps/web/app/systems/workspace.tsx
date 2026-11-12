@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
 import { useEffect, useState } from 'react';
 import {
@@ -120,14 +121,6 @@ export default function SpecialistWorkspace({
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
   return (
     <div className="special-shell" inert={!ready}>
-      <button
-        className="special-mobile-toggle icon-button"
-        aria-label="فتح قائمة النظام"
-        aria-expanded={mobile}
-        onClick={() => setMobile(!mobile)}
-      >
-        <Menu />
-      </button>
       {mobile && (
         <button
           className="special-shade"
@@ -211,13 +204,27 @@ export default function SpecialistWorkspace({
           </button>
         </footer>
       </aside>
+      <WorkspaceHeading>
+        <button
+          className="special-mobile-toggle icon-button"
+          aria-label="فتح قائمة النظام"
+          aria-expanded={mobile}
+          onClick={() => setMobile(!mobile)}
+        >
+          <Menu />
+        </button>
+        <SystemIcon system={system} />
+        <div>
+          <strong>{data.organization.name}</strong>
+          <small>
+            {[data.branch.address, data.organization.governorate].filter(Boolean).join(' · ') ||
+              data.branch.name}
+          </small>
+        </div>
+      </WorkspaceHeading>
       <main className="special-main">
         <header className="special-header">
           <div>
-            <p>
-              {data.organization.name}
-              {specialty ? ' · ' + labLabels[specialty] : ''}
-            </p>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
           </div>
           <button

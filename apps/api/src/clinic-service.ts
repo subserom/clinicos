@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { syncComplexPatient, syncComplexQueue } from './complex-sync';
 import {
   BadRequestException,
@@ -23,6 +24,12 @@ const contact = {
   name: true,
   phone: true,
   birthDate: true,
+  ageValue: true,
+  ageUnit: true,
+  ageRecordedOn: true,
+  maritalStatus: true,
+  occupation: true,
+  registrationNotes: true,
   sex: true,
   address: true,
   createdAt: true,
@@ -191,13 +198,44 @@ export class ClinicalService {
     });
     return rows.map(({ _count, ...p }) => ({ ...p, totalVisits: _count.visits }));
   }
+  private ageData(data: { ageValue?: number | null; ageUnit?: string | null }) {
+    if (data.ageValue === undefined && data.ageUnit === undefined) return {};
+    if (
+      data.ageValue === undefined ||
+      data.ageUnit === undefined ||
+      (data.ageValue == null) !== (data.ageUnit == null) ||
+      (data.ageValue != null && data.ageValue > (data.ageUnit === 'years' ? 125 : 1500))
+    )
+      throw new BadRequestException('Invalid recorded age');
+    return { ageRecordedOn: data.ageValue == null ? null : baghdadDay() };
+  }
+  async patientSearch(req: Request, org: string, branch: string, query: unknown) {
+    await this.scope(req, org, branch, 'queue.manage');
+    const q = parse(c.searchSchema, query);
+    return this.db.patient.findMany({
+      where: {
+        branchId: branch,
+        OR: [
+          { name: { contains: q.q, mode: 'insensitive' } },
+          { phone: { contains: q.q } },
+          ...(/^\d+$/.test(q.q) && Number(q.q) <= 2147483647 ? [{ fileNumber: Number(q.q) }] : []),
+        ],
+      },
+      select: { id: true, name: true, phone: true, fileNumber: true },
+      orderBy: { fileNumber: 'desc' },
+      take: 50,
+    });
+  }
   async savePatient(req: Request, org: string, branch: string, body: unknown, id?: string) {
     const actor = await this.scope(req, org, branch, 'patients.manage');
-    const data = parse(c.patientSchema, body);
+    const parsed = parse(c.patientSchema, body);
+    const data = { ...parsed, ...this.ageData(parsed) };
     if (data.birthDate && data.birthDate > baghdadDay())
       throw new BadRequestException('Birth date is in the future');
     return this.locked(branch, async (tx) => {
-      if (id) await this.patientIn(tx, branch, id);
+      const previous = id ? await this.patientIn(tx, branch, id) : null;
+      if (previous && previous.ageValue === data.ageValue && previous.ageUnit === data.ageUnit)
+        data.ageRecordedOn = previous.ageRecordedOn;
       const max = id
         ? 0
         : (await tx.patient.aggregate({ where: { branchId: branch }, _max: { fileNumber: true } }))
@@ -326,6 +364,13 @@ export class ClinicalService {
       }
     }
     const profile = await this.config(branch, tx);
+    if (data.walkIn && data.appointmentTime)
+      throw new BadRequestException('Walk-in cannot have an appointment time');
+    if (
+      data.appointmentTime &&
+      (data.appointmentTime < profile.opensAt || data.appointmentTime >= profile.closesAt)
+    )
+      throw new BadRequestException('Appointment time is outside clinic hours');
     if (!isOpenDay(data.day, profile.workdays, profile.holidays))
       throw new ConflictException('Clinic is closed');
     const active = await tx.queueEntry.count({
@@ -346,6 +391,9 @@ export class ClinicalService {
         patientId: data.patientId,
         day: data.day,
         number: max + 1,
+        appointmentTime: data.appointmentTime,
+        visitType: data.visitType,
+        bookingNote: data.bookingNote,
         status: data.walkIn ? 'arrived' : 'booked',
         arrivedAt: data.walkIn ? new Date() : null,
       },
@@ -360,6 +408,90 @@ export class ClinicalService {
     const actor = await this.scope(req, org, branch, 'queue.manage');
     const data = parse(c.bookingSchema, body);
     return this.locked(branch, (tx) => this.book(tx, org, branch, data, actor.user.id));
+  }
+  async receptionBooking(req: Request, org: string, branch: string, body: unknown) {
+    const actor = await this.scope(req, org, branch, 'queue.manage');
+    const data = parse(c.receptionBookingSchema, body);
+    if (data.patient) await this.scope(req, org, branch, 'patients.manage');
+    const requestHash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
+    return this.locked(branch, async (tx) => {
+      const previous = await tx.clinicBookingRequest.findUnique({
+        where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
+      });
+      if (previous) {
+        if (previous.requestHash !== requestHash)
+          throw new ConflictException('Request key reused for different booking');
+        return tx.queueEntry.findUniqueOrThrow({
+          where: { id: previous.queueId },
+          include: { patient: { select: contact } },
+        });
+      }
+      let patientId = data.patientId;
+      if (data.patient) {
+        const patientData = { ...data.patient, ...this.ageData(data.patient) };
+        const max =
+          (await tx.patient.aggregate({ where: { branchId: branch }, _max: { fileNumber: true } }))
+            ._max.fileNumber || 0;
+        const patient = await tx.patient.create({
+          data: { ...patientData, organizationId: org, branchId: branch, fileNumber: max + 1 },
+          select: contact,
+        });
+        await syncComplexPatient(tx, org, branch, patient);
+        await audit(tx, org, actor.user.id, 'patient.created', patient.id);
+        patientId = patient.id;
+      }
+      const row = await this.book(
+        tx,
+        org,
+        branch,
+        { ...data.booking, patientId: patientId! },
+        actor.user.id,
+      );
+      await tx.clinicBookingRequest.create({
+        data: { branchId: branch, requestKey: data.requestKey, requestHash, queueId: row.id },
+      });
+      return tx.queueEntry.findUniqueOrThrow({
+        where: { id: row.id },
+        include: { patient: { select: contact } },
+      });
+    });
+  }
+  async schedule(req: Request, org: string, branch: string, query: unknown) {
+    const q = parse(c.scheduleQuerySchema, query);
+    const data = await this.queue(req, org, branch, q.day);
+    const needle = q.q.toLocaleLowerCase();
+    const matches = data.rows.filter(
+      (row) =>
+        (!q.status || row.status === q.status) &&
+        (!needle ||
+          row.patient.name.toLocaleLowerCase().includes(needle) ||
+          row.patient.phone.includes(needle) ||
+          String(row.patient.fileNumber) === needle),
+    );
+    const total = matches.length,
+      pages = Math.max(1, Math.ceil(total / 10)),
+      page = Math.min(q.page, pages);
+    const todayCounts = await this.db.queueEntry.groupBy({
+      by: ['status'],
+      where: { branchId: branch, day: baghdadDay() },
+      _count: true,
+    });
+    const counts = Object.fromEntries(todayCounts.map((row) => [row.status, row._count]));
+    const profile = await this.config(branch);
+    return {
+      ...data,
+      rows: matches.slice((page - 1) * 10, page * 10),
+      total,
+      page,
+      pages,
+      summary: {
+        bookings: todayCounts.reduce((n, r) => n + r._count, 0),
+        waiting: counts.arrived || 0,
+        current: counts.in_progress || 0,
+        completed: counts.completed || 0,
+      },
+      hours: { opensAt: profile.opensAt, closesAt: profile.closesAt },
+    };
   }
   async queue(req: Request, org: string, branch: string, day: unknown) {
     await this.scope(req, org, branch, 'queue.manage');

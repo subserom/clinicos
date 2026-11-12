@@ -1,13 +1,12 @@
 'use client';
+import WorkspaceHeading from '../components/ui/workspace-heading';
 import { SystemIcon } from '../components/ui/system-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity,
   LayoutDashboard,
   Monitor,
   Users,
   ListOrdered,
-  Stethoscope,
   Wallet,
   Settings,
   LogOut,
@@ -22,9 +21,7 @@ import {
   type Patient,
   type FollowUp,
   type Visit,
-  type QueueRow,
   type Api,
-  baghdadDay,
   useLoad,
   Panel,
   Field,
@@ -46,7 +43,6 @@ const sections = [
   { id: 'work', name: 'مساحة العمل', icon: Monitor, permission: 'clinical.manage' },
   { id: 'patients', name: 'المرضى', icon: Users, permission: 'patients.manage' },
   { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
-  { id: 'visits', name: 'الزيارات', icon: Stethoscope, permission: 'clinical.manage' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
   { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'account.settings' },
 ] as const;
@@ -82,14 +78,17 @@ export default function ClinicWorkspace({
     [workspace],
   );
   const [screen, setScreen] = useState<Screen>(
-      sections.find((s) => s.id === initialScreen && can(s.permission))?.id ||
+      (initialScreen === 'visits' && can('clinical.manage')
+        ? 'visits'
+        : sections.find((s) => s.id === initialScreen && can(s.permission))?.id) ||
         sections.find((s) => can(s.permission))!.id,
     ),
     [tick, setTick] = useState(0),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [mobile, setMobile] = useState(false),
-    [visitId, setVisitId] = useState('');
+    [visitId, setVisitId] = useState(''),
+    [patientId, setPatientId] = useState('');
   const [booking, setBooking] = useState<{ patient?: Patient; followUp?: FollowUp } | null>(null);
   const flush = useRef<null | (() => Promise<unknown>)>(null);
   useEffect(() => {
@@ -158,7 +157,14 @@ export default function ClinicWorkspace({
     busy,
     go: navigate,
     openVisit,
-    book: (patient, followUp) => setBooking({ patient, followUp }),
+    openPatient: (id) => {
+      setPatientId(id);
+      navigate('patients');
+    },
+    book: (patient, followUp) => {
+      setBooking({ patient, followUp });
+      navigate('queue');
+    },
     can,
   };
   const registerFlush = useCallback((value: (() => Promise<unknown>) | null) => {
@@ -180,8 +186,7 @@ export default function ClinicWorkspace({
         </a>
         <div className="clinic-identity">
           <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
-          <b>{selectedSite?.name || workspace.name}</b>
-          <small>{identity.user.name}</small>
+          <b>{identity.user.name}</b>
         </div>
         <nav>
           {sections
@@ -190,7 +195,7 @@ export default function ClinicWorkspace({
               <button
                 disabled={!ready}
                 key={s.id}
-                className={screen === s.id ? 'active' : ''}
+                className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
                 onClick={() => navigate(s.id)}
               >
                 <s.icon size={19} />
@@ -254,7 +259,7 @@ export default function ClinicWorkspace({
         </button>
       </aside>
       <div className="clinic-main">
-        <header className="clinic-topbar">
+        <WorkspaceHeading>
           <button
             disabled={!ready}
             className="icon-button clinic-menu"
@@ -266,7 +271,9 @@ export default function ClinicWorkspace({
           {selectedSite ? (
             <div className="clinic-site-heading">
               <strong>{selectedSite.name}</strong>
-              <small>{selectedSite.address}</small>
+              <small>
+                {selectedSite.address || workspace.branches.find((b) => b.id === branch)?.address}
+              </small>
             </div>
           ) : (
             <div className="clinic-selectors">
@@ -328,20 +335,17 @@ export default function ClinicWorkspace({
               </label>
             </div>
           )}
-        </header>
+        </WorkspaceHeading>
         <main className="clinic-content">
           <div className="clinic-title">
             <div>
               <p>
                 {workspace.system || 'ClinicOS'} / {selectedSite?.name || workspace.name}
               </p>
-              <h1>{sections.find((s) => s.id === screen)?.name}</h1>
+              <h1>
+                {sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
+              </h1>
             </div>
-            {can('queue.manage') && (
-              <button className="button primary" disabled={busy} onClick={() => setBooking({})}>
-                حجز دور
-              </button>
-            )}
           </div>
           <ErrorBox message={error} />
           {!branch ? (
@@ -349,8 +353,26 @@ export default function ClinicWorkspace({
           ) : (
             <div key={`${org}:${branch}`}>
               {screen === 'overview' && can('clinical.manage') && <Overview {...actions} />}
-              {screen === 'patients' && can('patients.manage') && <PatientsPanel {...actions} />}
-              {screen === 'queue' && can('queue.manage') && <QueuePanel {...actions} />}
+              {screen === 'patients' && can('patients.manage') && (
+                <PatientsPanel key={patientId || 'all'} {...actions} initialPatientId={patientId} />
+              )}
+              {screen === 'queue' && can('queue.manage') && (
+                <QueuePanel
+                  {...actions}
+                  selection={booking}
+                  clearSelection={() => setBooking(null)}
+                />
+              )}
+              {['work', 'visits'].includes(screen) && can('clinical.manage') && (
+                <div className="clinic-actions">
+                  <button
+                    className="button secondary"
+                    onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
+                  >
+                    {screen === 'visits' ? 'العودة لمساحة العمل' : 'سجل الزيارات'}
+                  </button>
+                </div>
+              )}
               {screen === 'work' && can('clinical.manage') && (
                 <VisitEditor
                   {...actions}
@@ -381,97 +403,6 @@ export default function ClinicWorkspace({
           </footer>
         </main>
       </div>
-      {booking && <BookingDialog {...actions} booking={booking} close={() => setBooking(null)} />}
-    </div>
-  );
-}
-function BookingDialog({
-  booking,
-  close,
-  ...a
-}: Actions & { booking: { patient?: Patient; followUp?: FollowUp }; close: () => void }) {
-  const [q, setQ] = useState(''),
-    [id, setId] = useState(booking.patient?.id || '');
-  const { value: patients, error } = useLoad<Patient[]>(
-    a.api,
-    `patients?q=${encodeURIComponent(q)}`,
-  );
-  return (
-    <div className="clinic-dialog-backdrop">
-      <section role="dialog" aria-modal="true" aria-label="حجز دور" className="clinic-dialog">
-        <div className="card-heading">
-          <h2>حجز دور</h2>
-          <button aria-label="إغلاق" className="icon-button" disabled={a.busy} onClick={close}>
-            <X />
-          </button>
-        </div>
-        <p>الحجز حسب اليوم ورقم الدور، وليس ساعة محددة.</p>
-        <ErrorBox message={error} />
-        <form
-          className="form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const f = new FormData(e.currentTarget);
-            void a.run(async () => {
-              await a.api('queue', {
-                patientId: id,
-                day: String(f.get('day')),
-                walkIn: f.get('walkIn') === 'on',
-                ...(booking.followUp ? { followUpId: booking.followUp.id } : {}),
-              });
-              close();
-              a.go('queue');
-            });
-          }}
-        >
-          {booking.patient ? (
-            <p>
-              <b>{booking.patient.name}</b> · ملف {num(booking.patient.fileNumber)}
-            </p>
-          ) : (
-            <>
-              <Field label="ابحث عن المريض" value={q} onChange={(e) => setQ(e.target.value)} />
-              <label className="field">
-                <span>المريض</span>
-                <select
-                  aria-label="المريض"
-                  required
-                  value={id}
-                  onChange={(e) => setId(e.target.value)}
-                >
-                  <option value="">اختر المريض المسجّل</option>
-                  {patients?.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.fileNumber} · {p.phone}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <small>لتسجيل مريض جديد، افتح صفحة المرضى أولاً.</small>
-            </>
-          )}
-          <Field
-            label="يوم الحجز"
-            name="day"
-            type="date"
-            required
-            min={baghdadDay()}
-            defaultValue={
-              booking.followUp?.requestedDay && booking.followUp.requestedDay >= baghdadDay()
-                ? booking.followUp.requestedDay
-                : baghdadDay()
-            }
-          />
-          <label className="clinic-check">
-            <input type="checkbox" name="walkIn" />
-            حضور مباشر الآن (تسجيل الوصول)
-          </label>
-          {booking.followUp && <p>طلب المتابعة: {booking.followUp.period}</p>}
-          <button disabled={a.busy} className="button primary">
-            تأكيد حجز الدور
-          </button>
-        </form>
-      </section>
     </div>
   );
 }

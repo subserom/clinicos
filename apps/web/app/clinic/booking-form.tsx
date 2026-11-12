@@ -1,0 +1,278 @@
+'use client';
+import { useRef, useState } from 'react';
+import { CalendarPlus, UserPlus, Users } from 'lucide-react';
+import RegistrationFields, { registrationValues } from './registration';
+import {
+  type Actions,
+  type Patient,
+  type FollowUp,
+  type QueueRow,
+  Panel,
+  Field,
+  ErrorBox,
+  useLoad,
+  baghdadDay,
+  addDays,
+  num,
+} from './shared';
+export type BookingSelection = { patient?: Patient; followUp?: FollowUp };
+export default function BookingForm({
+  actions: a,
+  selection,
+  done,
+  hours,
+}: {
+  actions: Actions;
+  selection?: BookingSelection | null;
+  done: () => void;
+  hours?: { opensAt: string; closesAt: string };
+}) {
+  const [mode, setMode] = useState<'existing' | 'new'>('existing'),
+    [query, setQuery] = useState(''),
+    [chosen, setChosen] = useState<Patient | undefined>(selection?.patient),
+    [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>('scheduled'),
+    [arrived, setArrived] = useState(false),
+    [notice, setNotice] = useState('');
+  const pending = useRef(false),
+    request = useRef<{ signature: string; key: string } | null>(null);
+  const { value: patients, error } = useLoad<Patient[]>(
+    a.api,
+    a.can('patients.manage')
+      ? `patients?q=${encodeURIComponent(query)}`
+      : 'patient-search?q=' + encodeURIComponent(query),
+  );
+  return (
+    <Panel title="إضافة مريض وحجز" action={<CalendarPlus size={22} />}>
+      <form
+        className="form reception-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (pending.current) return;
+          const form = e.currentTarget,
+            f = new FormData(form);
+          if (mode === 'existing' && !chosen) {
+            setNotice('اختر مريضاً مسجّلاً أولاً.');
+            return;
+          }
+          const payload = {
+            ...(mode === 'new' ? { patient: registrationValues(f) } : { patientId: chosen!.id }),
+            booking: {
+              day: String(f.get('day')),
+              walkIn: bookingMode === 'queue' && arrived,
+              appointmentTime:
+                bookingMode === 'scheduled' ? String(f.get('appointmentTime')) : null,
+              visitType: String(f.get('visitType')),
+              bookingNote: String(f.get('bookingNote') || ''),
+              ...(selection?.followUp && mode === 'existing' && chosen?.id === selection.patient?.id
+                ? { followUpId: selection.followUp.id }
+                : {}),
+            },
+          };
+          const signature = JSON.stringify(payload);
+          if (request.current?.signature !== signature)
+            request.current = { signature, key: crypto.randomUUID() };
+          pending.current = true;
+          setNotice('');
+          void a
+            .run(async () => {
+              const saved = await a.api<QueueRow>('reception-bookings', {
+                ...payload,
+                requestKey: request.current!.key,
+              });
+              form.reset();
+              request.current = null;
+              setChosen(undefined);
+              setQuery('');
+              setArrived(false);
+              done();
+              setNotice(`تم تأكيد الحجز · ${saved.patient.name} · رقم الدور ${num(saved.number)}`);
+            })
+            .finally(() => {
+              pending.current = false;
+            });
+        }}
+      >
+        <div className="reception-tabs" role="group" aria-label="نوع المريض">
+          <button
+            type="button"
+            aria-pressed={mode === 'existing'}
+            onClick={() => {
+              setMode('existing');
+              setNotice('');
+            }}
+          >
+            <Users size={17} /> مريض مسجّل
+          </button>
+          {a.can('patients.manage') && (
+            <button
+              type="button"
+              aria-pressed={mode === 'new'}
+              onClick={() => {
+                setMode('new');
+                setNotice('');
+              }}
+            >
+              <UserPlus size={17} /> مريض جديد
+            </button>
+          )}
+        </div>
+        <ErrorBox message={error} />
+        {mode === 'new' ? (
+          <>
+            <h3>بيانات المريض</h3>
+            <small>الاسم ورقم الهاتف مطلوبان؛ بقية البيانات اختيارية.</small>
+            <RegistrationFields />
+          </>
+        ) : (
+          <>
+            <Field
+              label="ابحث بالاسم أو الهاتف أو رقم الملف"
+              value={query}
+              maxLength={120}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <label className="field">
+              <span>المريض المسجّل</span>
+              <select
+                aria-label="المريض المسجّل"
+                required
+                value={chosen?.id || ''}
+                onChange={(e) => setChosen(patients?.find((p) => p.id === e.target.value))}
+              >
+                <option value="">اختر المريض</option>
+                {chosen && !patients?.some((p) => p.id === chosen.id) && (
+                  <option value={chosen.id}>
+                    {chosen.name} · ملف {num(chosen.fileNumber)}
+                  </option>
+                )}
+                {patients?.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} · ملف {num(p.fileNumber)} · {p.phone}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {chosen && (
+              <p className="reception-selection">
+                {chosen.name} · ملف {num(chosen.fileNumber)}
+                {a.can('patients.manage') && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => a.openPatient?.(chosen.id)}
+                  >
+                    فتح الملف
+                  </button>
+                )}
+              </p>
+            )}
+          </>
+        )}
+        <h3>تفاصيل الحجز</h3>
+        <div className="reception-tabs" role="group" aria-label="طريقة الحجز">
+          <button
+            type="button"
+            aria-pressed={bookingMode === 'scheduled'}
+            onClick={() => {
+              setBookingMode('scheduled');
+              setArrived(false);
+            }}
+          >
+            موعد محدد
+          </button>
+          <button
+            type="button"
+            aria-pressed={bookingMode === 'queue'}
+            onClick={() => setBookingMode('queue')}
+          >
+            دور بالتسلسل
+          </button>
+        </div>
+        <div className="clinic-form-grid">
+          <Field
+            label="تاريخ الموعد"
+            name="day"
+            type="date"
+            required
+            min={baghdadDay()}
+            max={addDays(baghdadDay(), 365)}
+            defaultValue={
+              selection?.followUp?.requestedDay && selection.followUp.requestedDay >= baghdadDay()
+                ? selection.followUp.requestedDay
+                : baghdadDay()
+            }
+          />
+          {bookingMode === 'scheduled' && (
+            <Field
+              label="وقت الموعد"
+              name="appointmentTime"
+              type="time"
+              required
+              min={hours?.opensAt}
+              max={hours?.closesAt}
+            />
+          )}
+          <label className="field">
+            <span>نوع الزيارة</span>
+            <select
+              aria-label="نوع الزيارة"
+              name="visitType"
+              defaultValue={selection?.followUp ? 'follow_up' : 'initial'}
+            >
+              <option value="initial">كشف أول</option>
+              <option value="follow_up">مراجعة</option>
+            </select>
+          </label>
+          <Field label="ملاحظة الحجز (اختياري)" name="bookingNote" maxLength={1000} />
+        </div>
+        {bookingMode === 'queue' ? (
+          <>
+            <small>رقم الدور يُخصّص تلقائياً لكل عيادة ولكل يوم، ولا يعني تسجيل الحضور.</small>
+            <label className="clinic-check">
+              <input
+                type="checkbox"
+                checked={arrived}
+                onChange={(e) => setArrived(e.target.checked)}
+              />{' '}
+              حضور مباشر الآن (لليوم الحالي فقط)
+            </label>
+          </>
+        ) : (
+          <small>
+            أوقات العمل: {hours?.opensAt || '—'} – {hours?.closesAt || '—'} · الموعد لا يسجّل الحضور
+            تلقائياً.
+          </small>
+        )}
+        {selection?.followUp && <p>طلب المتابعة: {selection.followUp.period}</p>}
+        <div className="clinic-actions">
+          <button className="button primary" disabled={a.busy}>
+            {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={a.busy}
+            onClick={(e) => {
+              e.currentTarget.form?.reset();
+              formReset();
+            }}
+          >
+            إلغاء
+          </button>
+        </div>
+        {notice && (
+          <p role="status" className="notice">
+            {notice}
+          </p>
+        )}
+      </form>
+    </Panel>
+  );
+  function formReset() {
+    setChosen(undefined);
+    setQuery('');
+    setNotice('');
+    request.current = null;
+    done();
+  }
+}

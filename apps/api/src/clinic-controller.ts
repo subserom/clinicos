@@ -95,6 +95,30 @@ export class ClinicalController {
   ) {
     return this.service.queue(r, o, b, d);
   }
+  @Get('patient-search') patientSearch(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Query() q: unknown,
+  ) {
+    return this.service.patientSearch(r, o, b, q);
+  }
+  @Get('schedule') schedule(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Query() q: unknown,
+  ) {
+    return this.service.schedule(r, o, b, q);
+  }
+  @Post('reception-bookings') receptionBooking(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Body() v: unknown,
+  ) {
+    return this.service.receptionBooking(r, o, b, v);
+  }
   @Post('queue') book(
     @Req() r: Request,
     @Param('org') o: string,

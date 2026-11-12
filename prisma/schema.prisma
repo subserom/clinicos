@@ -179,6 +179,12 @@ model Patient {
   name String
   phone String @default("")
   birthDate String?
+  ageValue Int?
+  ageUnit String?
+  ageRecordedOn String?
+  maritalStatus String?
+  occupation String?
+  registrationNotes String @default("")
   sex String @default("unspecified")
   address String @default("")
   allergyStatus String @default("unknown")
@@ -205,6 +211,10 @@ model QueueEntry {
   number Int
   status String @default("booked")
   arrivedAt DateTime?
+  appointmentTime String?
+  visitType String @default("initial")
+  bookingNote String @default("")
+  bookingRequests ClinicBookingRequest[]
   startedAt DateTime?
   completedAt DateTime?
   createdAt DateTime @default(now())
@@ -584,4 +594,14 @@ model ComplexEvent {
   createdAt DateTime @default(now())
   @@unique([organizationId,requestKey])
   @@index([organizationId,createdAt])
+}
+
+model ClinicBookingRequest {
+  branchId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  queueId String @db.Uuid
+  queue QueueEntry @relation(fields: [branchId, queueId], references: [branchId, id], onDelete: Restrict)
+  createdAt DateTime @default(now())
+  @@id([branchId, requestKey])
 }

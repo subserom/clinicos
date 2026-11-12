@@ -140,7 +140,7 @@ export type SpecialistData = {
     createdAt: string;
   }[];
   organization: { id: string; name: string; phone: string; governorate: string };
-  branch: { id: string; name: string };
+  branch: { id: string; name: string; address?: string };
   permissions: string[];
   owner: boolean;
   specialties: string[];
