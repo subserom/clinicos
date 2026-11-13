@@ -1,3 +1,7 @@
+import {
+  specialtyTemplates,
+  specialtyPreviewValues,
+} from '../packages/contracts/src/specialty-templates';
 import { beforeAll, afterAll, describe, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
@@ -328,6 +332,261 @@ describe('scoped medical forms API and persistence', () => {
       secretary,
     ).expect(403);
     await call('get', root + '/visits/' + x.v.id + '/patient-history').expect(404);
+  });
+  it.each(specialtyTemplates)(
+    'persists the $code specialty through the existing visit engine',
+    async (t) => {
+      const builtin = await s.db.medicalFormTemplate.findUniqueOrThrow({
+        where: { id: t.templateId },
+      });
+      const released = await s.db.medicalFormVersion.findUniqueOrThrow({
+        where: { id: t.versionId },
+      });
+      expect(builtin.groupKey).toBe(t.group);
+      expect(builtin.specialtyKey).toBe(t.code);
+      expect(released.status).toBe('published');
+      expect(released.definition).toEqual(t.definition);
+      const x = await visit(true, t.definition);
+      const endpoint = x.base + '/visits/' + x.v.id + '/medical-form';
+      const initial = (await call('get', endpoint).expect(200)).body;
+      const saved = (
+        await call('patch', endpoint, {
+          revision: 0,
+          visitVersion: 0,
+          values: specialtyPreviewValues[t.code] || { reason: 'معاينة صناعية' },
+        }).expect(200)
+      ).body;
+      expect(saved.form.definitionSnapshot).toEqual(t.definition);
+      await call('post', x.base + '/visits/' + x.v.id + '/complete', {
+        version: saved.visitVersion,
+      }).expect(201);
+      expect((await call('get', endpoint).expect(200)).body.form.definitionSnapshot).toEqual(
+        initial.form.definitionSnapshot,
+      );
+    },
+  );
+  it('validates private image pairs and preserves longitudinal pediatric points by visit', async () => {
+    const derm = specialtyTemplates.find((t) => t.code === 'dermatologyCosmetics')!,
+      x = await visit(true, derm.definition),
+      endpoint = x.base + '/visits/' + x.v.id + '/medical-form';
+    await call('patch', endpoint, {
+      revision: 0,
+      visitVersion: 0,
+      values: { beforeAfter: { beforeId: crypto.randomUUID(), afterId: null, note: '' } },
+    }).expect(400);
+    const pdf = (
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', {
+        filename: 'synthetic.pdf',
+        mime: 'application/pdf',
+        contentBase64: Buffer.from('%PDF-1.4\nSynthetic').toString('base64'),
+      }).expect(201)
+    ).body;
+    await call('patch', endpoint, {
+      revision: 0,
+      visitVersion: 0,
+      values: { beforeAfter: { beforeId: pdf.id, afterId: null, note: '' } },
+    }).expect(400);
+    const unrelated = (
+      await call('post', x.base + '/patients', {
+        name: 'صورة مريض صناعي آخر',
+        phone: '07000000001',
+      }).expect(201)
+    ).body;
+    const foreignImage = (
+      await call('post', x.base + '/patients/' + unrelated.id + '/attachments', {
+        filename: 'other-synthetic.png',
+        mime: 'image/png',
+        contentBase64:
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l4cAAAAASUVORK5CYII=',
+      }).expect(201)
+    ).body;
+    await call('patch', endpoint, {
+      revision: 0,
+      visitVersion: 0,
+      values: { beforeAfter: { beforeId: foreignImage.id, afterId: null, note: '' } },
+    }).expect(400);
+    const peds = specialtyTemplates.find((t) => t.code === 'pediatrics')!,
+      p = await visit(true, peds.definition),
+      old = p.base + '/visits/' + p.v.id + '/medical-form';
+    const saved = (
+      await call('patch', old, {
+        revision: 0,
+        visitVersion: 0,
+        values: specialtyPreviewValues.pediatrics,
+      }).expect(200)
+    ).body;
+    await call('post', p.base + '/visits/' + p.v.id + '/complete', {
+      version: saved.visitVersion,
+    }).expect(201);
+    const q = (
+      await call('post', p.base + '/queue', { patientId: p.p.id, day: today, walkIn: true }).expect(
+        201,
+      )
+    ).body;
+    const next = (
+      await call('post', p.base + '/queue/' + q.id + '/start', {
+        formAssignmentId: p.form!.assigned.id,
+      }).expect(201)
+    ).body;
+    const current = (await call('get', p.base + '/visits/' + next.id + '/medical-form').expect(200))
+      .body;
+    expect(current.growthHistory).toEqual(specialtyPreviewValues.pediatrics.growth);
+    expect((await call('get', old).expect(200)).body.growthHistory).toEqual([]);
+    expect((await call('get', old).expect(200)).body.form.values.growth).toEqual(
+      specialtyPreviewValues.pediatrics.growth,
+    );
+  });
+  it('enforces psychiatry grants through schemas, legacy visits, lists, history and export', async () => {
+    const t = specialtyTemplates.find((t) => t.code === 'psychiatry')!;
+    const catalog = (
+      await call('get', root + '/medical-forms/templates', undefined, doctor).expect(200)
+    ).body;
+    expect(catalog.some((v: any) => v.id === t.templateId)).toBe(false);
+    await call('get', root + '/medical-forms/versions/' + t.versionId, undefined, doctor).expect(
+      403,
+    );
+    const clone = (
+      await call('post', root + '/medical-forms/templates/' + t.templateId + '/clone', {
+        name: 'نسخة نفسية صناعية',
+        versionId: t.versionId,
+      }).expect(201)
+    ).body;
+    const { confidentiality, ...downgraded } = t.definition;
+    await call('patch', root + '/medical-forms/versions/' + clone.version.id, {
+      revision: 0,
+      definition: downgraded,
+    }).expect(400);
+    await call('post', root + '/medical-forms/assignments', {
+      versionId: t.versionId,
+      doctorId,
+    }).expect(403);
+    const x = await visit(true, t.definition),
+      endpoint = x.base + '/visits/' + x.v.id + '/medical-form';
+    // Grant this branch to the synthetic doctor; then isolate mental permission from branch scope.
+    const m = await s.db.membership.findUniqueOrThrow({
+      where: { organizationId_userId: { organizationId: org, userId: doctorId } },
+    });
+    await s.db.membershipBranch.create({
+      data: { organizationId: org, membershipId: m.id, branchId: x.b.id },
+    });
+    const saved = (
+      await call('patch', endpoint, {
+        revision: 0,
+        visitVersion: 0,
+        values: { reason: 'سر نفسي صناعي', psychiatricHistory: 'تاريخ نفسي صناعي' },
+      }).expect(200)
+    ).body;
+    const body = {
+      version: saved.visitVersion,
+      reason: 'سبب نفسي خاص',
+      examination: '',
+      diagnosis: 'تشخيص نفسي خاص',
+      plan: '',
+      prescription: 'وصفة خاصة صناعية',
+      followUpPeriod: '',
+      followUpDay: null,
+      materials: [],
+    };
+    await call('patch', x.base + '/visits/' + x.v.id, body).expect(200);
+    for (const path of [
+      endpoint,
+      x.base + '/visits/' + x.v.id,
+      x.base + '/visits/' + x.v.id + '/patient-history',
+    ])
+      await call('get', path, undefined, doctor).expect(403);
+    const list = (await call('get', x.base + '/visits', undefined, doctor).expect(200)).body;
+    expect(list.some((v: any) => v.id === x.v.id)).toBe(false);
+    const patient = (
+      await call('get', x.base + '/patients/' + x.p.id, undefined, doctor).expect(200)
+    ).body;
+    expect(patient.visits).toHaveLength(0);
+    expect(
+      JSON.stringify((await call('get', x.base + '/queue', undefined, doctor).expect(200)).body),
+    ).not.toContain('سر نفسي');
+    const role = await s.db.role.findUniqueOrThrow({
+      where: { organizationId_systemKey: { organizationId: org, systemKey: 'doctor' } },
+    });
+    await s.db.role.update({
+      where: { id: role.id },
+      data: { permissions: [...role.permissions, 'clinical.mental.read'] },
+    });
+    try {
+      await call('get', endpoint, undefined, doctor).expect(200);
+      await call(
+        'patch',
+        endpoint,
+        { revision: 1, visitVersion: 2, values: { reason: 'غير مسموح' } },
+        doctor,
+      ).expect(403);
+      await call('patch', x.base + '/visits/' + x.v.id, { ...body, version: 2 }, doctor).expect(
+        403,
+      );
+      await call('post', x.base + '/visits/' + x.v.id + '/complete', { version: 2 }, doctor).expect(
+        403,
+      );
+    } finally {
+      await s.db.role.update({ where: { id: role.id }, data: { permissions: role.permissions } });
+    }
+    const ownerRole = await s.db.role.findUniqueOrThrow({
+      where: { organizationId_systemKey: { organizationId: org, systemKey: 'owner' } },
+    });
+    await s.db.role.update({
+      where: { id: ownerRole.id },
+      data: { permissions: ownerRole.permissions.filter((p) => p !== 'clinical.mental.read') },
+    });
+    try {
+      await call('post', `/api/organizations/${org}/export`, {}).expect(403);
+    } finally {
+      await s.db.role.update({
+        where: { id: ownerRole.id },
+        data: { permissions: ownerRole.permissions },
+      });
+    }
+    await expect(
+      s.db.visit.update({ where: { id: x.v.id }, data: { mentalHealth: false } }),
+    ).rejects.toThrow();
+  });
+  it('applies a branch specialty change and keeps an older specialty snapshot stable', async () => {
+    const t = specialtyTemplates.find((t) => t.code === 'dentistry')!,
+      x = await visit(true, t.definition);
+    const { clinicName, branchName, branchId, organizationId, ...p } = (
+      await call('get', x.base + '/profile').expect(200)
+    ).body;
+    await call('patch', x.base + '/profile', { ...p, specialty: 'dentistry' }).expect(200);
+    await call('patch', x.base + '/medical-forms/assignments/' + x.form!.assigned.id, {
+      revision: 0,
+      specialty: 'dentistry',
+    }).expect(200);
+    const old = (await call('get', x.base + '/visits/' + x.v.id + '/medical-form').expect(200))
+      .body;
+    const next = (
+      await call('post', x.base + '/medical-forms/templates/' + x.form!.t.id + '/versions', {
+        sourceVersionId: x.form!.published.id,
+      }).expect(201)
+    ).body;
+    await call('patch', x.base + '/medical-forms/versions/' + next.id, {
+      revision: 0,
+      definition: { ...t.definition, title: 'أسنان إصدار جديد' },
+    }).expect(200);
+    await call('post', x.base + '/medical-forms/versions/' + next.id + '/publish', {
+      revision: 1,
+    }).expect(201);
+    await call('patch', x.base + '/medical-forms/assignments/' + x.form!.assigned.id, {
+      revision: 1,
+      versionId: next.id,
+    }).expect(200);
+    await call('patch', x.base + '/profile', {
+      ...p,
+      specialty: 'nephrology',
+      version: p.version + 1,
+    }).expect(200);
+    expect(
+      (await call('get', x.base + '/medical-forms/assignments?available=1').expect(200)).body,
+    ).toHaveLength(0);
+    expect(
+      (await call('get', x.base + '/visits/' + x.v.id + '/medical-form').expect(200)).body.form
+        .definitionSnapshot,
+    ).toEqual(old.form.definitionSnapshot);
   });
   it('rejects invalid JSON schema, stale draft edits and modifications of published versions', async () => {
     await call('post', root + '/medical-forms/templates', {

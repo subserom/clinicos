@@ -1,3 +1,4 @@
+import { mentalAccess } from './medical-privacy';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma, type Visit } from '@prisma/client';
 import {
@@ -43,9 +44,8 @@ export async function specialtyMatches(
     tx.organization.findUnique({ where: { id: org }, select: { specialty: true } }),
     tx.clinicProfile.findUnique({ where: { branchId: branch }, select: { specialty: true } }),
   ]);
-  return [o?.specialty, p?.specialty].some(
-    (s) => s?.trim().toLowerCase() === specialty.trim().toLowerCase(),
-  );
+  const configured = p?.specialty?.trim() || o?.specialty?.trim();
+  return configured?.toLowerCase() === specialty.trim().toLowerCase();
 }
 export async function usableAssignment(
   tx: Tx,
@@ -64,6 +64,13 @@ export async function usableAssignment(
     !(await specialtyMatches(tx, org, branch, row.specialty))
   )
     throw new ForbiddenException('Medical form assignment is not available');
+  if (row.version.template.sensitivity === 'mental_health') {
+    const member = await tx.membership.findUnique({
+      where: { organizationId_userId: { organizationId: org, userId } },
+      include: { role: true },
+    });
+    mentalAccess(true, member?.role.permissions || [], true);
+  }
   if (row.version.status !== 'published') throw new ForbiddenException();
   return row;
 }
@@ -90,6 +97,9 @@ export async function attachMedicalForm(
     versionId = a.versionId;
     definition = medicalFormSchema.parse(a.version.definition);
   }
+  mentalAccess(definition.confidentiality === 'mental_health', permissions, true);
+  if (definition.confidentiality === 'mental_health')
+    await tx.visit.update({ where: { id: visit.id }, data: { mentalHealth: true } });
   const values = legacyValues(visit, definition);
   return tx.visitMedicalForm.create({
     data: {
@@ -111,6 +121,7 @@ export async function syncMedicalForm(
   userId?: string,
   permissions: string[] = [],
 ) {
+  mentalAccess(visit.mentalHealth, permissions, true);
   const current = await tx.visitMedicalForm.findUnique({ where: { visitId: visit.id } });
   if (!current) return attachMedicalForm(tx, visit);
   if (current.templateId !== generalTemplateId) {
@@ -140,6 +151,7 @@ export async function validateMedicalCompletion(
   userId: string,
   permissions: string[],
 ) {
+  mentalAccess(visit.mentalHealth, permissions, true);
   const f = await tx.visitMedicalForm.findUnique({ where: { visitId: visit.id } });
   if (!f) {
     await attachMedicalForm(tx, visit);

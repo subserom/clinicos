@@ -1,3 +1,4 @@
+import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   attachMedicalForm,
   syncMedicalForm,
@@ -296,7 +297,7 @@ export class ClinicalService {
       },
     });
     const visits = await this.db.visit.findMany({
-      where: { branchId: branch, patientId: id },
+      where: { branchId: branch, patientId: id, ...mentalFilter(actor.member.role.permissions) },
       select: {
         id: true,
         createdAt: true,
@@ -621,15 +622,24 @@ export class ClinicalService {
         actor.member.role.permissions,
       );
       await audit(tx, org, actor.user.id, 'visit.started', visit.id);
-      return visit;
+      return {
+        ...visit,
+        mentalHealth: (
+          await tx.visit.findUniqueOrThrow({
+            where: { id: visit.id },
+            select: { mentalHealth: true },
+          })
+        ).mentalHealth,
+      };
     });
   }
   async visits(req: Request, org: string, branch: string, query: unknown) {
-    await this.scope(req, org, branch, 'clinical.manage');
+    const actor = await this.scope(req, org, branch, 'clinical.manage');
     const q = parse(c.searchSchema, query);
     return this.db.visit.findMany({
       where: {
         branchId: branch,
+        ...mentalFilter(actor.member.role.permissions),
         ...(q.status === 'draft'
           ? { completedAt: null }
           : q.status === 'completed'
@@ -666,6 +676,7 @@ export class ClinicalService {
   async visit(req: Request, org: string, branch: string, id: string) {
     const actor = await this.scope(req, org, branch, 'clinical.manage');
     const visit = await this.visitIn(this.db, branch, id);
+    mentalAccess(visit.mentalHealth, actor.member.role.permissions);
     const health = await this.db.patient.findUniqueOrThrow({
       where: { id: visit.patientId },
       select: {
@@ -679,6 +690,7 @@ export class ClinicalService {
       where: {
         branchId: branch,
         patientId: visit.patientId,
+        ...mentalFilter(actor.member.role.permissions),
         id: { not: id },
         completedAt: { not: null },
       },
@@ -708,6 +720,7 @@ export class ClinicalService {
     const { version, materials, ...data } = parse(c.draftSchema, body);
     return this.locked(branch, async (tx) => {
       const visit = await this.visitIn(tx, branch, id);
+      mentalAccess(visit.mentalHealth, actor.member.role.permissions, true);
       if (visit.completedAt || visit.version !== version)
         throw new ConflictException('Draft changed; reload');
       if (data.followUpDay && data.followUpDay < baghdadDay())
@@ -744,6 +757,7 @@ export class ClinicalService {
     const input = parse(c.completeSchema, body);
     return this.locked(branch, async (tx) => {
       const visit = await this.visitIn(tx, branch, id);
+      mentalAccess(visit.mentalHealth, actor.member.role.permissions, true);
       if (visit.completedAt) return { id, version: visit.version, completedAt: visit.completedAt };
       if (visit.version !== input.version) throw new ConflictException('Draft changed; reload');
       const customAnswered = await validateMedicalCompletion(
@@ -783,7 +797,7 @@ export class ClinicalService {
             branchId: branch,
             patientId: visit.patientId,
             visitId: id,
-            period: visit.followUpPeriod || 'متابعة',
+            period: visit.mentalHealth ? 'متابعة' : visit.followUpPeriod || 'متابعة',
             requestedDay: visit.followUpDay,
           },
         });
@@ -796,6 +810,7 @@ export class ClinicalService {
     const data = parse(c.correctionSchema, body);
     return this.locked(branch, async (tx) => {
       const visit = await this.visitIn(tx, branch, id);
+      mentalAccess(visit.mentalHealth, actor.member.role.permissions, true);
       if (!visit.completedAt) throw new ConflictException('Only completed visits can be corrected');
       const row = await tx.visitCorrection.create({
         data: {

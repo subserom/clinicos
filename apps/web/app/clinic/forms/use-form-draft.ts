@@ -7,6 +7,7 @@ import type {
 import { sameValues } from './template-tools';
 import { type Api, describeError } from '../shared';
 export type FormDocument = {
+  growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue;
   form: {
     templateId: string;
     definitionSnapshot: MedicalFormDefinition;
@@ -15,7 +16,7 @@ export type FormDocument = {
   };
   visitVersion: number;
   completed: boolean;
-  attachments: { id: string; filename: string }[];
+  attachments: { id: string; filename: string; mime?: string; url?: string }[];
 };
 export function useFormDraft(
   api: Api,

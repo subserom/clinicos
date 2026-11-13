@@ -14,6 +14,8 @@ export const permissions = [
   'patients.manage',
   'queue.manage',
   'clinical.manage',
+  'clinical.mental.read',
+  'clinical.mental.write',
   'forms.view',
   'forms.edit',
   'forms.publish',

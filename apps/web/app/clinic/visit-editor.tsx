@@ -287,6 +287,14 @@ export default function VisitEditor(
                 الطبيب: {visit.doctorName} · التاريخ: {date(visit.createdAt)} · حالة السجل:{' '}
                 {visit.completedAt ? 'مكتملة' : 'مسودة'}
               </p>
+              {visit.mentalHealth && (
+                <p className="notice">
+                  سجل طب نفسي خاص ·{' '}
+                  {a.can('clinical.mental.write')
+                    ? 'وصول سريري مصرح'
+                    : 'عرض فقط — لا تملك صلاحية التعديل'}
+                </p>
+              )}
               <div className="patient-banner">
                 <b>{visit.patient.name}</b>
                 <span>
@@ -304,7 +312,7 @@ export default function VisitEditor(
                 <span className={`allergy-banner ${visit.health.allergyStatus}`}>{allergy}</span>
               </div>
               {visit.medicalForm &&
-                !visit.medicalForm.template.builtInKey &&
+                visit.medicalForm.template.builtInKey !== 'general-v1' &&
                 (a.can('forms.view') ? (
                   <VisitMedicalFormPanel
                     api={a.api}
@@ -315,7 +323,11 @@ export default function VisitEditor(
                     visitVersion={version.current}
                     savingOtherChanges={finalizing || status !== 'saved'}
                     visitId={visit.id}
-                    completed={!!visit.completedAt || !a.can('forms.use')}
+                    completed={
+                      !!visit.completedAt ||
+                      !a.can('forms.use') ||
+                      (!!visit.mentalHealth && !a.can('clinical.mental.write'))
+                    }
                     onSaved={() => {
                       return a
                         .api<Visit>(`visits/${id}`)
@@ -381,10 +393,15 @@ export default function VisitEditor(
                 )}
               </div>
               <fieldset
-                disabled={!!visit.completedAt || finalizing || formDirty}
+                disabled={
+                  !!visit.completedAt ||
+                  finalizing ||
+                  formDirty ||
+                  (!!visit.mentalHealth && !a.can('clinical.mental.write'))
+                }
                 className="visit-fields"
               >
-                {(!visit.medicalForm || !!visit.medicalForm.template.builtInKey) && (
+                {(!visit.medicalForm || visit.medicalForm.template.builtInKey === 'general-v1') && (
                   <>
                     {fields.map(([key, label]) => (
                       <label className="field" key={key}>
@@ -415,7 +432,7 @@ export default function VisitEditor(
                     </div>
                   </>
                 )}
-                {visit.medicalForm && !visit.medicalForm.template.builtInKey && (
+                {visit.medicalForm && visit.medicalForm.template.builtInKey !== 'general-v1' && (
                   <>
                     <label className="field">
                       <span>الوصفة</span>
@@ -509,7 +526,12 @@ export default function VisitEditor(
                   <>
                     <button
                       className="button primary"
-                      disabled={finalizing || a.busy || formDirty}
+                      disabled={
+                        finalizing ||
+                        a.busy ||
+                        formDirty ||
+                        (!!visit.mentalHealth && !a.can('clinical.mental.write'))
+                      }
                       onClick={complete}
                     >
                       <Check size={17} />
@@ -517,7 +539,9 @@ export default function VisitEditor(
                     </button>
                     <button
                       className="button secondary"
-                      disabled={finalizing}
+                      disabled={
+                        finalizing || (!!visit.mentalHealth && !a.can('clinical.mental.write'))
+                      }
                       onClick={() =>
                         void (async () => {
                           await formSave.current?.();
@@ -584,7 +608,10 @@ export default function VisitEditor(
                         maxLength={4000}
                       />
                     </label>
-                    <button className="button secondary" disabled={a.busy}>
+                    <button
+                      className="button secondary"
+                      disabled={a.busy || (!!visit.mentalHealth && !a.can('clinical.mental.write'))}
+                    >
                       حفظ التصحيح الموثّق
                     </button>
                   </form>

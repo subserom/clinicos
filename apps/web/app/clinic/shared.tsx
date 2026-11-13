@@ -106,6 +106,7 @@ export type Profile = {
 };
 export type Visit = VisitRow &
   Draft & {
+    mentalHealth?: boolean;
     medicalForm?: { id: string; template: { builtInKey: string | null } } | null;
     doctorName: string;
     fee?: number;

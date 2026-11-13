@@ -1,5 +1,6 @@
 'use client';
 import { useId, useEffect } from 'react';
+import SpecialtyWidget from './specialty-widgets';
 import { useFormDraft } from './use-form-draft';
 import {
   type MedicalField,
@@ -9,7 +10,7 @@ import {
   generalTemplateId,
 } from '../../../../../packages/contracts/src/medical-forms';
 import { type Api, ErrorBox } from '../shared';
-type Attachment = { id: string; filename: string };
+type Attachment = { id: string; filename: string; mime?: string; url?: string };
 export function MedicalFormRenderer({
   definition,
   values,
@@ -17,6 +18,7 @@ export function MedicalFormRenderer({
   disabled = false,
   attachments = [],
   clinicalActionsSeparate = false,
+  growthHistory,
 }: {
   definition: MedicalFormDefinition;
   values: MedicalValues;
@@ -24,6 +26,7 @@ export function MedicalFormRenderer({
   disabled?: boolean;
   attachments?: Attachment[];
   clinicalActionsSeparate?: boolean;
+  growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue;
 }) {
   const prefix = useId();
   return (
@@ -46,6 +49,7 @@ export function MedicalFormRenderer({
               disabled,
               attachments,
               prefix + '-' + f.id,
+              growthHistory,
             )}
           </div>
         ))}
@@ -59,6 +63,7 @@ function render(
   disabled: boolean,
   attachments: Attachment[],
   id: string,
+  growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue,
 ): React.ReactNode {
   const input = { id, 'aria-label': f.label, disabled };
   const number = (v: string) => (v === '' ? null : Number(v));
@@ -73,6 +78,23 @@ function render(
     </label>
   );
   switch (f.type) {
+    case 'dental_chart':
+    case 'body_map':
+    case 'growth_chart':
+    case 'pregnancy_dates':
+    case 'image_pair':
+      return (
+        <SpecialtyWidget
+          id={id}
+          label={f.label}
+          type={f.type}
+          value={value}
+          disabled={disabled}
+          onChange={change}
+          attachments={attachments}
+          history={growthHistory}
+        />
+      );
     case 'note':
       return (
         <section>
@@ -411,6 +433,7 @@ export default function VisitMedicalFormPanel({
       {data && (
         <MedicalFormRenderer
           clinicalActionsSeparate
+          growthHistory={data.growthHistory}
           definition={data.form.definitionSnapshot}
           values={values}
           onChange={draft.change}

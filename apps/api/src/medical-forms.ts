@@ -1,3 +1,5 @@
+import { growthValue, type GrowthValue } from '../../../packages/contracts/src/specialty-fields';
+import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   Body,
   Controller,
@@ -77,6 +79,7 @@ export class MedicalFormsController {
     a: Awaited<ReturnType<MedicalFormsController['scope']>>,
   ) {
     const t = await this.template(tx, id, o, b);
+    mentalAccess(t.sensitivity === 'mental_health', a.member.role.permissions);
     if (!t.builtInKey && !this.manages(a)) {
       const rows = await tx.medicalFormAssignment.findMany({
         where: {
@@ -129,12 +132,18 @@ export class MedicalFormsController {
     @Param('id') id: string,
     @Query('page') page?: string,
   ) {
-    await this.clinical.scope(r, o, b, 'clinical.manage');
+    const actor = await this.clinical.scope(r, o, b, 'clinical.manage');
     parse(z.uuid(), id);
     const p = parse(z.coerce.number().int().min(1).max(10000).default(1), page);
     const visit = await this.db.visit.findFirst({ where: { id, organizationId: o, branchId: b } });
     if (!visit) throw new NotFoundException();
-    const where = { organizationId: o, branchId: b, patientId: visit.patientId };
+    mentalAccess(visit.mentalHealth, actor.member.role.permissions);
+    const where = {
+      organizationId: o,
+      branchId: b,
+      patientId: visit.patientId,
+      ...mentalFilter(actor.member.role.permissions),
+    };
     return {
       total: await this.db.visit.count({ where }),
       page: p,
@@ -177,9 +186,17 @@ export class MedicalFormsController {
   ) {
     const a = await this.scope(r, o, b, 'forms.edit'),
       v = parse(c.templateCreateSchema, body);
+    mentalAccess(v.definition.confidentiality === 'mental_health', a.member.role.permissions, true);
     return this.locked(b, async (tx) => {
       const t = await tx.medicalFormTemplate.create({
-        data: { organizationId: o, branchId: b, name: v.name, createdBy: a.user.id },
+        data: {
+          organizationId: o,
+          branchId: b,
+          name: v.name,
+          createdBy: a.user.id,
+          sensitivity:
+            v.definition.confidentiality === 'mental_health' ? 'mental_health' : 'standard',
+        },
       });
       const version = await tx.medicalFormVersion.create({
         data: {
@@ -203,13 +220,22 @@ export class MedicalFormsController {
     const a = await this.scope(r, o, b, 'forms.edit'),
       v = parse(c.cloneTemplateSchema, body);
     return this.locked(b, async (tx) => {
-      await this.template(tx, id, o, b);
+      const source = await this.template(tx, id, o, b);
+      mentalAccess(source.sensitivity === 'mental_health', a.member.role.permissions, true);
       const from = await tx.medicalFormVersion.findFirst({
         where: { id: v.versionId, templateId: id, status: 'published' },
       });
       if (!from) throw new NotFoundException();
       const t = await tx.medicalFormTemplate.create({
-        data: { organizationId: o, branchId: b, name: v.name, createdBy: a.user.id },
+        data: {
+          organizationId: o,
+          branchId: b,
+          name: v.name,
+          createdBy: a.user.id,
+          sensitivity: source.sensitivity,
+          groupKey: source.groupKey,
+          specialtyKey: source.specialtyKey,
+        },
       });
       const version = await tx.medicalFormVersion.create({
         data: {
@@ -250,7 +276,8 @@ export class MedicalFormsController {
     const a = await this.scope(r, o, b, 'forms.edit'),
       v = parse(c.newVersionSchema, body);
     return this.locked(b, async (tx) => {
-      await this.editable(tx, id, o, b);
+      const t = await this.editable(tx, id, o, b);
+      mentalAccess(t.sensitivity === 'mental_health', a.member.role.permissions, true);
       const from = await tx.medicalFormVersion.findFirst({
         where: { id: v.sourceVersionId, templateId: id, status: 'published' },
       });
@@ -298,7 +325,14 @@ export class MedicalFormsController {
     return this.locked(b, async (tx) => {
       const row = await tx.medicalFormVersion.findUnique({ where: { id } });
       if (!row) throw new NotFoundException();
-      await this.editable(tx, row.templateId, o, b);
+      const t = await this.editable(tx, row.templateId, o, b);
+      mentalAccess(t.sensitivity === 'mental_health', a.member.role.permissions, true);
+      if (
+        'definition' in v &&
+        ((v.definition as c.MedicalFormDefinition).confidentiality === 'mental_health') !==
+          (t.sensitivity === 'mental_health')
+      )
+        throw new BadRequestException('Template confidentiality is immutable');
       if (row.status !== 'draft' || row.revision !== v.revision)
         throw new ConflictException('Create a new version or reload the draft');
       const next = await tx.medicalFormVersion.update({
@@ -322,7 +356,14 @@ export class MedicalFormsController {
     return this.locked(b, async (tx) => {
       const row = await tx.medicalFormVersion.findUnique({ where: { id } });
       if (!row) throw new NotFoundException();
-      await this.editable(tx, row.templateId, o, b);
+      const t = await this.editable(tx, row.templateId, o, b);
+      mentalAccess(t.sensitivity === 'mental_health', a.member.role.permissions, true);
+      if (
+        'definition' in v &&
+        ((v.definition as c.MedicalFormDefinition).confidentiality === 'mental_health') !==
+          (t.sensitivity === 'mental_health')
+      )
+        throw new BadRequestException('Template confidentiality is immutable');
       if (row.status === 'published') return row;
       if (row.revision !== v.revision) throw new ConflictException();
       parse(c.medicalFormSchema, row.definition);
@@ -339,10 +380,12 @@ export class MedicalFormsController {
     o: string,
     b: string,
     v: { versionId: string; doctorId: string | null; specialty: string | null },
+    permissions: string[],
   ) {
     const version = await tx.medicalFormVersion.findUnique({ where: { id: v.versionId } });
     if (!version) throw new NotFoundException();
-    await this.template(tx, version.templateId, o, b);
+    const t = await this.template(tx, version.templateId, o, b);
+    mentalAccess(t.sensitivity === 'mental_health', permissions, true);
     if (version.status !== 'published')
       throw new ConflictException('Only published versions can be assigned');
     if (!(await specialtyMatches(tx, o, b, v.specialty)))
@@ -360,6 +403,7 @@ export class MedicalFormsController {
         (!m.organizationWide && !m.branches.some((x) => x.branchId === b))
       )
         throw new BadRequestException('Doctor is not authorized for this clinic');
+      mentalAccess(t.sensitivity === 'mental_health', m.role.permissions, true);
     }
     return version;
   }
@@ -378,15 +422,22 @@ export class MedicalFormsController {
           ? { active: true, OR: [{ doctorId: null }, { doctorId: a.user.id }] }
           : {}),
       },
-      include: { version: { select: { number: true, template: { select: { name: true } } } } },
+      include: {
+        version: {
+          select: { number: true, template: { select: { name: true, sensitivity: true } } },
+        },
+      },
       orderBy: { createdAt: 'desc' },
       take: 100,
     });
     const result = [];
     for (const row of rows)
       if (
-        (available !== '1' && this.manages(a)) ||
-        (await specialtyMatches(this.db, o, b, row.specialty))
+        (row.version.template.sensitivity !== 'mental_health' ||
+          (a.member.role.permissions.includes('clinical.mental.read') &&
+            (available !== '1' || a.member.role.permissions.includes('clinical.mental.write')))) &&
+        ((available !== '1' && this.manages(a)) ||
+          (await specialtyMatches(this.db, o, b, row.specialty)))
       )
         result.push(row);
     return result;
@@ -400,7 +451,7 @@ export class MedicalFormsController {
     const a = await this.scope(r, o, b, 'forms.publish'),
       v = parse(c.assignmentSchema, body);
     return this.locked(b, async (tx) => {
-      const version = await this.assignmentValid(tx, o, b, v);
+      const version = await this.assignmentValid(tx, o, b, v, a.member.role.permissions);
       const row = await tx.medicalFormAssignment.create({
         data: { ...v, organizationId: o, branchId: b, templateId: version.templateId },
       });
@@ -426,7 +477,7 @@ export class MedicalFormsController {
       if (old.revision !== v.revision) throw new ConflictException();
       const { revision, ...data } = v;
       const next = { ...old, ...data };
-      const version = await this.assignmentValid(tx, o, b, next);
+      const version = await this.assignmentValid(tx, o, b, next, a.member.role.permissions);
       if (version.templateId !== old.templateId)
         throw new BadRequestException('Assignment template is immutable');
       const row = await tx.medicalFormAssignment.update({
@@ -443,16 +494,48 @@ export class MedicalFormsController {
     @Param('branch') b: string,
     @Param('id') id: string,
   ) {
-    await this.scope(r, o, b, 'forms.view');
+    const actor = await this.scope(r, o, b, 'forms.view');
     parse(z.uuid(), id);
     const visit = await this.db.visit.findFirst({ where: { id, organizationId: o, branchId: b } });
     if (!visit) throw new NotFoundException();
+    mentalAccess(visit.mentalHealth, actor.member.role.permissions);
     const row = await this.db.visitMedicalForm.findUnique({ where: { visitId: id } });
     const attachments = await this.db.clinicalAttachment.findMany({
       where: { organizationId: o, branchId: b, patientId: visit.patientId },
-      select: { id: true, filename: true },
+      select: { id: true, filename: true, mime: true },
       take: 100,
     });
+    const growthHistory: GrowthValue = [];
+    if (
+      row &&
+      c.medicalFormSchema
+        .parse(row.definitionSnapshot)
+        .fields.some((f) => f.type === 'growth_chart')
+    ) {
+      const previous = await this.db.visitMedicalForm.findMany({
+        where: {
+          organizationId: o,
+          branchId: b,
+          visit: {
+            patientId: visit.patientId,
+            completedAt: { not: null },
+            createdAt: { lt: visit.createdAt },
+            ...mentalFilter(actor.member.role.permissions),
+          },
+        },
+        select: { definitionSnapshot: true, values: true },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      });
+      for (const old of previous) {
+        const schema = c.medicalFormSchema.safeParse(old.definitionSnapshot);
+        if (!schema.success) continue;
+        for (const f of schema.data.fields.filter((f) => f.type === 'growth_chart')) {
+          const v = growthValue.safeParse((old.values as c.MedicalValues)[f.id]);
+          if (v.success) growthHistory.push(...v.data);
+        }
+      }
+    }
     const legacyDefinition = row
       ? c.generalMedicalForm
       : parse(
@@ -473,10 +556,16 @@ export class MedicalFormsController {
         values: legacyValues(visit, legacyDefinition),
         revision: 0,
       },
+      growthHistory: growthHistory.slice(0, 100),
       visitVersion: visit.version,
       completed: !!visit.completedAt,
       legacy: !row,
-      attachments,
+      attachments: visit.mentalHealth
+        ? []
+        : attachments.map((f) => ({
+            ...f,
+            url: `/api/organizations/${o}/clinic/${b}/attachments/${f.id}`,
+          })),
     };
   }
   @Patch('visits/:id/medical-form') async saveAnswers(
@@ -492,6 +581,7 @@ export class MedicalFormsController {
     return this.locked(b, async (tx) => {
       const visit = await tx.visit.findFirst({ where: { id, organizationId: o, branchId: b } });
       if (!visit) throw new NotFoundException();
+      mentalAccess(visit.mentalHealth, a.member.role.permissions, true);
       const form = await tx.visitMedicalForm.findUnique({ where: { visitId: id } });
       if (
         !form ||
@@ -519,6 +609,23 @@ export class MedicalFormsController {
             }))
           )
             throw new BadRequestException('Invalid attachment reference');
+        }
+      for (const f of definition.fields)
+        if (f.type === 'image_pair' && values[f.id]) {
+          const pair = values[f.id] as { beforeId: string | null; afterId: string | null };
+          for (const id of [pair.beforeId, pair.afterId].filter(Boolean))
+            if (
+              !(await tx.clinicalAttachment.count({
+                where: {
+                  id: id!,
+                  organizationId: o,
+                  branchId: b,
+                  patientId: visit.patientId,
+                  mime: { in: ['image/png', 'image/jpeg'] },
+                },
+              }))
+            )
+              throw new BadRequestException('Invalid private image reference');
         }
       const legacy: Record<string, unknown> = {};
       for (const f of definition.fields)

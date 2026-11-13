@@ -1,3 +1,4 @@
+import { mentalAccess } from './medical-privacy';
 import {
   Controller,
   Get,
@@ -80,6 +81,10 @@ export class WorkspaceToolsController {
   async export(@Req() req: Request, @Param('org') org: string, @Res() res: Response) {
     const { user, m } = await this.member(req, org);
     if (m.role.systemKey !== 'owner' || !m.organizationWide) throw new ForbiddenException();
+    mentalAccess(
+      !!(await this.db.visit.count({ where: { organizationId: org, mentalHealth: true } })),
+      m.role.permissions,
+    );
     const result = await this.db.$transaction(
       async (tx) => {
         const tables: Record<string, unknown> = {};

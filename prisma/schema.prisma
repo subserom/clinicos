@@ -226,6 +226,7 @@ model QueueEntry {
   @@index([branchId, day, status])
 }
 model Visit {
+  mentalHealth Boolean @default(false)
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -611,6 +612,9 @@ model ClinicBookingRequest {
 }
 
 model MedicalFormTemplate {
+  sensitivity String @default("standard")
+  groupKey String?
+  specialtyKey String?
   id String @id @default(uuid()) @db.Uuid
   organizationId String? @db.Uuid
   branchId String? @db.Uuid

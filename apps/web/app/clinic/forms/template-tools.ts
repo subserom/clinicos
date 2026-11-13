@@ -15,6 +15,8 @@ export function moveField(
 }
 export function newField(type: MedicalField['type'], id: string, label: string): MedicalField {
   const base = { id, label, required: false };
+  if (['dental_chart', 'body_map', 'growth_chart', 'pregnancy_dates', 'image_pair'].includes(type))
+    return { ...base, type } as MedicalField;
   if (['select', 'multi_select', 'radio'].includes(type))
     return {
       ...base,

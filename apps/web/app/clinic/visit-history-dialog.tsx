@@ -35,9 +35,11 @@ export default function VisitHistoryDialog({
           </button>
         </div>
         <p>مسودة الكشف الحالية باقية في الخلفية.</p>
-        {previous.medicalForm && !previous.medicalForm.template.builtInKey && canViewForm && (
-          <VisitMedicalFormPanel api={api} visitId={previous.id} completed onSaved={() => {}} />
-        )}
+        {previous.medicalForm &&
+          previous.medicalForm.template.builtInKey !== 'general-v1' &&
+          canViewForm && (
+            <VisitMedicalFormPanel api={api} visitId={previous.id} completed onSaved={() => {}} />
+          )}
         {fields.map(([key, label]) => (
           <div className="clinic-history-field" key={key}>
             <h3>{label}</h3>

@@ -1,4 +1,11 @@
 import { z } from 'zod';
+import {
+  dentalValue,
+  bodyValue,
+  growthValue,
+  pregnancyValue,
+  imagePairValue,
+} from './specialty-fields';
 import { daySchema } from './clinic';
 const key = z
   .string()
@@ -73,6 +80,10 @@ export const fieldSchema = z.union([
   cell,
   z.strictObject({
     ...base,
+    type: z.enum(['dental_chart', 'body_map', 'growth_chart', 'pregnancy_dates', 'image_pair']),
+  }),
+  z.strictObject({
+    ...base,
     type: z.literal('vitals'),
     metrics: z
       .array(
@@ -110,12 +121,18 @@ export const medicalFormSchema = z
   .strictObject({
     schemaVersion: z.literal(1),
     title: label,
+    confidentiality: z.literal('mental_health').optional(),
     fields: z.array(fieldSchema).min(1).max(80),
   })
   .superRefine((v, ctx) => {
     const ids = new Set<string>(),
       bindings = new Set<string>();
     const bad = (message: string) => ctx.addIssue({ code: 'custom', message });
+    if (
+      v.confidentiality === 'mental_health' &&
+      v.fields.some((f) => f.type === 'attachment' || f.type === 'image_pair')
+    )
+      bad('Mental health attachments are not supported');
     for (const f of v.fields) {
       if (ids.has(f.id)) bad('Duplicate field ID');
       ids.add(f.id);
@@ -153,6 +170,16 @@ export type MedicalField = MedicalFormDefinition['fields'][number];
 export type MedicalValues = Record<string, unknown>;
 function valueSchema(f: MedicalField, complete = false): z.ZodType {
   switch (f.type) {
+    case 'dental_chart':
+      return dentalValue;
+    case 'body_map':
+      return bodyValue;
+    case 'growth_chart':
+      return growthValue;
+    case 'pregnancy_dates':
+      return pregnancyValue;
+    case 'image_pair':
+      return imagePairValue;
     case 'short_text':
     case 'long_text':
       return z.string().max(Math.min(f.maxLength, f.legacyKey === 'followUpPeriod' ? 120 : 4000));
@@ -274,9 +301,13 @@ export const assignmentSchema = z.strictObject({
   doctorId: z.uuid().nullable().default(null),
   active: z.boolean().default(true),
 });
-export const updateAssignmentSchema = assignmentSchema
-  .partial()
-  .extend({ revision: z.number().int().min(0) });
+export const updateAssignmentSchema = z.strictObject({
+  revision: z.number().int().min(0),
+  versionId: z.uuid().optional(),
+  specialty: z.string().trim().min(1).max(120).nullable().optional(),
+  doctorId: z.uuid().nullable().optional(),
+  active: z.boolean().optional(),
+});
 export const answerSchema = z.strictObject({
   revision: z.number().int().min(0),
   visitVersion: z.number().int().min(0),

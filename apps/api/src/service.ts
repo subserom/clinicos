@@ -52,6 +52,7 @@ export async function createOrganization(
       permissions: contract.permissions.filter(
         (p) =>
           !p.startsWith('forms.') &&
+          !p.startsWith('clinical.mental.') &&
           !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
       ),
     },

@@ -1,4 +1,5 @@
 'use client';
+import { specialtyGroups } from '../../../../../packages/contracts/src/specialty-fields';
 import { useEffect, useState } from 'react';
 import { type Actions, Panel, Field, ErrorBox, describeError } from '../shared';
 import { MedicalFormRenderer } from './renderer';
@@ -8,7 +9,13 @@ import {
   type MedicalField,
 } from '../../../../../packages/contracts/src/medical-forms';
 import { moveField, newField, moveSection } from './template-tools';
-type Template = { id: string; name: string; builtInKey: string | null };
+type Template = {
+  sensitivity?: string;
+  id: string;
+  name: string;
+  builtInKey: string | null;
+  groupKey?: string | null;
+};
 type Version = {
   id: string;
   status: string;
@@ -17,6 +24,11 @@ type Version = {
   definition: MedicalFormDefinition;
 };
 const types: Record<MedicalField['type'], string> = {
+  dental_chart: 'مخطط الأسنان',
+  body_map: 'خريطة الجسم',
+  growth_chart: 'منحنيات النمو',
+  pregnancy_dates: 'حساب LMP التقويمي',
+  image_pair: 'صور قبل وبعد',
   short_text: 'نص قصير',
   long_text: 'نص طويل',
   number: 'رقم',
@@ -89,7 +101,8 @@ export default function TemplateManager(a: Actions) {
     setDirty(true);
     setMessage('تعديلات قالب غير محفوظة');
   };
-  const edit = !!version && version.status === 'draft' && a.can('forms.edit');
+  const restricted = selected?.sensitivity === 'mental_health' && !a.can('clinical.mental.write');
+  const edit = !!version && version.status === 'draft' && a.can('forms.edit') && !restricted;
   const save = async () => {
     const parsed = medicalFormSchema.safeParse(definition);
     if (!parsed.success) throw new Error('Invalid medical form schema');
@@ -131,11 +144,24 @@ export default function TemplateManager(a: Actions) {
           }}
         >
           <option value="">اختر قالباً</option>
-          {templates?.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
+          {Object.entries(specialtyGroups).map(([group, label]) => (
+            <optgroup key={group} label={label}>
+              {templates
+                ?.filter((t) => t.groupKey === group)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name}
+                  </option>
+                ))}
+            </optgroup>
           ))}
+          {templates
+            ?.filter((t) => !t.groupKey)
+            .map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
         </select>
       </label>
       {selected && (
@@ -164,7 +190,7 @@ export default function TemplateManager(a: Actions) {
             onChange={(e) => setName(e.target.value)}
           />
           <div className="clinic-actions">
-            {a.can('forms.edit') && version?.status === 'published' && (
+            {a.can('forms.edit') && !restricted && version?.status === 'published' && (
               <button
                 className="button secondary"
                 disabled={busy}
@@ -182,24 +208,27 @@ export default function TemplateManager(a: Actions) {
                 إنشاء نسخة مخصصة
               </button>
             )}
-            {a.can('forms.edit') && !selected.builtInKey && version?.status === 'published' && (
-              <button
-                className="button secondary"
-                disabled={busy}
-                onClick={() =>
-                  void run(async () => {
-                    const v = await a.api<Version>(
-                      `medical-forms/templates/${selected.id}/versions`,
-                      { sourceVersionId: version.id },
-                    );
-                    setVersions((vs) => [v, ...vs]);
-                    chooseVersion(v);
-                  })
-                }
-              >
-                إنشاء إصدار جديد
-              </button>
-            )}
+            {a.can('forms.edit') &&
+              !restricted &&
+              !selected.builtInKey &&
+              version?.status === 'published' && (
+                <button
+                  className="button secondary"
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      const v = await a.api<Version>(
+                        `medical-forms/templates/${selected.id}/versions`,
+                        { sourceVersionId: version.id },
+                      );
+                      setVersions((vs) => [v, ...vs]);
+                      chooseVersion(v);
+                    })
+                  }
+                >
+                  إنشاء إصدار جديد
+                </button>
+              )}
             <button className="button secondary" onClick={() => setPreview((p) => !p)}>
               معاينة القالب
             </button>
@@ -404,7 +433,7 @@ export default function TemplateManager(a: Actions) {
                   حفظ مسودة القالب
                 </button>
               )}
-              {a.can('forms.publish') && version?.status === 'draft' && (
+              {a.can('forms.publish') && !restricted && version?.status === 'draft' && (
                 <button
                   className="button primary"
                   disabled={busy}
@@ -424,48 +453,51 @@ export default function TemplateManager(a: Actions) {
                   نشر إصدار جديد
                 </button>
               )}
-              {version?.status === 'published' && a.can('forms.publish') && a.can('forms.use') && (
-                <button
-                  className="button secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      const me = await fetch('/api/auth/me').then((r) => r.json());
-                      const assignments = await a.api<
-                        {
-                          id: string;
-                          templateId: string;
-                          doctorId: string | null;
-                          active: boolean;
-                          revision: number;
-                        }[]
-                      >('medical-forms/assignments');
-                      const existing = assignments.find(
-                        (x) =>
-                          x.templateId === selected.id && x.doctorId === me.user.id && x.active,
-                      );
-                      const assignment = existing
-                        ? await a.api<{ id: string }>(
-                            'medical-forms/assignments/' + existing.id,
-                            { revision: existing.revision, versionId: version.id },
-                            'PATCH',
-                          )
-                        : await a.api<{ id: string }>('medical-forms/assignments', {
-                            versionId: version.id,
-                            doctorId: me.user.id,
-                          });
-                      await a.api(
-                        'medical-forms/preference',
-                        { assignmentId: assignment.id },
-                        'PATCH',
-                      );
-                      setMessage('تم حفظ القالب المفضل لحسابك في هذه العيادة');
-                    })
-                  }
-                >
-                  حفظ قالب مفضل وتفعيله لي
-                </button>
-              )}
+              {version?.status === 'published' &&
+                !restricted &&
+                a.can('forms.publish') &&
+                a.can('forms.use') && (
+                  <button
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const me = await fetch('/api/auth/me').then((r) => r.json());
+                        const assignments = await a.api<
+                          {
+                            id: string;
+                            templateId: string;
+                            doctorId: string | null;
+                            active: boolean;
+                            revision: number;
+                          }[]
+                        >('medical-forms/assignments');
+                        const existing = assignments.find(
+                          (x) =>
+                            x.templateId === selected.id && x.doctorId === me.user.id && x.active,
+                        );
+                        const assignment = existing
+                          ? await a.api<{ id: string }>(
+                              'medical-forms/assignments/' + existing.id,
+                              { revision: existing.revision, versionId: version.id },
+                              'PATCH',
+                            )
+                          : await a.api<{ id: string }>('medical-forms/assignments', {
+                              versionId: version.id,
+                              doctorId: me.user.id,
+                            });
+                        await a.api(
+                          'medical-forms/preference',
+                          { assignmentId: assignment.id },
+                          'PATCH',
+                        );
+                        setMessage('تم حفظ القالب المفضل لحسابك في هذه العيادة');
+                      })
+                    }
+                  >
+                    حفظ قالب مفضل وتفعيله لي
+                  </button>
+                )}
               {preview && (
                 <div role="region" aria-label="معاينة القالب">
                   <MedicalFormRenderer

@@ -1,5 +1,7 @@
 # Dynamic Medical Forms Engine v1
 
+The [specialty catalog](SPECIALTY_MEDICAL_TEMPLATES.md) adds 18 immutable bases, specialized typed widgets and restricted psychiatry permissions on this same engine.
+
 The subsequent [Dynamic Doctor Workspace](DYNAMIC_DOCTOR_WORKSPACE.md) adds autosave and a permission-aware Settings template manager. The implementation and verification below describe the engine baseline; current UI behavior is documented in that guide.
 
 Implemented within ClinicOS on `feat/clinicos-finalization`; no separate application, production deployment or password-policy change. Existing Visit fields, records, corrections, finance, inventory and scheduling remain authoritative and available.
