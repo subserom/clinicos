@@ -1,5 +1,7 @@
 # Dynamic Doctor Workspace
 
+Current fifth increment: [structured prescriptions and clinical orders](CLINICAL_DOCUMENTS.md). The historical deferral statements below describe the preceding increment; prescriptions/orders now run inside the same ClinicOS workspace.
+
 Built on `c2b0402` on `feat/clinicos-finalization`, within the existing ClinicOS application. The existing engine API, typed renderer, branch authorization, UI components and theme tokens are reused.
 
 ## Visit workflow and preserved behavior

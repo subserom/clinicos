@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { CalendarDays, Clock3, Stethoscope, CircleCheck } from 'lucide-react';
+import OrderAdministration from './order-administration';
 import MedicalFormPicker from './forms/picker';
 import BookingForm, { type BookingSelection } from './booking-form';
 import {
@@ -26,10 +27,16 @@ type Schedule = QueueData & {
   hours: { opensAt: string; closesAt: string };
 };
 export default function QueuePanel({
+  enableDocuments,
   selection,
   clearSelection,
   ...a
-}: Actions & { selection?: BookingSelection | null; clearSelection: () => void }) {
+}: Actions & {
+  enableDocuments?: boolean;
+  selection?: BookingSelection | null;
+  clearSelection: () => void;
+}) {
+  const [administration, setAdministration] = useState('');
   const [day, setDay] = useState(baghdadDay()),
     [q, setQ] = useState(''),
     [status, setStatus] = useState(''),
@@ -58,6 +65,14 @@ export default function QueuePanel({
   ] as const;
   return (
     <div className="reception-workspace">
+      {administration && (
+        <OrderAdministration
+          api={a.api}
+          visitId={administration}
+          canDispatch={a.can('orders.dispatch')}
+          close={() => setAdministration('')}
+        />
+      )}
       <div className="reception-stats">
         {metrics.map(([label, value, Icon]) => (
           <section className="clinic-card" key={label}>
@@ -227,6 +242,14 @@ export default function QueuePanel({
                                 </button>
                               )}
                             </>
+                          )}
+                          {enableDocuments && row.visit && (
+                            <button
+                              className="text-button"
+                              onClick={() => setAdministration(row.visit!.id)}
+                            >
+                              متابعة الطلبات إدارياً
+                            </button>
                           )}
                           {a.can('clinical.manage') && row.visit && (
                             <button

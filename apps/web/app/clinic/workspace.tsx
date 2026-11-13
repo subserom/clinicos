@@ -359,6 +359,7 @@ export default function ClinicWorkspace({
               {screen === 'queue' && can('queue.manage') && (
                 <QueuePanel
                   {...actions}
+                  enableDocuments={workspace.system === 'ClinicOS'}
                   selection={booking}
                   clearSelection={() => setBooking(null)}
                 />
@@ -376,6 +377,7 @@ export default function ClinicWorkspace({
               {screen === 'work' && can('clinical.manage') && (
                 <VisitEditor
                   {...actions}
+                  enableDocuments={workspace.system === 'ClinicOS'}
                   visitId={visitId}
                   setVisitId={setVisitId}
                   registerFlush={registerFlush}

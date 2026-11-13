@@ -22,6 +22,7 @@ import {
   describeError,
 } from './shared';
 import PrintSheet from './print-sheet';
+import ClinicalDocumentsPanel from './clinical-documents-panel';
 const fields = [
   ['reason', 'سبب الزيارة'],
   ['examination', 'الفحص'],
@@ -42,6 +43,7 @@ const empty: Draft = {
 export default function VisitEditor(
   a: Actions & {
     visitId: string;
+    enableDocuments?: boolean;
     setVisitId: (id: string) => void;
     registerFlush: (save: (() => Promise<unknown>) | null) => void;
   },
@@ -58,6 +60,7 @@ export default function VisitEditor(
     [previous, setPrevious] = useState<Visit | null>(null),
     [finalizing, setFinalizing] = useState(false),
     [formDirty, setFormDirty] = useState(false),
+    [documentsPending, setDocumentsPending] = useState(false),
     [item, setItem] = useState(''),
     [quantity, setQuantity] = useState(1),
     [reload, setReload] = useState(0);
@@ -149,10 +152,12 @@ export default function VisitEditor(
   useEffect(() => {
     a.registerFlush(async () => {
       if (formDirty) throw new Error('احفظ النموذج الطبي قبل مغادرة الزيارة.');
+      if (documentsPending)
+        throw new Error('احفظ النموذج والوصفة والطلبات المعلقة قبل مغادرة الزيارة.');
       return save();
     });
     return () => a.registerFlush(null);
-  }, [save, a.registerFlush, formDirty]);
+  }, [save, a.registerFlush, formDirty, documentsPending]);
   useEffect(() => {
     if (!visit || visit.completedAt) return;
     const timer = setTimeout(() => {
@@ -162,14 +167,14 @@ export default function VisitEditor(
   }, [draft, visit, save]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (changes.current !== savedChanges.current || formDirty) {
+      if (changes.current !== savedChanges.current || formDirty || documentsPending) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [formDirty]);
+  }, [formDirty, documentsPending]);
   const change = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     const next = { ...latest.current, [key]: value };
     latest.current = next;
@@ -178,6 +183,7 @@ export default function VisitEditor(
     setStatus('pending');
   };
   const complete = () => {
+    if (documentsPending) return;
     setFinalizing(true);
     void a
       .run(async () => {
@@ -218,7 +224,11 @@ export default function VisitEditor(
                   .map((row) => (
                     <button
                       key={row.id}
-                      disabled={a.busy || (!!queue.current && row.status !== 'in_progress')}
+                      disabled={
+                        a.busy ||
+                        documentsPending ||
+                        (!!queue.current && row.status !== 'in_progress')
+                      }
                       className={`work-queue-patient ${row.status === 'in_progress' ? 'selected' : ''}`}
                       onClick={() => {
                         if (row.visit) a.openVisit(row.visit.id);
@@ -377,7 +387,7 @@ export default function VisitEditor(
                 {visit.completedAt && (
                   <button
                     className="button primary"
-                    disabled={a.busy}
+                    disabled={a.busy || documentsPending}
                     onClick={() =>
                       void a.run(async () => {
                         const v = await nextPatient(
@@ -521,6 +531,20 @@ export default function VisitEditor(
                   </div>
                 ))}
               </fieldset>
+              {a.enableDocuments && (
+                <ClinicalDocumentsPanel
+                  key={visit.id}
+                  api={a.api}
+                  visit={visit}
+                  can={a.can}
+                  onPending={setDocumentsPending}
+                />
+              )}
+              {documentsPending && (
+                <p className="notice" role="status">
+                  تغييرات وصفة أو طلب معلقة؛ احفظها قبل إكمال الزيارة أو الانتقال.
+                </p>
+              )}
               <div className="clinic-actions">
                 {!visit.completedAt && (
                   <>
@@ -530,6 +554,7 @@ export default function VisitEditor(
                         finalizing ||
                         a.busy ||
                         formDirty ||
+                        documentsPending ||
                         (!!visit.mentalHealth && !a.can('clinical.mental.write'))
                       }
                       onClick={complete}
@@ -658,6 +683,7 @@ export default function VisitEditor(
       </div>
       {preview && visit && (
         <PrintSheet
+          api={a.enableDocuments ? a.api : undefined}
           visit={{ ...visit, ...draft }}
           clinic={visit.clinic}
           patient={visit.patient}
@@ -668,6 +694,8 @@ export default function VisitEditor(
         <VisitHistoryDialog
           api={a.api}
           visit={previous}
+          enableDocuments={a.enableDocuments}
+          can={a.can}
           canViewForm={a.can('forms.view')}
           close={() => setPrevious(null)}
         />

@@ -1,3 +1,4 @@
+import { freezePrescription } from './clinical-documents-core';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   attachMedicalForm,
@@ -801,6 +802,7 @@ export class ClinicalService {
             requestedDay: visit.followUpDay,
           },
         });
+      await freezePrescription(tx, id);
       await audit(tx, org, actor.user.id, 'visit.completed', id);
       return row;
     });

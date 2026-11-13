@@ -1216,3 +1216,32 @@ body .clinic-content:has(.reception-workspace) .clinic-title {
 .clinic-logout {
   color: var(--muted);
 }
+
+/* Render the shared prescription/receipt sheet outside the long workspace so hidden
+   clinical controls cannot create extra PDF pages. */
+.structured-legacy-text {
+  min-height: 0;
+}
+@media print {
+  body:has(> .clinic-print-root) > :not(.clinic-print-root) {
+    display: none !important;
+  }
+  .clinic-print-root > .print-dialog > :not(.clinic-print) {
+    display: none !important;
+  }
+  .clinic-print-root .clinic-print {
+    position: static !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  .clinic-print-root,
+  .clinic-print-root .print-dialog {
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: white !important;
+  }
+  .clinic-print-root .structured-legacy-text {
+    min-height: 0;
+  }
+}

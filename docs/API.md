@@ -96,3 +96,12 @@ Bodies use the strict Zod contracts in `packages/contracts/src/platform.ts`. Per
 ## Dynamic medical forms
 
 Clinic-scoped templates, immutable published versions, assignments and visit answers are documented in [DYNAMIC_MEDICAL_FORMS.md](DYNAMIC_MEDICAL_FORMS.md), including permissions, strict payloads, revision handling and legacy compatibility. Existing queue start/call-next accepts optional `formAssignmentId`.
+
+
+## ClinicOS structured prescriptions and clinical orders
+
+See [CLINICAL_DOCUMENTS.md](CLINICAL_DOCUMENTS.md#api) for the complete request
+contracts, clinical/administrative permission separation, psychiatric scope,
+state transitions, idempotency and late-result semantics. Routes are under
+`/api/organizations/:org/clinic/:branch/visits/:visit` and are ClinicOS-only.
+Existing legacy Visit prescription, corrections and print behavior are retained.

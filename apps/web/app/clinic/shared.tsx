@@ -215,6 +215,18 @@ export function describeError(error: unknown): string {
   const status = (error as { status?: number })?.status;
   const message = error instanceof Error ? error.message : '';
   const messages: Record<string, string> = {
+    'احفظ النموذج والوصفة والطلبات المعلقة قبل مغادرة الزيارة.':
+      'احفظ النموذج والوصفة والطلبات المعلقة قبل مغادرة الزيارة.',
+    'Attachment too large': 'حجم المرفق يتجاوز ١٨ كيلوبايت؛ اختر ملفاً أصغر.',
+    'Restricted result files are not supported': 'هذا سجل مقيّد؛ احفظ النتيجة النصية بدون ملف.',
+    'Invalid scoped attachment': 'الملف لا يخص نفس المريض والعيادة؛ اختر مرفقاً متاحاً من القائمة.',
+    'Invalid or stale order transition':
+      'حالة الطلب تغيّرت؛ حدّثها وراجع التعديل قبل إعادة المحاولة.',
+    'Only current draft orders can be edited':
+      'يمكن تعديل مسودة الطلب الحالية فقط؛ حدّث الحالة قبل المحاولة.',
+    'Prescription changed; reload':
+      'تغيّرت الوصفة في نافذة أخرى؛ احتفظ بتعديلاتك وراجع النسخة المحفوظة.',
+
     'Invalid medical form schema': 'تعذر حفظ القالب: راجع أسماء الحقول والخيارات والحقول المطلوبة.',
     'احفظ النموذج الطبي قبل مغادرة الزيارة.': 'احفظ النموذج الطبي قبل مغادرة الزيارة.',
     'Invalid medical form answers': 'تحقق من قيم النموذج الطبي والحقول المطلوبة قبل الإكمال.',

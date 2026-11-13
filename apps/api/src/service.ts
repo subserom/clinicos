@@ -52,6 +52,8 @@ export async function createOrganization(
       permissions: contract.permissions.filter(
         (p) =>
           !p.startsWith('forms.') &&
+          !p.startsWith('prescriptions.') &&
+          !p.startsWith('orders.') &&
           !p.startsWith('clinical.mental.') &&
           !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
       ),
@@ -59,7 +61,7 @@ export async function createOrganization(
     {
       name: 'Receptionist',
       systemKey: 'receptionist',
-      permissions: ['workspace.view', 'patients.manage', 'queue.manage'],
+      permissions: ['workspace.view', 'patients.manage', 'queue.manage', 'orders.dispatch'],
     },
     {
       name: 'Doctor',
@@ -71,6 +73,9 @@ export async function createOrganization(
         'clinical.manage',
         'forms.view',
         'forms.use',
+        'prescriptions.manage',
+        'orders.manage',
+        'orders.dispatch',
         'finance.manage',
         'settings.manage',
       ],

@@ -258,6 +258,7 @@ model Visit {
   followUp FollowUp?
   medicalForm VisitMedicalForm?
   @@unique([organizationId, branchId, id])
+  @@unique([organizationId,branchId,id,patientId])
   @@unique([branchId, id])
   @@unique([branchId, queueId])
   @@index([branchId, completedDay])
@@ -374,6 +375,7 @@ model ClinicalAttachment {
   uploadedBy String @db.Uuid
   createdAt DateTime @default(now())
   @@index([branchId, patientId])
+  @@unique([organizationId,branchId,patientId,id])
 }
 
 model PlatformPeriod {
@@ -688,4 +690,93 @@ model MedicalFormPreference {
   branchId String @db.Uuid
   assignmentId String? @db.Uuid
   @@id([userId, branchId])
+}
+
+model ClinicPrescription {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @unique @db.Uuid
+ doctorId String @db.Uuid
+ items Json
+ revision Int @default(0)
+ finalizedAt DateTime?
+ context Json?
+ legacyText String @default("")
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([organizationId,branchId,visitId,patientId,id])
+}
+model ClinicPrescriptionChange {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @db.Uuid
+ prescriptionId String @db.Uuid
+ sequence Int
+ kind String
+ items Json
+ reason String @default("")
+ actorId String @db.Uuid
+ actorName String
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([prescriptionId,sequence])
+ @@unique([visitId,requestKey])
+}
+model ClinicalOrder {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @db.Uuid
+ doctorId String @db.Uuid
+ createdBy String @db.Uuid
+ kind String
+ title String
+ details String @default("")
+ status String @default("draft")
+ revision Int @default(0)
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([visitId,requestKey])
+ @@unique([organizationId,branchId,visitId,patientId,id])
+ @@index([organizationId,branchId,visitId])
+}
+model ClinicalOrderResult {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @db.Uuid
+ orderId String @db.Uuid
+ attachmentId String? @db.Uuid
+ text String
+ comment String @default("")
+ actorId String @db.Uuid
+ actorName String
+ createdAt DateTime @default(now())
+ @@index([orderId,createdAt])
+}
+model ClinicalOrderEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @db.Uuid
+ orderId String @db.Uuid
+ action String
+ before Json
+ after Json
+ actorId String @db.Uuid
+ actorName String
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([orderId,requestKey])
 }

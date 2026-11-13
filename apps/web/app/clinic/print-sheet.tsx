@@ -1,7 +1,14 @@
 'use client';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import type { PrescriptionDocument } from './documents-types';
+import PrescriptionLines from './prescription-lines';
 import { X, Printer } from 'lucide-react';
 import {
   type Visit,
+  type Api,
+  describeError,
+  ErrorBox,
   type Profile,
   type Payment,
   type Patient,
@@ -11,20 +18,48 @@ import {
   Age,
 } from './shared';
 export default function PrintSheet({
+  api,
   visit,
   receipt,
-  clinic,
-  patient,
+  clinic: initialClinic,
+  patient: initialPatient,
   close,
 }: {
+  api?: Api;
   visit?: Visit;
   receipt?: Payment;
   clinic: Profile;
   patient: Patient;
   close: () => void;
 }) {
-  return (
-    <div className="clinic-dialog-backdrop">
+  const [document, setDocument] = useState<PrescriptionDocument>(),
+    [error, setError] = useState(''),
+    [retry, setRetry] = useState(0),
+    [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    if (!api || !visit) return;
+    let active = true;
+    setDocument(undefined);
+    setError('');
+    void api<PrescriptionDocument>(`visits/${visit.id}/prescription/print`)
+      .then((d) => {
+        if (active) setDocument(d);
+      })
+      .catch((e) => {
+        if (active) setError(describeError(e));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, visit?.id, visit?.completedAt, retry]);
+  const clinic = document?.context.clinic || initialClinic,
+    patient = document?.context.patient || initialPatient;
+  const ready = !api || !!document;
+  const legacyText = document?.legacyText ?? visit?.prescription;
+  const printVisit = document?.context.visit || visit;
+  const sheet = (
+    <div className="clinic-dialog-backdrop clinic-print-root">
       <section
         role="dialog"
         aria-modal="true"
@@ -37,65 +72,101 @@ export default function PrintSheet({
             <X />
           </button>
         </div>
-        <article className="clinic-print">
-          <header>
-            {clinic.logo && <img src={clinic.logo} alt="شعار العيادة" />}
-            <h1>{clinic.name || clinic.clinicName}</h1>
-            <h2>{clinic.doctorName || visit?.doctorName}</h2>
-            <p>{clinic.specialty}</p>
-            <p>
-              {clinic.address} · {clinic.phone}
-            </p>
-          </header>
-          <div className="print-patient">
-            <b>{patient.name}</b>
-            <span>ملف {num(patient.fileNumber)}</span>
-            <span>
-              <Age patient={patient} />
-            </span>
-          </div>
-          <h2>{receipt ? 'وصل استلام' : 'وصفة طبية'}</h2>
-          {receipt ? (
-            <>
+        <ErrorBox message={error} />
+        {api && !document && !error && <p role="status">جارٍ تحميل النسخة المحفوظة للطباعة…</p>}
+        {error && (
+          <button className="button secondary no-print" onClick={() => setRetry((v) => v + 1)}>
+            إعادة تحميل الوصفة للطباعة
+          </button>
+        )}
+        {ready && (
+          <article className="clinic-print">
+            <header>
+              {clinic.logo && <img src={clinic.logo} alt="شعار العيادة" />}
+              <h1>{clinic.name || clinic.clinicName}</h1>
+              <h2>{printVisit?.doctorName || clinic.doctorName}</h2>
+              <p>{clinic.specialty}</p>
               <p>
-                المبلغ المقبوض: <strong>{money(receipt.amount)}</strong>
+                {clinic.address} · {clinic.phone}
               </p>
-              <p>تاريخ الاستلام: {date(receipt.receivedOn)}</p>
-              <p>
-                طريقة الدفع:{' '}
-                {
-                  ({ cash: 'نقداً', card: 'بطاقة', transfer: 'تحويل' } as Record<string, string>)[
-                    receipt.method
-                  ]
-                }
-              </p>
-              <p className="print-reference">رقم الوصل: {receipt.id}</p>
-            </>
-          ) : (
-            <>
-              {!visit?.completedAt && (
-                <p className="draft-watermark">مسودة للمعاينة · لم يتم إكمال الزيارة</p>
-              )}
-              <p>تاريخ الكشف: {visit ? date(visit.completedAt || visit.createdAt) : ''}</p>
-              <div className="prescription-content">
-                {visit?.prescription || 'لا توجد وصفة مسجّلة لهذه الزيارة.'}
-              </div>
-              {visit?.corrections.map((c) => (
-                <div className="print-correction" key={c.id}>
-                  <b>
-                    تصحيح موثّق · {c.doctorName} · {date(c.createdAt)}
-                  </b>
-                  <p>{c.text}</p>
-                </div>
-              ))}
-              <p>الطبيب: {visit?.doctorName}</p>
-            </>
-          )}
-          <footer>{clinic.printFooter}</footer>
-        </article>
+            </header>
+            <div className="print-patient">
+              <b>{patient.name}</b>
+              <span>ملف {num(patient.fileNumber)}</span>
+              <span>
+                <Age patient={patient} />
+              </span>
+            </div>
+            <h2>{receipt ? 'وصل استلام' : 'وصفة طبية'}</h2>
+            {receipt ? (
+              <>
+                <p>
+                  المبلغ المقبوض: <strong>{money(receipt.amount)}</strong>
+                </p>
+                <p>تاريخ الاستلام: {date(receipt.receivedOn)}</p>
+                <p>
+                  طريقة الدفع:{' '}
+                  {
+                    ({ cash: 'نقداً', card: 'بطاقة', transfer: 'تحويل' } as Record<string, string>)[
+                      receipt.method
+                    ]
+                  }
+                </p>
+                <p className="print-reference">رقم الوصل: {receipt.id}</p>
+              </>
+            ) : (
+              <>
+                {!visit?.completedAt && (
+                  <p className="draft-watermark">مسودة للمعاينة · لم يتم إكمال الزيارة</p>
+                )}
+                <p>
+                  تاريخ الكشف:{' '}
+                  {printVisit ? date(printVisit.completedAt || printVisit.createdAt) : ''}
+                </p>
+                {(legacyText || !document?.original?.items.length) && (
+                  <div
+                    className={`prescription-content ${document?.original?.items.length ? 'structured-legacy-text' : ''}`}
+                  >
+                    {legacyText ||
+                      (!document?.original?.items.length
+                        ? 'لا توجد وصفة نصية مسجّلة لهذه الزيارة.'
+                        : '')}
+                  </div>
+                )}
+                {!!document?.original?.items.length && (
+                  <section>
+                    <h3>الوصفة المنظمة الأصلية</h3>
+                    <PrescriptionLines items={document.original.items} />
+                  </section>
+                )}
+                {document?.changes
+                  .filter((c) => c.kind === 'correction')
+                  .map((c) => (
+                    <section className="print-correction" key={c.id}>
+                      <h3>
+                        تصحيح مستقل للوصفة · {c.actorName} · {date(c.createdAt)}
+                      </h3>
+                      <p>سبب التصحيح: {c.reason}</p>
+                      <PrescriptionLines items={c.items} />
+                    </section>
+                  ))}
+                {visit?.corrections.map((c) => (
+                  <div className="print-correction" key={c.id}>
+                    <b>
+                      تصحيح موثّق · {c.doctorName} · {date(c.createdAt)}
+                    </b>
+                    <p>{c.text}</p>
+                  </div>
+                ))}
+                <p>الطبيب: {printVisit?.doctorName}</p>
+              </>
+            )}
+            <footer>{clinic.printFooter}</footer>
+          </article>
+        )}
         <button
           className="button primary no-print"
-          disabled={!receipt && !visit?.completedAt}
+          disabled={!ready || (!receipt && !visit?.completedAt)}
           onClick={() => window.print()}
         >
           <Printer size={17} />
@@ -104,4 +175,5 @@ export default function PrintSheet({
       </section>
     </div>
   );
+  return mounted ? createPortal(sheet, window.document.body) : sheet;
 }

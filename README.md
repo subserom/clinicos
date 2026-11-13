@@ -1,3 +1,5 @@
+Structured prescriptions, protected clinical orders/results and printing: [CLINICAL_DOCUMENTS.md](docs/CLINICAL_DOCUMENTS.md).
+
 Current finalization baseline and verification: [CLINICOS_FINALIZATION.md](docs/CLINICOS_FINALIZATION.md) — `feat/clinicos-finalization` (2026-11-13). Earlier delivery documents retain their historical scope and counts.
 
 جدول المراجعين والتسجيل والمواعيد والشريط الموحد: [RECEPTION_SCHEDULE.md](docs/RECEPTION_SCHEDULE.md).

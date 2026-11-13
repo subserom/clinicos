@@ -20,6 +20,9 @@ export const permissions = [
   'forms.edit',
   'forms.publish',
   'forms.use',
+  'prescriptions.manage',
+  'orders.manage',
+  'orders.dispatch',
   'finance.manage',
 ] as const;
 export type Permission = (typeof permissions)[number];

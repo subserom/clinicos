@@ -1,5 +1,7 @@
 # Specialty medical templates — نماذج الاختصاصات
 
+Current fifth increment: [structured prescriptions and clinical orders](CLINICAL_DOCUMENTS.md). The historical deferral statements below describe the preceding increment; prescriptions/orders now run inside the same ClinicOS workspace.
+
 Built on a1aa2cc in feat/clinicos-finalization. One engine, one doctor workspace, shared components. Eighteen published base templates in ten groups; fixed English keys and Arabic labels. None generates a diagnosis, dose, prescription, order, treatment decision or clinical recommendation. Existing prescription and step-five ordering scope are unchanged.
 
 ## جدول الاختصاصات والحقول الفعلية
