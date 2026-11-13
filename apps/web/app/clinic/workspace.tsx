@@ -384,7 +384,7 @@ export default function ClinicWorkspace({
               {screen === 'visits' && can('clinical.manage') && <VisitsPanel {...actions} />}
               {screen === 'accounts' && can('finance.manage') && <AccountsPanel {...actions} />}
               {screen === 'settings' &&
-                (can('settings.manage') ? (
+                (can('settings.manage') || (can('clinical.manage') && can('forms.view')) ? (
                   <ClinicSettings
                     {...actions}
                     organizationId={org}

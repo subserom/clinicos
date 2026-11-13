@@ -1,7 +1,10 @@
 'use client';
+import { nextPatient } from './visit-actions';
+import VisitHistoryDialog from './visit-history-dialog';
+import PatientContext from './patient-context';
 import VisitMedicalFormPanel from './forms/renderer';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Save, Check, Printer, ChevronDown, X } from 'lucide-react';
+import { Save, Check, Printer, ChevronDown } from 'lucide-react';
 import {
   type Actions,
   type Visit,
@@ -58,6 +61,7 @@ export default function VisitEditor(
     [item, setItem] = useState(''),
     [quantity, setQuantity] = useState(1),
     [reload, setReload] = useState(0);
+  const formSave = useRef<null | (() => Promise<void>)>(null);
   const latest = useRef<Draft>(empty),
     version = useRef(0),
     changes = useRef(0),
@@ -132,7 +136,7 @@ export default function VisitEditor(
             setStatus(changes.current === sequence ? 'saved' : 'pending');
             lastResult = result;
           } catch (e) {
-            setStatus('error');
+            setStatus((e as { status?: number }).status === 409 ? 'conflict' : 'error');
             setError(describeError(e));
             throw e;
           }
@@ -257,7 +261,7 @@ export default function VisitEditor(
             <Panel
               title={visit.completedAt ? 'زيارة مكتملة · الأصل محفوظ' : 'الزيارة الحالية'}
               action={
-                <span className={`autosave save-${status}`} role="status">
+                <span className={`autosave save-${formDirty ? 'pending' : status}`} role="status">
                   {visit.completedAt
                     ? 'مكتملة'
                     : formDirty
@@ -268,7 +272,8 @@ export default function VisitEditor(
                             saving: 'جارٍ الحفظ…',
                             saved: 'تم الحفظ',
                             pending: 'تغييرات تنتظر الحفظ',
-                            error: 'تعذّر الحفظ',
+                            error: 'فشل الحفظ',
+                            conflict: 'تعارض بالإصدار',
                           } as Record<string, string>
                         )[status]}
                   {savedAt &&
@@ -278,12 +283,24 @@ export default function VisitEditor(
                 </span>
               }
             >
+              <p>
+                الطبيب: {visit.doctorName} · التاريخ: {date(visit.createdAt)} · حالة السجل:{' '}
+                {visit.completedAt ? 'مكتملة' : 'مسودة'}
+              </p>
               <div className="patient-banner">
                 <b>{visit.patient.name}</b>
                 <span>
                   <Age patient={visit.patient} />
                 </span>
                 <span>ملف {num(visit.patient.fileNumber)}</span>
+                <span>
+                  {visit.patient.phone || 'الهاتف غير مسجل'} ·{' '}
+                  {visit.patient.sex === 'male'
+                    ? 'ذكر'
+                    : visit.patient.sex === 'female'
+                      ? 'أنثى'
+                      : 'الجنس غير مسجل'}
+                </span>
                 <span className={`allergy-banner ${visit.health.allergyStatus}`}>{allergy}</span>
               </div>
               {visit.medicalForm &&
@@ -292,15 +309,77 @@ export default function VisitEditor(
                   <VisitMedicalFormPanel
                     api={a.api}
                     onDirtyChange={setFormDirty}
+                    registerSave={(save) => {
+                      formSave.current = save;
+                    }}
                     visitVersion={version.current}
                     savingOtherChanges={finalizing || status !== 'saved'}
                     visitId={visit.id}
                     completed={!!visit.completedAt || !a.can('forms.use')}
-                    onSaved={() => setReload((v) => v + 1)}
+                    onSaved={() => {
+                      return a
+                        .api<Visit>(`visits/${id}`)
+                        .then((v) => {
+                          if (v.version < version.current) return;
+                          version.current = v.version;
+                          const next = {
+                            ...latest.current,
+                            reason: v.reason,
+                            examination: v.examination,
+                            diagnosis: v.diagnosis,
+                            plan: v.plan,
+                            prescription: v.prescription,
+                            followUpDay: v.followUpDay,
+                            followUpPeriod: v.followUpPeriod,
+                          };
+                          latest.current = next;
+                          setDraft(next);
+                          setVisit(v);
+                          setSavedAt(v.updatedAt);
+                        })
+                        .catch((e) => setError(describeError(e)));
+                    }}
                   />
                 ) : (
                   <p>لا تملك صلاحية عرض النموذج الطبي لهذه الزيارة.</p>
                 ))}
+              <div className="clinic-actions">
+                <button
+                  className="button secondary"
+                  onClick={() =>
+                    document.querySelector<HTMLElement>('[aria-label="الوصفة"]')?.focus()
+                  }
+                >
+                  كتابة وصفة
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() =>
+                    document
+                      .querySelector<HTMLElement>('[aria-label="فترة المتابعة المطلوبة للسكرتير"]')
+                      ?.focus()
+                  }
+                >
+                  إضافة متابعة
+                </button>
+                {visit.completedAt && (
+                  <button
+                    className="button primary"
+                    disabled={a.busy}
+                    onClick={() =>
+                      void a.run(async () => {
+                        const v = await nextPatient(
+                          a.api,
+                          a.can('forms.view') && a.can('forms.use'),
+                        );
+                        a.openVisit(v.id);
+                      })
+                    }
+                  >
+                    الانتقال للمريض التالي
+                  </button>
+                )}
+              </div>
               <fieldset
                 disabled={!!visit.completedAt || finalizing || formDirty}
                 className="visit-fields"
@@ -334,6 +413,32 @@ export default function VisitEditor(
                         onChange={(e) => change('followUpDay', e.target.value || null)}
                       />
                     </div>
+                  </>
+                )}
+                {visit.medicalForm && !visit.medicalForm.template.builtInKey && (
+                  <>
+                    <label className="field">
+                      <span>الوصفة</span>
+                      <textarea
+                        aria-label="الوصفة"
+                        maxLength={4000}
+                        rows={4}
+                        value={draft.prescription}
+                        onChange={(e) => change('prescription', e.target.value)}
+                      />
+                    </label>
+                    <Field
+                      label="فترة المتابعة المطلوبة للسكرتير"
+                      maxLength={120}
+                      value={draft.followUpPeriod}
+                      onChange={(e) => change('followUpPeriod', e.target.value)}
+                    />
+                    <Field
+                      label="يوم المتابعة المطلوب (اختياري)"
+                      type="date"
+                      value={draft.followUpDay || ''}
+                      onChange={(e) => change('followUpDay', e.target.value || null)}
+                    />
                   </>
                 )}
                 <h3>المواد المستهلكة داخل العيادة</h3>
@@ -413,7 +518,12 @@ export default function VisitEditor(
                     <button
                       className="button secondary"
                       disabled={finalizing}
-                      onClick={() => void save().catch(() => {})}
+                      onClick={() =>
+                        void (async () => {
+                          await formSave.current?.();
+                          await save();
+                        })().catch(() => {})
+                      }
                     >
                       <Save size={17} />
                       حفظ المسودة
@@ -424,7 +534,7 @@ export default function VisitEditor(
                   <Printer size={17} />
                   معاينة الوصفة
                 </button>
-                {status === 'error' && (
+                {(status === 'error' || status === 'conflict') && (
                   <button
                     className="text-button"
                     onClick={() => {
@@ -486,6 +596,7 @@ export default function VisitEditor(
         <aside>
           {visit && (
             <>
+              <PatientContext api={a.api} visit={visit} open={setPrevious} />
               <Panel title="ملخّص ملف المريض">
                 <h3>الحساسية</h3>
                 <p className={`allergy-banner ${visit.health.allergyStatus}`}>{allergy}</p>
@@ -527,42 +638,12 @@ export default function VisitEditor(
         />
       )}
       {previous && (
-        <div className="clinic-dialog-backdrop">
-          <section
-            className="clinic-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-label="تفاصيل آخر زيارة"
-          >
-            <div className="card-heading">
-              <h2>آخر زيارة · {date(previous.completedAt!)}</h2>
-              <button
-                className="icon-button"
-                aria-label="إغلاق آخر زيارة"
-                onClick={() => setPrevious(null)}
-              >
-                <X />
-              </button>
-            </div>
-            <p>مسودة الكشف الحالية باقية في الخلفية.</p>
-            {previous.medicalForm &&
-              !previous.medicalForm.template.builtInKey &&
-              a.can('forms.view') && (
-                <VisitMedicalFormPanel
-                  api={a.api}
-                  visitId={previous.id}
-                  completed
-                  onSaved={() => {}}
-                />
-              )}
-            {fields.map(([key, label]) => (
-              <div className="clinic-history-field" key={key}>
-                <h3>{label}</h3>
-                <p className="preserve-lines">{previous[key] || 'غير مسجّل'}</p>
-              </div>
-            ))}
-          </section>
-        </div>
+        <VisitHistoryDialog
+          api={a.api}
+          visit={previous}
+          canViewForm={a.can('forms.view')}
+          close={() => setPrevious(null)}
+        />
       )}
     </>
   );

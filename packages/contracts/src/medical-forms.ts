@@ -24,6 +24,7 @@ const base = {
   id: key,
   label,
   required: z.boolean().default(false),
+  hidden: z.boolean().optional(),
   description: z.string().max(500).optional(),
   legacyKey: z.enum(legacyKeys).optional(),
 };
@@ -118,6 +119,7 @@ export const medicalFormSchema = z
     for (const f of v.fields) {
       if (ids.has(f.id)) bad('Duplicate field ID');
       ids.add(f.id);
+      if (f.hidden && f.required) bad('Required fields cannot be hidden');
       if (f.legacyKey) {
         if (bindings.has(f.legacyKey)) bad('Duplicate legacy binding');
         bindings.add(f.legacyKey);

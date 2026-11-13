@@ -166,7 +166,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
     return route.continue();
   });
   await page.getByLabel('خطة العلاج', { exact: true }).fill('خطة تجريبية بعد تعذّر الاتصال');
-  await expect(page.locator('.autosave')).toContainText('تعذّر الحفظ', { timeout: 10000 });
+  await expect(page.locator('.autosave')).toContainText('فشل الحفظ', { timeout: 10000 });
   await expect(page.getByLabel('خطة العلاج', { exact: true })).toHaveValue(
     'خطة تجريبية بعد تعذّر الاتصال',
   );

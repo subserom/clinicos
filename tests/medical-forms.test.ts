@@ -304,6 +304,31 @@ describe('scoped medical forms API and persistence', () => {
       doctor,
     ).expect(403);
   });
+  it('persists only an authorized personal preference and scopes patient history', async () => {
+    const { assigned } = await custom();
+    await call('patch', root + '/medical-forms/preference', { assignmentId: assigned.id }).expect(
+      200,
+    );
+    expect(
+      (await call('get', root + '/medical-forms/preference').expect(200)).body.assignmentId,
+    ).toBe(assigned.id);
+    await call('patch', root + '/medical-forms/preference', { assignmentId: randomUUID() }).expect(
+      404,
+    );
+    await call('get', root + '/medical-forms/preference', undefined, secretary).expect(403);
+    const x = await visit(false);
+    const h = (await call('get', x.base + '/visits/' + x.v.id + '/patient-history').expect(200))
+      .body;
+    expect(h.total).toBe(1);
+    expect(h.rows[0].id).toBe(x.v.id);
+    await call(
+      'get',
+      x.base + '/visits/' + x.v.id + '/patient-history',
+      undefined,
+      secretary,
+    ).expect(403);
+    await call('get', root + '/visits/' + x.v.id + '/patient-history').expect(404);
+  });
   it('rejects invalid JSON schema, stale draft edits and modifications of published versions', async () => {
     await call('post', root + '/medical-forms/templates', {
       name: 'Bad',

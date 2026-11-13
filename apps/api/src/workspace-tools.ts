@@ -101,6 +101,9 @@ export class WorkspaceToolsController {
         tables.medicalFormAssignment = await tx.medicalFormAssignment.findMany({
           where: { organizationId: org },
         });
+        tables.medicalFormPreference = await tx.medicalFormPreference.findMany({
+          where: { organizationId: org },
+        });
         tables.visitMedicalForm = await tx.visitMedicalForm.findMany({
           where: { organizationId: org },
         });

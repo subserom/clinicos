@@ -1,5 +1,6 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useId, useEffect } from 'react';
+import { useFormDraft } from './use-form-draft';
 import {
   type MedicalField,
   type MedicalFormDefinition,
@@ -7,7 +8,7 @@ import {
   vitalMetrics,
   generalTemplateId,
 } from '../../../../../packages/contracts/src/medical-forms';
-import { type Api, ErrorBox, describeError } from '../shared';
+import { type Api, ErrorBox } from '../shared';
 type Attachment = { id: string; filename: string };
 export function MedicalFormRenderer({
   definition,
@@ -15,28 +16,39 @@ export function MedicalFormRenderer({
   onChange,
   disabled = false,
   attachments = [],
+  clinicalActionsSeparate = false,
 }: {
   definition: MedicalFormDefinition;
   values: MedicalValues;
   onChange: (v: MedicalValues) => void;
   disabled?: boolean;
   attachments?: Attachment[];
+  clinicalActionsSeparate?: boolean;
 }) {
   const prefix = useId();
   return (
     <div className="form" aria-label={definition.title}>
-      {definition.fields.map((f) => (
-        <div key={f.id}>
-          {render(
-            f,
-            values[f.id],
-            (v) => onChange({ ...values, [f.id]: v }),
-            disabled,
-            attachments,
-            prefix + '-' + f.id,
-          )}
-        </div>
-      ))}
+      {definition.fields
+        .filter(
+          (f) =>
+            !f.hidden &&
+            !(
+              clinicalActionsSeparate &&
+              ['prescription', 'followUpDay', 'followUpPeriod'].includes(f.legacyKey || '')
+            ),
+        )
+        .map((f) => (
+          <div key={f.id}>
+            {render(
+              f,
+              values[f.id],
+              (v) => onChange({ ...values, [f.id]: v }),
+              disabled,
+              attachments,
+              prefix + '-' + f.id,
+            )}
+          </div>
+        ))}
     </div>
   );
 }
@@ -348,17 +360,6 @@ function render(
       );
   }
 }
-type Loaded = {
-  form: {
-    templateId: string;
-    definitionSnapshot: MedicalFormDefinition;
-    values: MedicalValues;
-    revision: number;
-  };
-  visitVersion: number;
-  completed: boolean;
-  attachments: Attachment[];
-};
 export default function VisitMedicalFormPanel({
   api,
   visitId,
@@ -367,111 +368,99 @@ export default function VisitMedicalFormPanel({
   onDirtyChange,
   savingOtherChanges = false,
   visitVersion,
+  registerSave,
 }: {
   api: Api;
   visitId: string;
   completed: boolean;
-  onSaved: () => void;
+  onSaved: () => void | Promise<void>;
   onDirtyChange?: (dirty: boolean) => void;
   savingOtherChanges?: boolean;
   visitVersion?: number;
+  registerSave?: (save: (() => Promise<void>) | null) => void;
 }) {
-  const [data, setData] = useState<Loaded>(),
-    [values, setValues] = useState<MedicalValues>({}),
-    [error, setError] = useState(''),
-    [busy, setBusy] = useState(false);
-  const load = async () => {
-    try {
-      const v = await api<Loaded>(`visits/${visitId}/medical-form`);
-      setData(v);
-      setValues(v.form.values);
-      setError('');
-      onDirtyChange?.(false);
-    } catch (e) {
-      setError(describeError(e));
-    }
-  };
+  const draft = useFormDraft(api, visitId, completed, visitVersion, onSaved, onDirtyChange);
+  const { data, values, status, error, remote } = draft;
   useEffect(() => {
-    let alive = true;
-    onDirtyChange?.(!completed);
-    void api<Loaded>(`visits/${visitId}/medical-form`)
-      .then((v) => {
-        if (alive) {
-          setData(v);
-          setValues(v.form.values);
-          setError('');
-          onDirtyChange?.(false);
-        }
-      })
-      .catch((e) => {
-        if (alive) setError(describeError(e));
-      });
-    return () => {
-      alive = false;
-    };
-  }, [api, visitId, onDirtyChange]);
+    registerSave?.(draft.save);
+    return () => registerSave?.(null);
+  }, [registerSave, draft.save]);
   if (data?.form.templateId === generalTemplateId) return null;
   return (
     <section className="dynamic-medical-form">
       <h3>{data?.form.definitionSnapshot.title || 'النموذج الطبي'}</h3>
+      <p role="status">
+        {
+          {
+            loading: 'جارٍ تحميل النموذج…',
+            pending: 'تغييرات معلقة — لم يؤكد الخادم حفظها بعد',
+            saving: 'جارٍ الحفظ…',
+            saved: 'تم الحفظ',
+            error: 'فشل الحفظ — تغييراتك باقية في هذه الصفحة',
+            conflict: 'تعارض بالإصدار — لم نستبدل تعديل التبويب الآخر',
+          }[status]
+        }
+      </p>
+      {draft.recovered && (
+        <p className="notice">
+          استُرجعت آخر مسودة أكد الخادم حفظها. كانت هناك تغييرات معلقة قبل التحديث؛ راجع السجل قبل
+          المتابعة.
+        </p>
+      )}
       <ErrorBox message={error} />
       {data && (
         <MedicalFormRenderer
+          clinicalActionsSeparate
           definition={data.form.definitionSnapshot}
           values={values}
-          onChange={(v) => {
-            setValues(v);
-            onDirtyChange?.(true);
-          }}
-          disabled={completed || busy || savingOtherChanges}
+          onChange={draft.change}
+          disabled={
+            completed || status === 'loading' || savingOtherChanges || status === 'conflict'
+          }
           attachments={data.attachments}
         />
+      )}
+      {remote && (
+        <details>
+          <summary>مراجعة النسخة المحفوظة في الخادم</summary>
+          <MedicalFormRenderer
+            definition={remote.form.definitionSnapshot}
+            values={remote.form.values}
+            onChange={() => {}}
+            disabled
+            attachments={remote.attachments}
+          />
+        </details>
       )}
       <div className="clinic-actions">
         {!completed && data && (
           <button
             type="button"
-            disabled={busy || savingOtherChanges}
             className="button primary"
-            onClick={async () => {
-              setBusy(true);
-              onDirtyChange?.(true);
-              setError('');
-              try {
-                const r = await api<{ form: Loaded['form']; visitVersion: number }>(
-                  `visits/${visitId}/medical-form`,
-                  {
-                    revision: data.form.revision,
-                    visitVersion: visitVersion ?? data.visitVersion,
-                    values,
-                  },
-                  'PATCH',
-                );
-                setData({ ...data, ...r });
-                onDirtyChange?.(false);
-                onSaved();
-              } catch (e) {
-                setError(describeError(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
+            disabled={status === 'loading' || savingOtherChanges || status === 'conflict'}
+            onClick={() => void draft.save()}
           >
-            حفظ النموذج الطبي
+            {status === 'error' ? 'إعادة محاولة الحفظ' : 'حفظ النموذج الطبي'}
           </button>
         )}
         <button
           type="button"
-          disabled={busy}
           className="button secondary"
-          onClick={() => void load()}
+          disabled={status === 'saving'}
+          onClick={draft.acceptRemote}
         >
           إعادة تحميل النموذج
         </button>
+        {!data && (
+          <button className="button secondary" onClick={() => void draft.load()}>
+            إعادة المحاولة
+          </button>
+        )}
       </div>
       {!completed && (
         <small>
-          احفظ إجابات النموذج قبل إكمال الزيارة. إعادة التحميل تستبدل التعديلات غير المحفوظة.
+          الحفظ تلقائي. عند التعارض راجع نسخة الخادم قبل إعادة تحميلها؛ التحديث يسترجع آخر مسودة
+          مؤكدة، وقد تفقد التعديلات المعلقة إذا تجاهلت تنبيه المغادرة.
         </small>
       )}
     </section>

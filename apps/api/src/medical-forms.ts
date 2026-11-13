@@ -93,6 +93,60 @@ export class MedicalFormsController {
     }
     return t;
   }
+  @Get('medical-forms/preference') async preference(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    const a = await this.scope(r, o, b, 'forms.view');
+    return (
+      (await this.db.medicalFormPreference.findUnique({
+        where: { userId_branchId: { userId: a.user.id, branchId: b } },
+      })) || { assignmentId: null }
+    );
+  }
+  @Patch('medical-forms/preference') async savePreference(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Body() body: unknown,
+  ) {
+    const a = await this.scope(r, o, b, 'forms.use');
+    const v = parse(z.strictObject({ assignmentId: z.uuid().nullable() }), body);
+    return this.locked(b, async (tx) => {
+      if (v.assignmentId) await usableAssignment(tx, o, b, v.assignmentId, a.user.id);
+      return tx.medicalFormPreference.upsert({
+        where: { userId_branchId: { userId: a.user.id, branchId: b } },
+        create: { userId: a.user.id, organizationId: o, branchId: b, ...v },
+        update: v,
+      });
+    });
+  }
+  @Get('visits/:id/patient-history') async patientHistory(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+    @Query('page') page?: string,
+  ) {
+    await this.clinical.scope(r, o, b, 'clinical.manage');
+    parse(z.uuid(), id);
+    const p = parse(z.coerce.number().int().min(1).max(10000).default(1), page);
+    const visit = await this.db.visit.findFirst({ where: { id, organizationId: o, branchId: b } });
+    if (!visit) throw new NotFoundException();
+    const where = { organizationId: o, branchId: b, patientId: visit.patientId };
+    return {
+      total: await this.db.visit.count({ where }),
+      page: p,
+      rows: await this.db.visit.findMany({
+        where,
+        select: { id: true, createdAt: true, completedAt: true, diagnosis: true, doctorName: true },
+        orderBy: { createdAt: 'desc' },
+        skip: (p - 1) * 10,
+        take: 10,
+      }),
+    };
+  }
   @Get('medical-forms/templates') async templates(
     @Req() r: Request,
     @Param('org') o: string,

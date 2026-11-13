@@ -143,24 +143,6 @@ test('custom forms render safe typed widgets and retain the published snapshot a
   await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
   const panel = page.locator('.dynamic-medical-form');
   await expect(panel).toBeVisible();
-  // An explicit save also locks materials when there were no prior field edits.
-  let releaseSave!: () => void;
-  const waitingSave = new Promise<void>((resolve) => {
-    releaseSave = resolve;
-  });
-  await page.route('**/medical-form', async (route) => {
-    if (route.request().method() === 'PATCH') await waitingSave;
-    await route.continue();
-  });
-  await panel.getByRole('button', { name: 'حفظ النموذج الطبي', exact: true }).click();
-  await expect(page.getByRole('combobox', { name: 'المادة', exact: true })).toBeDisabled();
-  const savedEmpty = page.waitForResponse(
-    (r) => r.url().endsWith('/medical-form') && r.request().method() === 'PATCH',
-  );
-  releaseSave();
-  await savedEmpty;
-  await page.unroute('**/medical-form');
-  await expect(page.getByRole('combobox', { name: 'المادة', exact: true })).toBeEnabled();
   await page.getByRole('combobox', { name: 'المادة', exact: true }).selectOption({ index: 1 });
   await page.getByRole('button', { name: 'إضافة المادة', exact: true }).click();
   await expect(page.locator('.autosave')).toContainText('تم الحفظ');

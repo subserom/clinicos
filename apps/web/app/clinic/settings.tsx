@@ -1,4 +1,5 @@
 'use client';
+import TemplateManager from './forms/template-manager';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
 import DataExport from '../components/ui/data-export';
@@ -8,10 +9,27 @@ const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب
 export default function ClinicSettings(
   a: Actions & { organizationId: string; clinicOS: boolean; owner?: boolean },
 ) {
+  return (
+    <>
+      {a.can('clinical.manage') && a.can('forms.view') && <TemplateManager {...a} />}
+      {a.can('settings.manage') ? (
+        <GeneralSettings {...a} />
+      ) : (
+        <Panel title="الحساب والأمان">
+          <PasswordChange />
+        </Panel>
+      )}
+    </>
+  );
+}
+function GeneralSettings(
+  a: Actions & { organizationId: string; clinicOS: boolean; owner?: boolean },
+) {
   const { value: profile, error } = useLoad<Profile>(a.api, 'profile');
   return (
     <>
       <ErrorBox message={error} />
+
       {profile && (
         <SettingsForm key={profile.version} initial={profile} actions={a} clinicOS={a.clinicOS} />
       )}

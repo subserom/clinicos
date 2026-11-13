@@ -677,3 +677,11 @@ model VisitMedicalForm {
   @@unique([organizationId, branchId, visitId])
   @@index([organizationId, branchId])
 }
+
+model MedicalFormPreference {
+  userId String @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  assignmentId String? @db.Uuid
+  @@id([userId, branchId])
+}

@@ -214,6 +214,7 @@ export function describeError(error: unknown): string {
   const status = (error as { status?: number })?.status;
   const message = error instanceof Error ? error.message : '';
   const messages: Record<string, string> = {
+    'Invalid medical form schema': 'تعذر حفظ القالب: راجع أسماء الحقول والخيارات والحقول المطلوبة.',
     'احفظ النموذج الطبي قبل مغادرة الزيارة.': 'احفظ النموذج الطبي قبل مغادرة الزيارة.',
     'Invalid medical form answers': 'تحقق من قيم النموذج الطبي والحقول المطلوبة قبل الإكمال.',
     'Form changed, completed or uses legacy compatibility; reload':
