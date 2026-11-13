@@ -1,3 +1,4 @@
+import { requireTestDatabaseURL } from './test-database';
 import { effectivePeriods } from '../apps/api/src/system-access';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import request from 'supertest';
@@ -44,9 +45,7 @@ const get = (path: string, cookie = owner) =>
     .set('Cookie', cookie);
 const cookie = (res: request.Response) => res.headers['set-cookie'][0].split(';')[0];
 beforeAll(async () => {
-  if (!process.env.TEST_DATABASE_URL?.endsWith('_test'))
-    throw Error('Isolated test database required');
-  vi.stubEnv('DATABASE_URL', process.env.TEST_DATABASE_URL);
+  vi.stubEnv('DATABASE_URL', requireTestDatabaseURL());
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ORIGIN', 'http://localhost:3000');
   vi.stubEnv('COOKIE_SECURE', 'false');

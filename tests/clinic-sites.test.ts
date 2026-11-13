@@ -1,3 +1,4 @@
+import { requireTestDatabaseURL } from './test-database';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
 import request from 'supertest';
 import type { INestApplication } from '@nestjs/common';
@@ -20,8 +21,7 @@ const get = (path: string, cookie: string) =>
     .get('/api/' + path)
     .set('Cookie', cookie);
 beforeAll(async () => {
-  if (!process.env.TEST_DATABASE_URL?.endsWith('_test')) throw Error('Test database required');
-  vi.stubEnv('DATABASE_URL', process.env.TEST_DATABASE_URL);
+  vi.stubEnv('DATABASE_URL', requireTestDatabaseURL());
   vi.stubEnv('NODE_ENV', 'test');
   vi.stubEnv('APP_ORIGIN', 'http://localhost:3000');
   vi.stubEnv('COOKIE_SECURE', 'false');

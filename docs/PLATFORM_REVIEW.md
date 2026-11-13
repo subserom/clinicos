@@ -1,5 +1,7 @@
 # تسليم إدارة المنصّة والهوية الموحدة
 
+مستند تسليم تاريخي: وصف الثيمات وحالة PharmaOS وLabOS وClinicOS+ وأعداد الاختبارات أدناه تخص تلك المرحلة، وليست وصف الحالة الحالية. نُفذت مساحات الأنظمة لاحقاً؛ راجع [SPECIALIST_WORKSPACES.md](SPECIALIST_WORKSPACES.md) و[CLINICOS_PLUS.md](CLINICOS_PLUS.md). خط الأساس والفحوص الحالية في [CLINICOS_FINALIZATION.md](CLINICOS_FINALIZATION.md).
+
 التنفيذ داخل مستودع `subserom/clinicos` وعلى الفرع `feat/clinic-workflows`، بدون دمج أو نشر أو بنية مدفوعة.
 
 ## الملفات الأساسية

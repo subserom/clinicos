@@ -51,6 +51,18 @@ Prefix: `/api/organizations/:organizationId/clinic/:branchId`. Every route resol
 | `expenses`, `expenses/:id/payments`, `inventory` | POST liability / keyed payment / atomic stock purchase              | finance.manage  |
 | `overview`                                       | GET 1/7/30 days, Baghdad calendar aggregates                        | clinical.manage |
 
+### Reception schedule additions
+
+Within the same scoped clinic prefix:
+
+| Method/path | Behavior | Permission |
+| --- | --- | --- |
+| GET `schedule?day=&q=&status=&page=` | Ten rows/page, filtered total, daily metrics and clinic hours | `queue.manage` |
+| GET `patient-search?q=` | Minimal identity lookup for booking; no clinical or registration notes | `queue.manage` |
+| POST `reception-bookings` | One UUID request key, an existing patient ID or new patient, and booking data; atomic registration/booking and replay protection | `queue.manage`; new patient also requires `patients.manage` |
+
+A scheduled appointment stores Baghdad-local `appointmentTime` within clinic hours; a sequential booking omits it. An appointment alone does not record arrival. New registration supports recorded age in years/months, marital/employment status and administrative notes. Existing birth dates remain preserved. The `queue` endpoint remains compatible. See [RECEPTION_SCHEDULE.md](RECEPTION_SCHEDULE.md) for strict payload details and [CLINICOS_FINALIZATION.md](CLINICOS_FINALIZATION.md) for current verification.
+
 `POST /api/auth/change-password` verifies currentPassword/newPassword using the existing 4–12 policy, revokes every account session and clears the current cookie. It rejects temporary passwordless developer identities. Detailed strict request schemas: `packages/contracts/src/clinic.ts`. See [CLINIC_WORKFLOWS.md](CLINIC_WORKFLOWS.md) for retry rules, print behavior and limits.
 
 ## System-aware login and platform management

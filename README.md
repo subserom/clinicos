@@ -1,3 +1,5 @@
+Current finalization baseline and verification: [CLINICOS_FINALIZATION.md](docs/CLINICOS_FINALIZATION.md) — `feat/clinicos-finalization` (2026-11-13). Earlier delivery documents retain their historical scope and counts.
+
 جدول المراجعين والتسجيل والمواعيد والشريط الموحد: [RECEPTION_SCHEDULE.md](docs/RECEPTION_SCHEDULE.md).
 
 ملاحظات الواجهات المشتركة، تصدير البيانات وشاشات الانتظار: [ALL_SYSTEMS_NOTES.md](docs/ALL_SYSTEMS_NOTES.md).
@@ -86,7 +88,7 @@ After schema changes: generate a new SQL migration with `npx prisma migrate diff
 
 ### Synthetic demonstration data
 
-Use a separate database ending in `_demo`, apply migrations to it, then set `DEMO_SEED=true`, `DEMO_PASSWORD` (4–12 characters, entered privately), and run `npm run db:seed`. It creates two synthetic organizations (solo clinic and multispecialty center), branches, owners and one branch-scoped receptionist. Repeating the seed preserves existing demo accounts. Usernames: `solo.owner`, `center.owner`, `receptionist`. Password is the one you supplied; nothing is printed or committed. Clinical/financial demo records are deferred with those modules.
+Use a separate database ending in `_demo`, apply migrations to it, then set `DEMO_SEED=true`, `DEMO_PASSWORD` (4–12 characters, entered privately), and run `npm run db:seed`. It creates two synthetic organizations (solo clinic and multispecialty center), branches, owners and one branch-scoped receptionist. Repeating the seed preserves existing demo accounts. Usernames: `solo.owner`, `center.owner`, `receptionist`. Password is the one you supplied; nothing is printed or committed. This seed creates organization/account fixtures only; enter synthetic clinical and financial records through the existing workspaces.
 
 ### Platform access
 
@@ -103,7 +105,7 @@ An operator with database access may set `PLATFORM_ADMIN_BOOTSTRAP=true` and run
 
 ## Remaining work
 
-Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical expansion and interoperability; refunds and ledger reversals; subscriptions; large private files; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.
+Password recovery, email verification/delivery, MFA, staff profile editing and ownership transfer; clinical expansion and interoperability; refunds and ledger reversals; large private files; advanced modules and patient portal. Backup restoration and production security/legal reviews remain required. The feature branch has been pushed to GitHub; PR prerequisites and browser access are documented in REVIEW.md. No public deployment or environment publication was performed by this review task.
 
 ClinicOS+ uses the [medical-complex workspace](docs/CLINICOS_PLUS.md) with shared reception, scoped doctor/department workspaces and the nine management screens.
 
