@@ -74,7 +74,7 @@ export class ClinicReportsController {
       }),
       csv = reportCSV(data, kind),
       filename = `clinicos-${kind}-${q.from}-${q.to}.csv`;
-    await audit(this.clinical.db, o, a.user.id, 'clinic.report.exported', b);
+    await audit(this.clinical.db, o, a.user.id, 'clinic.report.exported', b, { branchId: b });
     res.setHeader('Cache-Control', 'no-store');
     if (format === 'json') return res.json({ filename, csv });
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');

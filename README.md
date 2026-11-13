@@ -1,3 +1,5 @@
+Current V1 hardening, storage configuration, complete verification and demo/production gates: [CLINICOS_V1_HARDENING.md](docs/CLINICOS_V1_HARDENING.md).
+
 ClinicOS cash/activity reports, safe CSV and personal result notifications: [CLINIC_REPORTS_NOTIFICATIONS.md](docs/CLINIC_REPORTS_NOTIFICATIONS.md).
 
 Structured prescriptions, protected clinical orders/results and printing: [CLINICAL_DOCUMENTS.md](docs/CLINICAL_DOCUMENTS.md).
@@ -81,6 +83,14 @@ CHROMIUM_PATH=/usr/bin/chromium npm run test:e2e
 ```
 
 The browser tests provision synthetic clients through the administrator endpoint in the database used by the running API. Set DATABASE_URL for the browser-test process to that same disposable database, whose name must end in `_demo` or `_test`. CI config supplies an isolated PostgreSQL service and runs the real API, builds and desktop/mobile flows.
+
+The V1 journey additionally runs on an iPad Mini viewport. The fresh-migration test creates and drops **only its own randomly named local `_test` database**; the test database role needs local `CREATEDB` for this check. Do not grant that capability to a production application role.
+
+### Private attachments and synthetic V1 demo
+
+New ordinary clinical attachments store metadata/checksum in PostgreSQL and bytes in a private local directory during development. Production requires the S3 adapter and a private bucket; configure `ATTACHMENT_*` using `.env.example` and [the storage runbook](docs/CLINICOS_V1_HARDENING.md#storage-and-failure-consistency). Existing Base64 attachments remain readable; nothing is deleted or bulk migrated. The 18,000-byte limit and protected download routes remain. Restricted psychiatric file attachments remain deferred.
+
+`npm run demo:v1` requires `NODE_ENV=development`, `DEMO_SEED=true`, a local database ending `_demo`, and a caller-supplied `DEMO_PASSWORD` of 4–12 characters. It creates `v1.demo.owner` and a clearly named synthetic clinic with a specialty visit, partial receipt and expense payment. It never prints the password or changes existing accounts. A completed seed is safe to rerun; an incomplete synthetic seed is reported for inspection. Use `npm run demo:specialties` for the existing 18 specialty previews. These commands are for isolated synthetic databases only.
 
 ### Migrations and the cloud environment
 

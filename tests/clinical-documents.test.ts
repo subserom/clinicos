@@ -12,12 +12,15 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
 import PrescriptionLines from '../apps/web/app/clinic/prescription-lines';
 import PrintSheet from '../apps/web/app/clinic/print-sheet';
+import { LocalAttachmentStorage } from '../apps/api/src/storage/local';
+import { ClinicalService } from '../apps/api/src/clinic-service';
 let app: INestApplication,
   s: ClinicService,
   owner: string,
   other: string,
   doctor: string,
   secretary: string,
+  noPermission: string,
   org: string,
   branch: string,
   doctorId: string;
@@ -152,7 +155,7 @@ beforeAll(async () => {
   const me = (await call('get', '/api/auth/me')).body;
   org = me.workspaces[0].id;
   branch = me.workspaces[0].branches[0].id;
-  for (const roleKey of ['doctor', 'receptionist']) {
+  for (const roleKey of ['doctor', 'receptionist', 'auditor']) {
     const u = await s.db.user.create({
       data: {
         name: 'Synthetic ' + roleKey,
@@ -181,7 +184,8 @@ beforeAll(async () => {
     if (roleKey === 'doctor') {
       doctor = cookie;
       doctorId = u.id;
-    } else secretary = cookie;
+    } else if (roleKey === 'receptionist') secretary = cookie;
+    else noPermission = cookie;
   }
 });
 afterAll(async () => {
@@ -233,6 +237,156 @@ describe('strict clinical document contracts and print compatibility', () => {
   });
 });
 describe('scoped clinical documents and immutable history', () => {
+  it('downloads legacy and metadata-backed files through the same scoped routes, with idempotent uploads', async () => {
+    const x = await visit(),
+      y = await visit();
+    const bytes = Buffer.from('%PDF-1.4\nSynthetic protected attachment');
+    const body = {
+      filename: 'synthetic-private.pdf',
+      mime: 'application/pdf',
+      contentBase64: bytes.toString('base64'),
+      requestKey: key(),
+    };
+    const modern = (
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(201)
+    ).body;
+    const retry = (
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(201)
+    ).body;
+    expect(retry.id).toBe(modern.id);
+    await call('post', x.base + '/patients/' + x.p.id + '/attachments', {
+      ...body,
+      filename: 'changed.pdf',
+    }).expect(409);
+    const stored = await s.db.clinicalAttachment.findUniqueOrThrow({ where: { id: modern.id } });
+    expect(stored.contentBase64).toBeNull();
+    expect(stored.storageKind).toBe('local');
+    expect(stored.byteSize).toBe(bytes.length);
+    expect(stored.sha256).toHaveLength(64);
+    const legacy = await s.db.clinicalAttachment.create({
+      data: {
+        organizationId: org,
+        branchId: x.b.id,
+        patientId: x.p.id,
+        uploadedBy: doctorId,
+        filename: 'legacy.pdf',
+        mime: 'application/pdf',
+        contentBase64: bytes.toString('base64'),
+      },
+    });
+    await grant(x.b.id);
+    for (const row of [modern, legacy]) {
+      const path = x.base + '/attachments/' + row.id;
+      const json = (await call('get', path + '?format=json', undefined, doctor).expect(200)).body;
+      expect(Buffer.from(json.downloadBase64, 'base64')).toEqual(bytes);
+      const raw = await call('get', path, undefined, doctor).expect(200);
+      expect(raw.body).toEqual(bytes);
+      for (const cookie of [secretary, other, noPermission])
+        await call('get', path, undefined, cookie).expect(403);
+      await call('get', y.base + '/attachments/' + row.id).expect(404);
+      // A doctor in this organization but without permission for the other branch.
+      await call('get', y.base + '/attachments/' + row.id, undefined, doctor).expect(403);
+    }
+    expect(
+      (await s.db.clinicalAttachment.findUniqueOrThrow({ where: { id: legacy.id } })).contentBase64,
+    ).toBe(bytes.toString('base64'));
+    const exported = (await call('post', `/api/organizations/${org}/export`, {}).expect(201)).body;
+    for (const row of [modern, legacy])
+      expect(
+        exported.tables.clinicalAttachment.find((f: any) => f.id === row.id).contentBase64,
+      ).toBe(bytes.toString('base64'));
+    expect(
+      (await s.db.clinicalAttachment.findUniqueOrThrow({ where: { id: modern.id } })).contentBase64,
+    ).toBeNull();
+  });
+  it.each([false, true])(
+    'keeps storage consistent when transaction acknowledgement fails (committed=%s)',
+    async (committed) => {
+      const x = await visit(),
+        body = {
+          filename: 'synthetic-commit.pdf',
+          mime: 'application/pdf',
+          contentBase64: Buffer.from('%PDF-1.4\nSynthetic commit only').toString('base64'),
+          requestKey: key(),
+        };
+      const clinical = app.get(ClinicalService),
+        locked = clinical.locked.bind(clinical);
+      const spy = vi.spyOn(clinical, 'locked').mockImplementationOnce(async (branch, operation) => {
+        if (committed) await locked(branch, operation);
+        throw Error('Synthetic database acknowledgement failure');
+      });
+      try {
+        await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(503);
+      } finally {
+        spy.mockRestore();
+      }
+      expect(await s.db.clinicalAttachment.count({ where: { branchId: x.b.id } })).toBe(
+        committed ? 1 : 0,
+      );
+      const row = (
+        await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(201)
+      ).body;
+      await call('get', x.base + '/attachments/' + row.id + '?format=json').expect(200);
+      expect(await s.db.clinicalAttachment.count({ where: { branchId: x.b.id } })).toBe(1);
+    },
+  );
+  it('cleans partial uploads and verification failures before committing metadata; retries succeed and activity is metadata only', async () => {
+    const x = await visit(),
+      bytes = Buffer.from('%PDF-1.4\nSynthetic failure case');
+    const body = {
+      filename: 'sensitive-filename.pdf',
+      mime: 'application/pdf',
+      contentBase64: bytes.toString('base64'),
+      requestKey: key(),
+    };
+    const put = LocalAttachmentStorage.prototype.put;
+    let failedKey = '';
+    const spy = vi
+      .spyOn(LocalAttachmentStorage.prototype, 'put')
+      .mockImplementationOnce(async function (this: LocalAttachmentStorage, k, b, mime) {
+        failedKey = k;
+        await put.call(this, k, b, mime);
+        throw Error('Synthetic provider disconnect after writing');
+      });
+    try {
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(503);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await s.db.clinicalAttachment.count({ where: { branchId: x.b.id } })).toBe(0);
+    const storage = (await import('../apps/api/src/storage')).attachmentStorage('local');
+    await expect(storage.get(failedKey)).rejects.toThrow();
+    const corrupt = vi
+      .spyOn(LocalAttachmentStorage.prototype, 'get')
+      .mockResolvedValueOnce(Buffer.from('corrupt'));
+    try {
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(503);
+    } finally {
+      corrupt.mockRestore();
+    }
+    expect(await s.db.clinicalAttachment.count({ where: { branchId: x.b.id } })).toBe(0);
+    const row = (
+      await call('post', x.base + '/patients/' + x.p.id + '/attachments', body).expect(201)
+    ).body;
+    await call('get', x.base + '/attachments/' + row.id + '?format=json').expect(200);
+    const events = await s.db.auditLog.findMany({
+      where: { organizationId: org, branchId: x.b.id, action: { startsWith: 'attachment.' } },
+    });
+    expect(events.map((e) => e.outcome).sort()).toEqual([
+      'failure',
+      'failure',
+      'success',
+      'success',
+    ]);
+    for (const event of events) {
+      expect(event.actorId).toBe((await call('get', '/api/auth/me')).body.user.id);
+      expect(event.targetId).toBeTruthy();
+      expect(event.createdAt).toBeInstanceOf(Date);
+      expect(JSON.stringify(event)).not.toMatch(
+        /sensitive-filename|Synthetic failure|contentBase64|provider disconnect/,
+      );
+    }
+  });
   it('freezes originals and print context at completion, appends corrections and rejects concurrent stale/replayed content', async () => {
     const x = await visit(),
       items = [item()],
@@ -369,6 +523,27 @@ describe('scoped clinical documents and immutable history', () => {
         'status.changed',
       ]);
       expect(read.events.at(-1).after.doctorComment).toBe('راجعت النتيجة الصناعية');
+      const activity = await s.db.auditLog.findMany({
+        where: { organizationId: org, branchId: x.b.id },
+      });
+      for (const action of [
+        'clinical_order.created',
+        'clinical_order.draft.edited',
+        'clinical_order.result.received',
+      ])
+        expect(
+          activity.some(
+            (e) =>
+              e.action === action &&
+              e.outcome === 'success' &&
+              !!e.actorId &&
+              !!e.targetId &&
+              !!e.createdAt,
+          ),
+        ).toBe(true);
+      expect(JSON.stringify(activity)).not.toMatch(
+        /نتيجة صناعية|تعليق الطبيب|تفاصيل مصححة|راجعت النتيجة|وصفة نصية/,
+      );
       await expect(
         s.db.clinicalOrderResult.update({
           where: { id: read.results[0].id },

@@ -164,6 +164,7 @@ export const stockSchema = z
   })
   .refine((v) => v.paid <= v.quantity * v.unitCost && v.quantity * v.unitCost <= 1000000000);
 export const attachmentSchema = z.strictObject({
+  requestKey: z.uuid().optional(),
   filename: label,
   mime: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
   contentBase64: z

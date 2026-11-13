@@ -206,7 +206,7 @@ export class MedicalFormsController {
           createdBy: a.user.id,
         },
       });
-      await audit(tx, o, a.user.id, 'medical_form.created', t.id);
+      await audit(tx, o, a.user.id, 'medical_form.created', t.id, { branchId: b });
       return { ...t, version };
     });
   }
@@ -245,7 +245,7 @@ export class MedicalFormsController {
           createdBy: a.user.id,
         },
       });
-      await audit(tx, o, a.user.id, 'medical_form.cloned', t.id);
+      await audit(tx, o, a.user.id, 'medical_form.cloned', t.id, { branchId: b });
       return { ...t, version };
     });
   }
@@ -294,7 +294,7 @@ export class MedicalFormsController {
           createdBy: a.user.id,
         },
       });
-      await audit(tx, o, a.user.id, 'medical_form.version.created', row.id);
+      await audit(tx, o, a.user.id, 'medical_form.version.created', row.id, { branchId: b });
       return row;
     });
   }
@@ -339,7 +339,7 @@ export class MedicalFormsController {
         where: { id },
         data: { definition: asJson(v.definition), revision: { increment: 1 } },
       });
-      await audit(tx, o, a.user.id, 'medical_form.version.updated', id);
+      await audit(tx, o, a.user.id, 'medical_form.version.updated', id, { branchId: b });
       return next;
     });
   }
@@ -371,7 +371,7 @@ export class MedicalFormsController {
         where: { id },
         data: { status: 'published', publishedAt: new Date(), revision: { increment: 1 } },
       });
-      await audit(tx, o, a.user.id, 'medical_form.version.published', id);
+      await audit(tx, o, a.user.id, 'medical_form.version.published', id, { branchId: b });
       return next;
     });
   }
@@ -455,7 +455,7 @@ export class MedicalFormsController {
       const row = await tx.medicalFormAssignment.create({
         data: { ...v, organizationId: o, branchId: b, templateId: version.templateId },
       });
-      await audit(tx, o, a.user.id, 'medical_form.assigned', row.id);
+      await audit(tx, o, a.user.id, 'medical_form.assigned', row.id, { branchId: b });
       return row;
     });
   }
@@ -484,7 +484,7 @@ export class MedicalFormsController {
         where: { id },
         data: { ...data, revision: { increment: 1 } },
       });
-      await audit(tx, o, a.user.id, 'medical_form.assignment.updated', id);
+      await audit(tx, o, a.user.id, 'medical_form.assignment.updated', id, { branchId: b });
       return row;
     });
   }
@@ -646,7 +646,7 @@ export class MedicalFormsController {
         where: { id: form.id },
         data: { values: asJson(values), revision: { increment: 1 }, updatedBy: a.user.id },
       });
-      await audit(tx, o, a.user.id, 'medical_form.answers.updated', id);
+      await audit(tx, o, a.user.id, 'medical_form.answers.updated', id, { branchId: b });
       return { form: saved, visitVersion: updated.version };
     });
   }

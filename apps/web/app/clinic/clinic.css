@@ -8,6 +8,14 @@
   font-family: var(--signin-arabic), Arial, sans-serif;
   line-height: 1.7;
 }
+/* Preserve the green palette while keeping small light-theme labels readable. */
+html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
+  --muted: #596653;
+}
+.clinic-shell :is(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
 .clinic-sidebar {
   position: fixed;
   inset-block: 0;
@@ -49,7 +57,7 @@
 }
 .clinic-identity span,
 .clinic-identity small {
-  color: var(--border);
+  color: var(--muted);
   font-size: var(--type-caption);
 }
 .clinic-identity b {
@@ -98,7 +106,7 @@
   margin-top: auto;
 }
 .clinic-logout {
-  color: var(--border);
+  color: var(--muted);
 }
 .clinic-main {
   margin-inline-start: 220px;

@@ -190,7 +190,7 @@ export class ClinicSitesController {
         }
       }
       await tx.organization.update({ where: { id }, data: { clinicMode: input.mode } });
-      await audit(tx, id, user.id, 'clinic.site.created', branch.id);
+      await audit(tx, id, user.id, 'clinic.site.created', branch.id, { branchId: branch.id });
       return { id: branch.id, mode: input.mode };
     });
   }
@@ -243,7 +243,7 @@ export class ClinicSitesController {
         });
       }
       await tx.organization.update({ where: { id }, data: { clinicMode: 'separate' } });
-      await audit(tx, id, user.id, 'clinic.sites.split', keeper.id);
+      await audit(tx, id, user.id, 'clinic.sites.split', keeper.id, { branchId: keeper.id });
       return { keeperId: keeper.id, siteIds: ids };
     });
   }

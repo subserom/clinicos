@@ -55,11 +55,11 @@ Prefix: `/api/organizations/:organizationId/clinic/:branchId`. Every route resol
 
 Within the same scoped clinic prefix:
 
-| Method/path | Behavior | Permission |
-| --- | --- | --- |
-| GET `schedule?day=&q=&status=&page=` | Ten rows/page, filtered total, daily metrics and clinic hours | `queue.manage` |
-| GET `patient-search?q=` | Minimal identity lookup for booking; no clinical or registration notes | `queue.manage` |
-| POST `reception-bookings` | One UUID request key, an existing patient ID or new patient, and booking data; atomic registration/booking and replay protection | `queue.manage`; new patient also requires `patients.manage` |
+| Method/path                          | Behavior                                                                                                                         | Permission                                                  |
+| ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| GET `schedule?day=&q=&status=&page=` | Ten rows/page, filtered total, daily metrics and clinic hours                                                                    | `queue.manage`                                              |
+| GET `patient-search?q=`              | Minimal identity lookup for booking; no clinical or registration notes                                                           | `queue.manage`                                              |
+| POST `reception-bookings`            | One UUID request key, an existing patient ID or new patient, and booking data; atomic registration/booking and replay protection | `queue.manage`; new patient also requires `patients.manage` |
 
 A scheduled appointment stores Baghdad-local `appointmentTime` within clinic hours; a sequential booking omits it. An appointment alone does not record arrival. New registration supports recorded age in years/months, marital/employment status and administrative notes. Existing birth dates remain preserved. The `queue` endpoint remains compatible. See [RECEPTION_SCHEDULE.md](RECEPTION_SCHEDULE.md) for strict payload details and [CLINICOS_FINALIZATION.md](CLINICOS_FINALIZATION.md) for current verification.
 
@@ -97,7 +97,6 @@ Bodies use the strict Zod contracts in `packages/contracts/src/platform.ts`. Per
 
 Clinic-scoped templates, immutable published versions, assignments and visit answers are documented in [DYNAMIC_MEDICAL_FORMS.md](DYNAMIC_MEDICAL_FORMS.md), including permissions, strict payloads, revision handling and legacy compatibility. Existing queue start/call-next accepts optional `formAssignmentId`.
 
-
 ## ClinicOS structured prescriptions and clinical orders
 
 See [CLINICAL_DOCUMENTS.md](CLINICAL_DOCUMENTS.md#api) for the complete request
@@ -106,7 +105,6 @@ state transitions, idempotency and late-result semantics. Routes are under
 `/api/organizations/:org/clinic/:branch/visits/:visit` and are ClinicOS-only.
 Existing legacy Visit prescription, corrections and print behavior are retained.
 
-
 ## ClinicOS reports and personal notifications
 
 [CLINIC_REPORTS_NOTIFICATIONS.md](CLINIC_REPORTS_NOTIFICATIONS.md#api) documents
@@ -114,3 +112,19 @@ the shared cash-recognition calculations, exact period/method scope, clinical
 metrics, CSV contracts, personal notification state, authorization and migration.
 These report/notification routes are ClinicOS-only and reuse existing clinical
 order/result events. No external delivery integration was added.
+
+## Private clinical attachment compatibility (V1)
+
+Base: `/api/organizations/:org/clinic/:branch`. Both routes require active tenant and branch scope and `clinical.manage`; platform-owner identities are rejected. Patient identity is checked inside the selected branch before storage access. Existing shared clinic routes are preserved for compatibility.
+
+| Route                                | Contract                                                                                                                                                                             |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST `patients/:patient/attachments` | Strict `{filename,mime,contentBase64,requestKey?:UUID}`. PDF, PNG or JPEG with matching extension/signature; nonempty, at most 18,000 decoded bytes. Returns ID/name/MIME/time only. |
+| GET `attachments/:id`                | Authenticated binary attachment download with content disposition. Same route for old Base64 and new local/S3 objects.                                                               |
+| GET `attachments/:id?format=json`    | Existing `{downloadBase64,mime}` client transport; bytes are read from the selected backend after authorization.                                                                     |
+
+New rows persist storage kind, opaque key, byte size and SHA-256, with NULL database Base64. JSON/base64 HTTP transport remains compatible and bounded; it is not database file storage. Optional `requestKey` retries return the same file for identical patient/name/type/content; changed reuse returns 409. Storage/verification failure returns 503 and does not commit metadata for missing bytes. Invalid files return 400; unauthorized scope 403, scoped missing file 404. Psychiatric visit/result file linking remains rejected. No public bucket, presigned file API or external clinical integration was introduced.
+
+The existing owner-only organization JSON export remains portable: new object-backed files include their Base64 bytes in the **response**, read through the same scoped download service; PostgreSQL remains metadata-only. A missing/unavailable object fails export instead of returning an incomplete backup. Existing psychiatric-read authorization remains enforced before export.
+
+Activity now includes nullable `branchId` and `outcome` (`success`, `failure`, `denied`), alongside organization, actor, action, target and time. Scoped clinic mutations, form/document events, CSV export and attachment reads/failures supply branch context. Instrumentation records successful business events and storage failures; it does not claim a durable event for every HTTP denial. Activity never includes clinical text or filenames. Protected prescription/order change history is a separate clinical record.

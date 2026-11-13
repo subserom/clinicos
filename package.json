@@ -22,7 +22,8 @@
     "db:migrate:test": "node scripts/migrate-test.mjs",
     "demo:admin": "tsx scripts/create-demo-admin.ts",
     "demo:setup": "node scripts/setup-demo.mjs",
-    "demo:specialties": "tsx scripts/seed-specialty-demo.ts"
+    "demo:specialties": "tsx scripts/seed-specialty-demo.ts",
+    "demo:v1": "tsx scripts/seed-v1-demo.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "6.19.3",

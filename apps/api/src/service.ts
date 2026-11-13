@@ -32,8 +32,18 @@ export function audit(
   actorId: string,
   action: string,
   targetId: string,
+  context: { branchId?: string; outcome?: 'success' | 'failure' | 'denied' } = {},
 ) {
-  return tx.auditLog.create({ data: { organizationId, actorId, action, targetId } });
+  return tx.auditLog.create({
+    data: {
+      organizationId,
+      actorId,
+      action,
+      targetId,
+      branchId: context.branchId,
+      outcome: context.outcome || 'success',
+    },
+  });
 }
 export async function createOrganization(
   tx: Prisma.TransactionClient,

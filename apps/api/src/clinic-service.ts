@@ -1,11 +1,8 @@
-import {
-  financialSummary,
-  receiptFilter,
-  visibleVisits,
-  clinicalActivity,
-  readReport,
-} from './clinic-reporting-core';
-import { reportQuery } from '../../../packages/contracts/src/clinic-reports';
+import { contact } from './clinic-contact';
+import { ClinicSummaryService } from './clinic-summary-service';
+import { ClinicBillingService } from './clinic-billing-service';
+import { ClinicAttachmentService } from './clinic-attachments';
+import { createHash } from 'node:crypto';
 import { freezePrescription } from './clinical-documents-core';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
@@ -13,7 +10,6 @@ import {
   syncMedicalForm,
   validateMedicalCompletion,
 } from './medical-forms-core';
-import { createHash } from 'node:crypto';
 import { syncComplexPatient, syncComplexQueue } from './complex-sync';
 import {
   BadRequestException,
@@ -30,25 +26,9 @@ import { ClinicService, parse, audit } from './service';
 import { tenantAccess } from './system-access';
 import { authenticate } from './security';
 import * as c from '../../../packages/contracts/src/clinic';
-import { baghdadDay, addDays, dayStart, isOpenDay } from '../../../packages/config/src/clinic-time';
+import { baghdadDay, addDays, isOpenDay } from '../../../packages/config/src/clinic-time';
 import { ar, type TranslationKey } from '../../../packages/localization/src';
 
-const contact = {
-  id: true,
-  fileNumber: true,
-  name: true,
-  phone: true,
-  birthDate: true,
-  ageValue: true,
-  ageUnit: true,
-  ageRecordedOn: true,
-  maritalStatus: true,
-  occupation: true,
-  registrationNotes: true,
-  sex: true,
-  address: true,
-  createdAt: true,
-} as const;
 const defaults = {
   doctorName: '',
   specialty: '',
@@ -103,7 +83,7 @@ export class ClinicalService {
     if (!branch) throw new NotFoundException();
     return { user, member, branch, organizationId, branchId, system: tenant.system };
   }
-  private async locked<T>(branchId: string, operation: (tx: Tx) => Promise<T>): Promise<T> {
+  async locked<T>(branchId: string, operation: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.$transaction(
       async (tx) => {
         const location = await tx.branch.findUnique({
@@ -118,7 +98,7 @@ export class ClinicalService {
       { maxWait: 10000, timeout: 15000 },
     );
   }
-  private async config(branchId: string, tx: Tx = this.db) {
+  async config(branchId: string, tx: Tx = this.db) {
     const saved = await tx.clinicProfile.findUnique({ where: { branchId } });
     if (saved) return saved;
     const branch = await tx.branch.findUniqueOrThrow({
@@ -148,13 +128,13 @@ export class ClinicalService {
         : specialty,
     };
   }
-  private async patientIn(tx: Tx, branchId: string, id: string) {
+  async patientIn(tx: Tx, branchId: string, id: string) {
     parse(z.uuid(), id);
     const patient = await tx.patient.findFirst({ where: { branchId, id } });
     if (!patient) throw new NotFoundException();
     return patient;
   }
-  private async visitIn(tx: Tx, branchId: string, id: string) {
+  async visitIn(tx: Tx, branchId: string, id: string) {
     parse(z.uuid(), id);
     const visit = await tx.visit.findFirst({
       where: { branchId, id },
@@ -187,7 +167,7 @@ export class ClinicalService {
         create: { ...data, organizationId: org, branchId: branch, version: 1 },
         update: { ...data, version: { increment: 1 } },
       });
-      await audit(tx, org, actor.user.id, 'clinic.settings.updated', branch);
+      await audit(tx, org, actor.user.id, 'clinic.settings.updated', branch, { branchId: branch });
       return row;
     });
   }
@@ -276,6 +256,7 @@ export class ClinicalService {
         actor.user.id,
         id ? 'patient.contact.updated' : 'patient.created',
         row.id,
+        { branchId: branch },
       );
       const possibleDuplicates = await tx.patient.findMany({
         where: {
@@ -341,7 +322,7 @@ export class ClinicalService {
     await this.patientIn(this.db, branch, id);
     return this.locked(branch, async (tx) => {
       await tx.patient.update({ where: { id }, data });
-      await audit(tx, org, actor.user.id, 'patient.health.updated', id);
+      await audit(tx, org, actor.user.id, 'patient.health.updated', id, { branchId: branch });
       return { ok: true };
     });
   }
@@ -424,7 +405,7 @@ export class ClinicalService {
     if (followUp)
       await tx.followUp.update({ where: { id: followUp.id }, data: { bookedQueueId: row.id } });
     await syncComplexQueue(tx, org, branch, row);
-    await audit(tx, org, actorId, 'queue.booked', row.id);
+    await audit(tx, org, actorId, 'queue.booked', row.id, { branchId: branch });
     return row;
   }
   async booking(req: Request, org: string, branch: string, body: unknown) {
@@ -460,7 +441,7 @@ export class ClinicalService {
           select: contact,
         });
         await syncComplexPatient(tx, org, branch, patient);
-        await audit(tx, org, actor.user.id, 'patient.created', patient.id);
+        await audit(tx, org, actor.user.id, 'patient.created', patient.id, { branchId: branch });
         patientId = patient.id;
       }
       const row = await this.book(
@@ -558,7 +539,7 @@ export class ClinicalService {
         where: { id },
         data: { status, ...(status === 'arrived' ? { arrivedAt: new Date() } : {}) },
       });
-      await audit(tx, org, actor.user.id, `queue.${status}`, id);
+      await audit(tx, org, actor.user.id, `queue.${status}`, id, { branchId: branch });
       return updated;
     });
   }
@@ -637,7 +618,7 @@ export class ClinicalService {
         actor.user.id,
         actor.member.role.permissions,
       );
-      await audit(tx, org, actor.user.id, 'visit.started', visit.id);
+      await audit(tx, org, actor.user.id, 'visit.started', visit.id, { branchId: branch });
       return {
         ...visit,
         mentalHealth: (
@@ -764,7 +745,7 @@ export class ClinicalService {
         actor.user.id,
         actor.member.role.permissions,
       );
-      await audit(tx, org, actor.user.id, 'visit.draft.saved', id);
+      await audit(tx, org, actor.user.id, 'visit.draft.saved', id, { branchId: branch });
       return row;
     });
   }
@@ -818,7 +799,7 @@ export class ClinicalService {
           },
         });
       await freezePrescription(tx, id);
-      await audit(tx, org, actor.user.id, 'visit.completed', id);
+      await audit(tx, org, actor.user.id, 'visit.completed', id, { branchId: branch });
       return row;
     });
   }
@@ -837,7 +818,7 @@ export class ClinicalService {
           text: data.text,
         },
       });
-      await audit(tx, org, actor.user.id, 'visit.corrected', id);
+      await audit(tx, org, actor.user.id, 'visit.corrected', id, { branchId: branch });
       return row;
     });
   }
@@ -859,528 +840,31 @@ export class ClinicalService {
     }));
   }
   async attachment(req: Request, org: string, branch: string, patientId: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'clinical.manage');
-    await this.patientIn(this.db, branch, patientId);
-    const data = parse(c.attachmentSchema, body);
-    const bytes = Buffer.from(data.contentBase64, 'base64');
-    const valid =
-      data.mime === 'application/pdf'
-        ? bytes.subarray(0, 5).toString() === '%PDF-'
-        : data.mime === 'image/png'
-          ? bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-          : bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
-    if (!valid) throw new BadRequestException('File signature does not match its type');
-    return this.locked(branch, async (tx) => {
-      const row = await tx.clinicalAttachment.create({
-        data: {
-          ...data,
-          organizationId: org,
-          branchId: branch,
-          patientId,
-          uploadedBy: actor.user.id,
-        },
-        select: { id: true, filename: true, mime: true, createdAt: true },
-      });
-      await audit(tx, org, actor.user.id, 'attachment.created', row.id);
-      return row;
-    });
+    return new ClinicAttachmentService(this).upload(req, org, branch, patientId, body);
   }
   async download(req: Request, org: string, branch: string, id: string) {
-    const actor = await this.scope(req, org, branch, 'clinical.manage');
     parse(z.uuid(), id);
-    const row = await this.db.clinicalAttachment.findFirst({ where: { id, branchId: branch } });
-    if (!row) throw new NotFoundException();
-    await audit(this.db, org, actor.user.id, 'attachment.downloaded', id);
-    return row;
+    return new ClinicAttachmentService(this).download(req, org, branch, id);
   }
   async discount(req: Request, org: string, branch: string, id: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    const { amount } = parse(c.discountSchema, body);
-    return this.locked(branch, async (tx) => {
-      const visit = await this.visitIn(tx, branch, id);
-      if (
-        amount > visit.fee ||
-        visit.fee - amount < visit.payments.reduce((a, p) => a + p.amount, 0)
-      )
-        throw new ConflictException('Discount exceeds unpaid balance');
-      await tx.visit.update({ where: { id }, data: { discount: amount } });
-      await audit(tx, org, actor.user.id, 'visit.discounted', id);
-      return { ok: true };
-    });
+    return new ClinicBillingService(this).discount(req, org, branch, id, body);
   }
   async pay(req: Request, org: string, branch: string, id: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    const data = parse(c.paymentSchema, body);
-    if (data.receivedOn > baghdadDay()) throw new BadRequestException('Future payment date');
-    return this.locked(branch, async (tx) => {
-      const prior = await tx.clinicPayment.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
-      });
-      if (prior) {
-        if (
-          prior.visitId !== id ||
-          prior.amount !== data.amount ||
-          prior.method !== data.method ||
-          prior.receivedOn !== data.receivedOn
-        )
-          throw new ConflictException('Retry key reused');
-        return prior;
-      }
-      const visit = await this.visitIn(tx, branch, id);
-      if (
-        !visit.completedAt ||
-        visit.fee - visit.discount - visit.payments.reduce((a, p) => a + p.amount, 0) < data.amount
-      )
-        throw new ConflictException('Payment exceeds balance or visit is incomplete');
-      const row = await tx.clinicPayment.create({
-        data: { ...data, visitId: id, organizationId: org, branchId: branch },
-      });
-      await audit(tx, org, actor.user.id, 'payment.received', row.id);
-      return row;
-    });
+    return new ClinicBillingService(this).pay(req, org, branch, id, body);
   }
   async expense(req: Request, org: string, branch: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    const data = parse(c.expenseSchema, body);
-    return this.locked(branch, async (tx) => {
-      const prior = await tx.clinicExpense.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
-      });
-      if (prior) {
-        if (
-          prior.description !== data.description ||
-          prior.category !== data.category ||
-          prior.amount !== data.amount ||
-          prior.dueOn !== data.dueOn ||
-          prior.employeeId !== (data.employeeId || null) ||
-          prior.month !== (data.month || null)
-        )
-          throw new ConflictException('Retry key reused');
-        return prior;
-      }
-      if (data.category === 'salary') {
-        const member = await tx.membership.findFirst({
-          where: {
-            organizationId: org,
-            userId: data.employeeId,
-            active: true,
-            OR: [{ organizationWide: true }, { branches: { some: { branchId: branch } } }],
-          },
-        });
-        if (!member) throw new BadRequestException('Employee is outside this clinic');
-      }
-      const row = await tx.clinicExpense.create({
-        data: {
-          ...data,
-          organizationId: org,
-          branchId: branch,
-          salaryKey: data.category === 'salary' ? `${data.employeeId}:${data.month}` : null,
-        },
-      });
-      await audit(tx, org, actor.user.id, 'expense.created', row.id);
-      return row;
-    });
+    return new ClinicBillingService(this).expense(req, org, branch, body);
   }
   async payExpense(req: Request, org: string, branch: string, id: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    parse(z.uuid(), id);
-    const data = parse(c.expensePaymentSchema, body);
-    if (data.paidOn > baghdadDay()) throw new BadRequestException('Future payment date');
-    return this.locked(branch, async (tx) => {
-      const prior = await tx.expensePayment.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
-      });
-      if (prior) {
-        if (
-          prior.expenseId !== id ||
-          prior.amount !== data.amount ||
-          prior.paidOn !== data.paidOn ||
-          (prior.method ?? null) !== (data.method ?? null)
-        )
-          throw new ConflictException('Retry key reused');
-        return prior;
-      }
-      const expense = await tx.clinicExpense.findFirst({
-        where: { branchId: branch, id },
-        include: { payments: true },
-      });
-      if (!expense) throw new NotFoundException();
-      if (data.amount > expense.amount - expense.payments.reduce((a, p) => a + p.amount, 0))
-        throw new ConflictException('Payment exceeds expense balance');
-      const row = await tx.expensePayment.create({
-        data: { ...data, organizationId: org, branchId: branch, expenseId: id },
-      });
-      await audit(tx, org, actor.user.id, 'expense.paid', row.id);
-      return row;
-    });
+    return new ClinicBillingService(this).payExpense(req, org, branch, id, body);
   }
   async purchase(req: Request, org: string, branch: string, body: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    const data = parse(c.stockSchema, body);
-    if (data.expiresOn && data.expiresOn < baghdadDay())
-      throw new BadRequestException('Stock is already expired');
-    return this.locked(branch, async (tx) => {
-      const prior = await tx.clinicExpense.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
-      });
-      if (prior) throw new ConflictException('Purchase already recorded');
-      const item = await tx.inventoryItem.create({
-        data: {
-          organizationId: org,
-          branchId: branch,
-          name: data.name,
-          quantity: data.quantity,
-          unitCost: data.unitCost,
-          lowThreshold: data.lowThreshold,
-          expiresOn: data.expiresOn,
-        },
-      });
-      const expense = await tx.clinicExpense.create({
-        data: {
-          organizationId: org,
-          branchId: branch,
-          description: `شراء: ${data.name}`,
-          category: 'supplies',
-          amount: data.quantity * data.unitCost,
-          dueOn: baghdadDay(),
-          requestKey: data.requestKey,
-        },
-      });
-      if (data.paid)
-        await tx.expensePayment.create({
-          data: {
-            organizationId: org,
-            branchId: branch,
-            expenseId: expense.id,
-            amount: data.paid,
-            paidOn: baghdadDay(),
-            requestKey: data.requestKey,
-          },
-        });
-      await audit(tx, org, actor.user.id, 'inventory.purchased', item.id);
-      return item;
-    });
+    return new ClinicBillingService(this).purchase(req, org, branch, body);
   }
   async finance(req: Request, org: string, branch: string, query: unknown) {
-    const actor = await this.scope(req, org, branch, 'finance.manage');
-    const q = parse(
-      z
-        .object({
-          method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
-          from: c.daySchema,
-          to: c.daySchema,
-          page: z.coerce.number().int().min(1).max(10000).default(1),
-          ledger: z.enum(['revenue', 'expenses', 'payroll', 'inventory']).default('revenue'),
-        })
-        .refine((v) => v.from <= v.to),
-      query,
-    );
-    const financialScope = {
-      org,
-      branch,
-      permissions:
-        actor.system === 'ClinicOS'
-          ? actor.member.role.permissions
-          : ['clinical.manage', 'clinical.mental.read'],
-    };
-    return this.db.$transaction(
-      async (tx) => {
-        const [payments, expenses, visits, inventory, staff] = await Promise.all([
-          tx.clinicPayment.findMany({
-            where: receiptFilter(financialScope, q),
-            include: { visit: { select: { id: true, patient: { select: contact } } } },
-            orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-            skip: (q.page - 1) * 50,
-            take: 50,
-          }),
-          tx.clinicExpense.findMany({
-            where: { branchId: branch, ...(q.ledger === 'payroll' ? { category: 'salary' } : {}) },
-            include: { payments: { orderBy: { paidOn: 'desc' } } },
-            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-            skip: (q.page - 1) * 50,
-            take: 50,
-          }),
-          tx.visit.findMany({
-            where: { ...visibleVisits(financialScope), completedAt: { not: null } },
-            select: {
-              id: true,
-              fee: true,
-              discount: true,
-              patient: { select: contact },
-              completedDay: true,
-              materials: { select: { quantity: true, unitCost: true } },
-              payments: { select: { amount: true } },
-            },
-            orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-            skip: (q.page - 1) * 50,
-            take: 50,
-          }),
-          tx.inventoryItem.findMany({
-            where: { branchId: branch },
-            orderBy: [{ name: 'asc' }, { id: 'asc' }],
-            skip: (q.page - 1) * 50,
-            take: 50,
-          }),
-          tx.membership.findMany({
-            where: {
-              organizationId: org,
-              active: true,
-              OR: [{ organizationWide: true }, { branches: { some: { branchId: branch } } }],
-            },
-            select: { user: { select: { id: true, name: true } } },
-            take: 200,
-          }),
-        ]);
-        const summary = await financialSummary(tx, financialScope, q);
-        return {
-          ...summary,
-          filters: { from: q.from, to: q.to, method: q.method },
-          payments,
-          expenses,
-          visits,
-          inventory,
-          staff: staff.map((m) => m.user),
-          clinic: { ...(await this.config(branch, tx)), name: actor.branch.organization.name },
-        };
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
-    );
+    return new ClinicSummaryService(this).finance(req, org, branch, query);
   }
   async overview(req: Request, org: string, branch: string, period: unknown) {
-    const actor = await this.scope(req, org, branch, 'clinical.manage');
-    if (actor.system === 'ClinicOS') return this.clinicOverview(req, org, branch, period, actor);
-    if (period && typeof period === 'object') period = (period as { days?: unknown }).days;
-    const days = parse(
-      z.coerce.number().pipe(z.union([z.literal(1), z.literal(7), z.literal(30)])),
-      period || 7,
-    );
-    const today = baghdadDay(),
-      from = addDays(today, 1 - days),
-      previousFrom = addDays(from, -days),
-      month = today.slice(0, 7) + '-01';
-    const [queue, completed, newPatients, allPatients, drafts, followUps, trend, previous, unique] =
-      await Promise.all([
-        this.queue(req, org, branch, today),
-        this.db.visit.count({ where: { branchId: branch, completedDay: today } }),
-        this.db.patient.count({
-          where: {
-            branchId: branch,
-            createdAt: { gte: dayStart(today), lt: dayStart(addDays(today, 1)) },
-          },
-        }),
-        this.db.patient.count({ where: { branchId: branch } }),
-        this.db.visit.count({ where: { branchId: branch, completedAt: null } }),
-        this.db.followUp.count({
-          where: {
-            branchId: branch,
-            bookedQueueId: null,
-            OR: [{ requestedDay: { lte: today } }, { requestedDay: null }],
-          },
-        }),
-        this.db.visit.groupBy({
-          by: ['completedDay'],
-          where: { branchId: branch, completedDay: { gte: from, lte: today } },
-          _count: true,
-        }),
-        this.db.visit.count({
-          where: { branchId: branch, completedDay: { gte: previousFrom, lt: from } },
-        }),
-        this.db.visit.groupBy({
-          by: ['patientId'],
-          where: { branchId: branch, completedDay: { gte: from, lte: today } },
-        }),
-      ]);
-    const profile = await this.config(branch);
-    let nextAvailable: string | null = null;
-    const counts = await this.db.queueEntry.groupBy({
-      by: ['day'],
-      where: {
-        branchId: branch,
-        day: { gte: today, lte: addDays(today, 365) },
-        status: { notIn: ['cancelled', 'no_show'] },
-      },
-      _count: true,
-    });
-    for (let i = 0; i <= 365; i++) {
-      const day = addDays(today, i);
-      if (
-        isOpenDay(day, profile.workdays, profile.holidays) &&
-        (counts.find((c) => c.day === day)?._count || 0) < profile.capacity
-      ) {
-        nextAvailable = day;
-        break;
-      }
-    }
-    const financeAllowed = actor.member.role.permissions.includes('finance.manage');
-    const totals = financeAllowed
-      ? await this.db.clinicPayment.groupBy({
-          by: ['receivedOn'],
-          where: { branchId: branch, receivedOn: { gte: month < from ? month : from, lte: today } },
-          _sum: { amount: true },
-        })
-      : [];
-    return {
-      today,
-      bookings: queue.rows.length,
-      waiting: queue.rows.filter((q) => q.status === 'arrived').length,
-      completed,
-      newPatients,
-      allPatients,
-      drafts,
-      followUps,
-      cancelled: queue.rows.filter((q) => q.status === 'cancelled').length,
-      noShow: queue.rows.filter((q) => q.status === 'no_show').length,
-      longestWaitMinutes: Math.max(
-        0,
-        ...queue.rows
-          .filter((q) => q.status === 'arrived')
-          .map((q) => Math.floor((Date.now() - (q.arrivedAt?.getTime() || Date.now())) / 60000)),
-      ),
-      queue: queue.rows.filter((q) => q.status === 'arrived').slice(0, 8),
-      nextAvailable,
-      previous,
-      uniquePatients: unique.length,
-      performance: Array.from({ length: days }, (_, i) => {
-        const day = addDays(from, i);
-        return {
-          day,
-          visits: trend.find((t) => t.completedDay === day)?._count || 0,
-          received: financeAllowed
-            ? totals.find((t) => t.receivedOn === day)?._sum.amount || 0
-            : null,
-        };
-      }),
-      receivedToday: financeAllowed
-        ? totals.find((t) => t.receivedOn === today)?._sum.amount || 0
-        : null,
-      receivedMonth: financeAllowed
-        ? totals.filter((t) => t.receivedOn >= month).reduce((n, t) => n + (t._sum.amount || 0), 0)
-        : null,
-    };
-  }
-  private async clinicOverview(
-    req: Request,
-    org: string,
-    branch: string,
-    input: unknown,
-    actor: Awaited<ReturnType<ClinicalService['scope']>>,
-  ) {
-    if (actor.user.platformAdmin) throw new ForbiddenException();
-    const args = parse(
-      z.strictObject({
-        days: z.coerce
-          .number()
-          .pipe(z.union([z.literal(1), z.literal(7), z.literal(30)]))
-          .default(7),
-        from: c.daySchema.optional(),
-        to: c.daySchema.optional(),
-        method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
-      }),
-      input && typeof input === 'object' ? input : { days: input || 7 },
-    );
-    const today = baghdadDay(),
-      q = parse(reportQuery, {
-        from: args.from || addDays(today, 1 - args.days),
-        to: args.to || today,
-        method: args.method,
-      }),
-      profile = await this.config(branch),
-      scope = { org, branch, permissions: actor.member.role.permissions };
-    const [queue, report, allPatients, availability, previous, todayActivity, drafts, followUps] =
-      await Promise.all([
-        this.queue(req, org, branch, today),
-        this.db.$transaction((tx) => readReport(tx, scope, q), {
-          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
-          timeout: 30000,
-        }),
-        this.db.patient.count({ where: { organizationId: org, branchId: branch } }),
-        this.db.queueEntry.groupBy({
-          by: ['day'],
-          where: {
-            branchId: branch,
-            day: { gte: today, lte: addDays(today, 365) },
-            status: { notIn: ['cancelled', 'no_show'] },
-          },
-          _count: true,
-        }),
-        this.db.visit.count({
-          where: {
-            ...visibleVisits(scope),
-            completedAt: {
-              gte: dayStart(
-                addDays(
-                  q.from,
-                  -(Math.round((Date.parse(q.to) - Date.parse(q.from)) / 86400000) + 1),
-                ),
-              ),
-              lt: dayStart(q.from),
-            },
-          },
-        }),
-        clinicalActivity(this.db, scope, { from: today, to: today }),
-        this.db.visit.count({ where: { ...visibleVisits(scope), completedAt: null } }),
-        this.db.followUp.count({
-          where: {
-            branchId: branch,
-            bookedQueueId: null,
-            visit: visibleVisits(scope),
-            OR: [{ requestedDay: { lte: today } }, { requestedDay: null }],
-          },
-        }),
-      ]);
-    let nextAvailable: string | null = null;
-    for (let i = 0; i <= 365; i++) {
-      const day = addDays(today, i);
-      if (
-        isOpenDay(day, profile.workdays, profile.holidays) &&
-        (availability.find((r) => r.day === day)?._count || 0) < profile.capacity
-      ) {
-        nextAvailable = day;
-        break;
-      }
-    }
-    const canFinance = actor.member.role.permissions.includes('finance.manage'),
-      [todayCash, monthCash] = canFinance
-        ? await Promise.all([
-            this.db.clinicPayment.aggregate({
-              where: receiptFilter(scope, { ...q, from: today, to: today }),
-              _sum: { amount: true },
-            }),
-            this.db.clinicPayment.aggregate({
-              where: receiptFilter(scope, { ...q, from: today.slice(0, 7) + '-01', to: today }),
-              _sum: { amount: true },
-            }),
-          ])
-        : [null, null];
-    return {
-      report,
-      today,
-      bookings: queue.rows.length,
-      waiting: queue.rows.filter((r) => r.status === 'arrived').length,
-      completed: todayActivity.completedVisits,
-      newPatients: todayActivity.newPatients,
-      allPatients,
-      drafts,
-      followUps,
-      cancelled: queue.rows.filter((r) => r.status === 'cancelled').length,
-      noShow: queue.rows.filter((r) => r.status === 'no_show').length,
-      longestWaitMinutes: Math.max(
-        0,
-        ...queue.rows
-          .filter((r) => r.status === 'arrived')
-          .map((r) => Math.floor((Date.now() - (r.arrivedAt?.getTime() || Date.now())) / 60000)),
-      ),
-      queue: queue.rows.filter((r) => r.status === 'arrived').slice(0, 8),
-      nextAvailable,
-      previous,
-      uniquePatients: report.activity?.uniquePatients || 0,
-      performance: report.daily.map((d) => ({
-        day: d.day,
-        visits: d.visits || 0,
-        received: d.received,
-      })),
-      receivedToday: todayCash ? todayCash._sum.amount || 0 : null,
-      receivedMonth: monthCash ? monthCash._sum.amount || 0 : null,
-    };
+    return new ClinicSummaryService(this).overview(req, org, branch, period);
   }
 }

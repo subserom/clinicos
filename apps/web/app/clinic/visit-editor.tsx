@@ -22,6 +22,8 @@ import {
   describeError,
 } from './shared';
 import PrintSheet from './print-sheet';
+import VisitMaterials from './visit-materials';
+import VisitCorrections from './visit-corrections';
 import ClinicalDocumentsPanel from './clinical-documents-panel';
 const fields = [
   ['reason', 'سبب الزيارة'],
@@ -61,8 +63,6 @@ export default function VisitEditor(
     [finalizing, setFinalizing] = useState(false),
     [formDirty, setFormDirty] = useState(false),
     [documentsPending, setDocumentsPending] = useState(false),
-    [item, setItem] = useState(''),
-    [quantity, setQuantity] = useState(1),
     [reload, setReload] = useState(0);
   const formSave = useRef<null | (() => Promise<void>)>(null);
   const latest = useRef<Draft>(empty),
@@ -468,68 +468,13 @@ export default function VisitEditor(
                     />
                   </>
                 )}
-                <h3>المواد المستهلكة داخل العيادة</h3>
-                <p>
-                  يُخصم المخزون عند إكمال الزيارة فقط. أدوية الوصفة الخارجية لا تدخل ضمن الاستهلاك.
-                </p>
-                <div className="clinic-filters">
-                  <label className="field">
-                    <span>المادة</span>
-                    <select value={item} onChange={(e) => setItem(e.target.value)}>
-                      <option value="">اختر مادة من المخزون</option>
-                      {stock?.map((s) => (
-                        <option value={s.id} key={s.id}>
-                          {s.name} · متوفر {num(s.quantity)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <Field
-                    label="الكمية المستهلكة"
-                    type="number"
-                    value={quantity}
-                    min={1}
-                    max={1000000}
-                    onChange={(e) => setQuantity(Number(e.target.value))}
-                  />
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={!item || quantity < 1 || !Number.isInteger(quantity)}
-                    onClick={() => {
-                      change('materials', [
-                        ...draft.materials.filter((m) => m.itemId !== item),
-                        { itemId: item, quantity },
-                      ]);
-                      setItem('');
-                    }}
-                  >
-                    إضافة المادة
-                  </button>
-                </div>
-                {draft.materials.map((m) => (
-                  <div key={m.itemId} className="clinic-list-row">
-                    <span>
-                      {stock?.find((s) => s.id === m.itemId)?.name ||
-                        visit.materials.find((v) => v.itemId === m.itemId)?.item?.name}{' '}
-                      · {num(m.quantity)}
-                    </span>
-                    {!visit.completedAt && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() =>
-                          change(
-                            'materials',
-                            draft.materials.filter((v) => v.itemId !== m.itemId),
-                          )
-                        }
-                      >
-                        إزالة
-                      </button>
-                    )}
-                  </div>
-                ))}
+                <VisitMaterials
+                  key={visit.id}
+                  visit={visit}
+                  materials={draft.materials}
+                  stock={stock || undefined}
+                  onChange={(v) => change('materials', v)}
+                />
               </fieldset>
               {a.enableDocuments && (
                 <ClinicalDocumentsPanel
@@ -597,51 +542,7 @@ export default function VisitEditor(
                   </button>
                 )}
               </div>
-              {visit.completedAt && (
-                <>
-                  <p className="notice success">
-                    تم إكمال الزيارة وتحديث الدور والمخزون. التعديلات التالية تُحفظ كتصحيح موثّق.
-                  </p>
-                  {visit.corrections.map((c) => (
-                    <div className="clinic-correction" key={c.id}>
-                      <b>
-                        {c.doctorName} · {date(c.createdAt)}
-                      </b>
-                      <p>{c.text}</p>
-                    </div>
-                  ))}
-                  <form
-                    className="form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const form = e.currentTarget;
-                      const text = String(new FormData(form).get('text'));
-                      void a.run(async () => {
-                        await a.api(`visits/${id}/corrections`, { text });
-                        form.reset();
-                        setReload((v) => v + 1);
-                      });
-                    }}
-                  >
-                    <label className="field">
-                      <span>إضافة تصحيح مع حفظ الأصل</span>
-                      <textarea
-                        aria-label="إضافة تصحيح مع حفظ الأصل"
-                        name="text"
-                        required
-                        minLength={2}
-                        maxLength={4000}
-                      />
-                    </label>
-                    <button
-                      className="button secondary"
-                      disabled={a.busy || (!!visit.mentalHealth && !a.can('clinical.mental.write'))}
-                    >
-                      حفظ التصحيح الموثّق
-                    </button>
-                  </form>
-                </>
-              )}
+              <VisitCorrections visit={visit} actions={a} refresh={() => setReload((v) => v + 1)} />
             </Panel>
           )}
         </section>

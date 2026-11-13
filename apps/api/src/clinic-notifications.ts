@@ -14,7 +14,7 @@ import type { Request } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { ClinicalService } from './clinic-service';
-import { parse } from './service';
+import { parse, audit } from './service';
 import {
   notificationQuery,
   notificationState,
@@ -148,6 +148,7 @@ export class ClinicNotificationsController {
         create: { userId: a.user.id, eventId: id, organizationId: o, branchId: b, ...changes },
         update: changes,
       });
+      await audit(tx, o, a.user.id, 'notification.state.changed', id, { branchId: b });
       return { id, readAt: saved.readAt, archivedAt: saved.archivedAt };
     });
   }

@@ -16,6 +16,7 @@ import type { Request, Response } from 'express';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
+import { ClinicalService } from './clinic-service';
 import { authenticate } from './security';
 import { tenantAccess } from './system-access';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
@@ -62,7 +63,10 @@ const exportModels = [
 ] as const;
 @Controller('api')
 export class WorkspaceToolsController {
-  constructor(@Inject(ClinicService) readonly foundation: ClinicService) {}
+  constructor(
+    @Inject(ClinicService) readonly foundation: ClinicService,
+    @Inject(ClinicalService) private readonly clinical: ClinicalService,
+  ) {}
   get db() {
     return this.foundation.db;
   }
@@ -148,7 +152,6 @@ export class WorkspaceToolsController {
             createdAt: true,
           },
         });
-        await audit(tx, org, user.id, 'data.exported', org);
         return {
           format: 'ClinicOS-data-export',
           version: 1,
@@ -159,6 +162,21 @@ export class WorkspaceToolsController {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 60000 },
     );
+    // Preserve the existing portable export: new object-backed files must include
+    // their bytes too. Reuse the same tenant/branch/patient/clinical download gate;
+    // never emit an apparently complete export if a stored object is unavailable.
+    for (const file of result.tables.clinicalAttachment as {
+      id: string;
+      branchId: string;
+      storageKind: string;
+      contentBase64: string | null;
+    }[]) {
+      if (file.storageKind !== 'legacy')
+        file.contentBase64 = (
+          await this.clinical.download(req, org, file.branchId, file.id)
+        ).contentBase64;
+    }
+    await audit(this.db, org, user.id, 'data.exported', org);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader(
       'Content-Disposition',

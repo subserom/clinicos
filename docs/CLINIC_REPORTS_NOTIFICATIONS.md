@@ -1,5 +1,7 @@
 # ClinicOS reports, overview and personal notifications
 
+Current step-seven coverage audit and final verification: [CLINICOS_V1_HARDENING.md](CLINICOS_V1_HARDENING.md). This document retains the step-six delivery record.
+
 Step six on `feat/clinicos-finalization`, based on `5c4668e`. The existing
 prescriptions, clinical orders, form engine, doctor workspace, reception,
 authentication and branch scopes remain in use. No new application was created.
@@ -157,16 +159,16 @@ report or CSV route. Opening a full visit/result rechecks clinical permissions.
 
 Base: `/api/organizations/:org/clinic/:branch`.
 
-| Method / suffix                      | Request / response scope                                                                          |
-| ------------------------------------ | ------------------------------------------------------------------------------------------------- |
-| GET `reports`                        | `from,to,method`; authorized financial/activity sections and daily series                         |
-| GET `reports/export.csv`             | Same filters, `kind=cashflow                                                                      | visits`; kind-specific authorization; raw CSV download |
-| GET `reports/export.csv?format=json` | Same guarded CSV and filename in JSON for the existing client transport                           |
-| GET `overview`                       | `days=1                                                                                           | 7                                                      | 30`compatibility or`from,to,method`; ClinicOS report snapshot plus operational today data |
-| GET `finance`                        | Existing `from,to,page,ledger`, plus optional method; shared recognition/balance calculations     |
-| POST `expenses/:id/payments`         | Existing amount/date/request key, plus optional nullable method                                   |
-| GET `notifications`                  | `status=active                                                                                    | unread                                                 | archived                                                                                  | all`, `category=all | clinical | administrative`, `page`, `limit` (1–50) |
-| PATCH `notifications/:eventId`       | Strict partial `{read?:boolean,archived?:boolean}`, at least one; authenticated user's state only |
+| Method / suffix                      | Request / response scope                                                                      |
+| ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| GET `reports`                        | `from,to,method`; authorized financial/activity sections and daily series                     |
+| GET `reports/export.csv`             | Same filters; `kind=cashflow` or `kind=visits`; kind-specific authorization; raw CSV          |
+| GET `reports/export.csv?format=json` | Same guarded CSV and filename in JSON for existing client transport                           |
+| GET `overview`                       | Compatibility `days` (1, 7, 30) or `from,to,method`; report snapshot plus today's operations  |
+| GET `finance`                        | Existing `from,to,page,ledger`, plus optional method; shared recognition/balance calculations |
+| POST `expenses/:id/payments`         | Amount/date/request key, plus optional nullable method                                        |
+| GET `notifications`                  | Status active/unread/archived/all; category all/clinical/administrative; page, limit (1–50)   |
+| PATCH `notifications/:eventId`       | Strict partial `{read?:boolean,archived?:boolean}`, at least one; current user only           |
 
 No result-notification creation endpoint exists. Results are added through the
 existing protected clinical-order API and its immutable event transaction.

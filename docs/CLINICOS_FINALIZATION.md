@@ -1,5 +1,7 @@
 # ClinicOS finalization baseline
 
+> **Latest review:** [V1 hardening and complete verification](CLINICOS_V1_HARDENING.md), step seven based on `95350d8`. The baseline report below is retained as historical evidence; its counts and scope are not the current V1 totals.
+
 تاريخ المراجعة: **2026-11-13 — توقيت بغداد**. العمل داخل المستودع نفسه `subserom/clinicos`، على **`feat/clinicos-finalization`**. لا مشروع جديد، ولا إعادة بناء للتطبيق، ولا دمج إلى الفرع الافتراضي أو نشر Production.
 
 ## حالة المستودع والدمج

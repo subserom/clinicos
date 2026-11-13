@@ -141,6 +141,8 @@ model Invitation {
   @@index([organizationId, expiresAt])
 }
 model AuditLog {
+  branchId String? @db.Uuid
+  outcome String @default("success")
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
@@ -364,6 +366,7 @@ model ExpensePayment {
   @@index([branchId, paidOn])
 }
 model ClinicalAttachment {
+  @@unique([branchId,requestKey])
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -372,7 +375,12 @@ model ClinicalAttachment {
   patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
   filename String
   mime String
-  contentBase64 String
+  contentBase64 String?
+  storageKind String @default("legacy")
+  storageKey String? @unique
+  byteSize Int?
+  sha256 String?
+  requestKey String? @db.Uuid
   uploadedBy String @db.Uuid
   createdAt DateTime @default(now())
   @@index([branchId, patientId])

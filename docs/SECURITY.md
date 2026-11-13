@@ -8,7 +8,7 @@ Scrypt salted password hashes (N=16384,r=8,p=1); passwords 4–12 characters. Ra
 
 ## Threats and constraints
 
-The API must be private behind the same-origin TLS gateway. Never trust forwarded IP headers from public arbitrary clients. In-memory throttling is per process; deploy one instance or add a Redis store before scaling. Access logs must redact bodies/cookies. Password recovery, email verification, MFA, distributed abuse controls, session inventory/revoke-all, invitation delivery and security monitoring remain planned. Invitations are manually copied by an authorized administrator; tokens must not enter analytics, logs or URLs.
+The API must be private behind the same-origin TLS gateway. Never trust forwarded IP headers from public arbitrary clients. In-memory throttling is per process; deploy one instance or add a Redis store before scaling. Access logs must redact bodies/cookies. Password recovery, email verification, MFA, distributed abuse controls, invitation delivery and security monitoring remain planned. Existing platform-owner session inventory/revoke-other-sessions and password-change revocation are implemented; a general clinical-user device dashboard is not. Invitations are manually copied by an authorized administrator; tokens must not enter analytics, logs or URLs.
 
 ## Before real medical data
 
@@ -17,6 +17,16 @@ Independent security review and local legal/privacy review; verified email and M
 ## Backup/restore runbook (not verified in cloud production)
 
 Use encrypted managed PostgreSQL backups and PITR. Restore to an isolated database, apply migrations, compare tenant row counts and financial reconciliation, verify isolation before switching traffic. Define RPO/RTO and retention with the organization. This initial increment does not certify backup recovery.
+
+## V1 attachment and activity controls
+
+New ordinary attachments use private storage through `AttachmentStorage`; the local adapter is forbidden in production, while the official AWS SDK adapter uses the default credential chain, HTTPS endpoints, signed operations, server-side encryption and no public ACL/presigned URL. PostgreSQL holds metadata, size and SHA-256, not Base64 for new files. Legacy Base64 rows remain readable. Download always rechecks active tenant, branch, clinical permission and patient scope. Psychiatric visit/result attachments remain deferred; private text results retain their additional read/write permissions.
+
+Extension/MIME/signature, decoded size (18,000 bytes), unsafe filename characters and storage key validation are enforced. These checks are **not malware scanning**. Real-provider IAM/encryption/compatibility, malware scanning, coordinated database/object backup-and-restore and retention must be verified before real medical data. A local signed-protocol stub does not certify a live S3 service. Failure consistency and orphan handling are documented in [V1 hardening](CLINICOS_V1_HARDENING.md).
+
+Activity contains organization, nullable branch, actor, action, target, outcome and timestamp only. It excludes filenames, clinical values, prescription/result/note text, passwords and tokens. Prescription/order correction snapshots remain separate protected clinical history. Successful new clinic/form/document/report events and storage failures are instrumented; not every rejected HTTP request has a durable audit event. Existing history remains append-only and unchanged.
+
+Developer login remains explicit opt-in development-only, with synthetic identity/session safeguards and startup revocation; production rejects it even if its flag is set. Passwords remain **4–12** at the owner's request. **MFA and recovery are deferred implementation requirements before public launch**, alongside a reviewed replacement for the current password policy. No implementation or production readiness is claimed for them.
 
 ## Demo
 

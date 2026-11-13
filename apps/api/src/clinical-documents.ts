@@ -143,6 +143,7 @@ export class ClinicalDocumentsController {
       (await this.scope(r, o, b, id)).a.user.id,
       'prescription.print.viewed',
       id,
+      { branchId: b },
     );
     return data;
   }
@@ -193,7 +194,7 @@ export class ClinicalDocumentsController {
           requestHash: digest,
         },
       });
-      await audit(tx, o, a.user.id, 'prescription.draft.saved', next.id);
+      await audit(tx, o, a.user.id, 'prescription.draft.saved', next.id, { branchId: b });
       return change;
     });
   }
@@ -248,7 +249,7 @@ export class ClinicalDocumentsController {
           requestHash: digest,
         },
       });
-      await audit(tx, o, a.user.id, 'prescription.correction.added', rx.id);
+      await audit(tx, o, a.user.id, 'prescription.correction.added', rx.id, { branchId: b });
       return change;
     });
   }
@@ -311,7 +312,7 @@ export class ClinicalDocumentsController {
         },
       });
       await this.event(tx, v, row, a.user, input.requestKey, digest, 'created', {}, row);
-      await audit(tx, o, a.user.id, 'clinical_order.created', row.id);
+      await audit(tx, o, a.user.id, 'clinical_order.created', row.id, { branchId: b });
       return row;
     });
   }
@@ -344,6 +345,7 @@ export class ClinicalDocumentsController {
         },
       });
       await this.event(tx, v, row, a.user, input.requestKey, digest, 'draft.edited', row, next);
+      await audit(tx, o, a.user.id, 'clinical_order.draft.edited', orderId, { branchId: b });
       return next;
     });
   }
@@ -400,7 +402,9 @@ export class ClinicalDocumentsController {
         row,
         { ...next, doctorComment: input.comment },
       );
-      await audit(tx, v.organizationId, actor.id, 'clinical_order.status.changed', id);
+      await audit(tx, v.organizationId, actor.id, 'clinical_order.status.changed', id, {
+        branchId: b,
+      });
       return next;
     });
   }
@@ -454,7 +458,7 @@ export class ClinicalDocumentsController {
         ...next,
         result,
       });
-      await audit(tx, o, a.user.id, 'clinical_order.result.received', orderId);
+      await audit(tx, o, a.user.id, 'clinical_order.result.received', orderId, { branchId: b });
       return next;
     });
   }
