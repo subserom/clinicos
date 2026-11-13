@@ -14,6 +14,10 @@ export const permissions = [
   'patients.manage',
   'queue.manage',
   'clinical.manage',
+  'forms.view',
+  'forms.edit',
+  'forms.publish',
+  'forms.use',
   'finance.manage',
 ] as const;
 export type Permission = (typeof permissions)[number];

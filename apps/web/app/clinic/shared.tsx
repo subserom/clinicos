@@ -106,6 +106,7 @@ export type Profile = {
 };
 export type Visit = VisitRow &
   Draft & {
+    medicalForm?: { id: string; template: { builtInKey: string | null } } | null;
     doctorName: string;
     fee?: number;
     discount?: number;
@@ -213,6 +214,11 @@ export function describeError(error: unknown): string {
   const status = (error as { status?: number })?.status;
   const message = error instanceof Error ? error.message : '';
   const messages: Record<string, string> = {
+    'احفظ النموذج الطبي قبل مغادرة الزيارة.': 'احفظ النموذج الطبي قبل مغادرة الزيارة.',
+    'Invalid medical form answers': 'تحقق من قيم النموذج الطبي والحقول المطلوبة قبل الإكمال.',
+    'Form changed, completed or uses legacy compatibility; reload':
+      'تغيّر النموذج أو اكتملت الزيارة. احتفظ بتعديلاتك وراجع النسخة المحفوظة قبل إعادة التحميل.',
+    'Medical form assignment is not available': 'هذا النموذج غير متاح لحسابك أو اختصاص العيادة.',
     'Clinic is closed': 'العيادة مغلقة بهذا اليوم. اختر يوم دوام آخر.',
     'Daily capacity reached': 'اكتملت سعة هذا اليوم. اختر يوماً آخر.',
     'Complete the current visit first': 'أكمل الكشف الحالي قبل نداء مريض آخر.',

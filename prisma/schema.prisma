@@ -66,6 +66,8 @@ model Branch {
   address String @default("")
   createdAt DateTime @default(now())
   memberships MembershipBranch[]
+  medicalFormTemplates MedicalFormTemplate[]
+  medicalFormAssignments MedicalFormAssignment[]
   clinicProfile ClinicProfile?
   patients Patient[]
   queueEntries QueueEntry[]
@@ -253,6 +255,8 @@ model Visit {
   corrections VisitCorrection[]
   payments ClinicPayment[]
   followUp FollowUp?
+  medicalForm VisitMedicalForm?
+  @@unique([organizationId, branchId, id])
   @@unique([branchId, id])
   @@unique([branchId, queueId])
   @@index([branchId, completedDay])
@@ -604,4 +608,72 @@ model ClinicBookingRequest {
   queue QueueEntry @relation(fields: [branchId, queueId], references: [branchId, id], onDelete: Restrict)
   createdAt DateTime @default(now())
   @@id([branchId, requestKey])
+}
+
+model MedicalFormTemplate {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String? @db.Uuid
+  branchId String? @db.Uuid
+  branch Branch? @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  builtInKey String? @unique
+  name String
+  createdBy String? @db.Uuid
+  createdAt DateTime @default(now())
+  versions MedicalFormVersion[]
+  visitForms VisitMedicalForm[]
+  @@index([organizationId, branchId])
+}
+model MedicalFormVersion {
+  id String @id @default(uuid()) @db.Uuid
+  templateId String @db.Uuid
+  template MedicalFormTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  number Int
+  status String @default("draft")
+  definition Json
+  revision Int @default(0)
+  createdBy String? @db.Uuid
+  publishedAt DateTime?
+  createdAt DateTime @default(now())
+  assignments MedicalFormAssignment[]
+  visitForms VisitMedicalForm[]
+  @@unique([templateId, number])
+  @@unique([templateId, id])
+}
+model MedicalFormAssignment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  templateId String @db.Uuid
+  versionId String @db.Uuid
+  version MedicalFormVersion @relation(fields: [templateId, versionId], references: [templateId, id], onDelete: Restrict)
+  specialty String?
+  doctorId String? @db.Uuid
+  active Boolean @default(true)
+  revision Int @default(0)
+  createdAt DateTime @default(now())
+  visitForms VisitMedicalForm[]
+  @@unique([organizationId, branchId, id])
+  @@index([organizationId, branchId, doctorId])
+}
+model VisitMedicalForm {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  visitId String @unique @db.Uuid
+  visit Visit @relation(fields: [organizationId, branchId, visitId], references: [organizationId, branchId, id], onDelete: Restrict)
+  templateId String @db.Uuid
+  template MedicalFormTemplate @relation(fields: [templateId], references: [id], onDelete: Restrict)
+  versionId String @db.Uuid
+  version MedicalFormVersion @relation(fields: [templateId, versionId], references: [templateId, id], onDelete: Restrict)
+  assignmentId String? @db.Uuid
+  assignment MedicalFormAssignment? @relation(fields: [organizationId, branchId, assignmentId], references: [organizationId, branchId, id], onDelete: Restrict)
+  definitionSnapshot Json
+  values Json
+  revision Int @default(0)
+  updatedBy String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId, branchId, visitId])
+  @@index([organizationId, branchId])
 }

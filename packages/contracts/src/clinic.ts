@@ -95,7 +95,10 @@ export const scheduleQuerySchema = z.object({
 export const queueStatusSchema = z.strictObject({
   status: z.enum(['arrived', 'cancelled', 'no_show']),
 });
-export const startSchema = z.strictObject({ serviceName: z.string().max(120).optional() });
+export const startSchema = z.strictObject({
+  serviceName: z.string().max(120).optional(),
+  formAssignmentId: z.uuid().optional(),
+});
 export const draftSchema = z.strictObject({
   version: z.number().int().min(0),
   reason: text,

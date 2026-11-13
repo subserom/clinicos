@@ -90,6 +90,20 @@ export class WorkspaceToolsController {
                 ? { visit: { organizationId: org } }
                 : { organizationId: org },
           });
+        tables.medicalFormTemplate = await tx.medicalFormTemplate.findMany({
+          where: { OR: [{ builtInKey: { not: null } }, { organizationId: org }] },
+        });
+        tables.medicalFormVersion = await tx.medicalFormVersion.findMany({
+          where: {
+            templateId: { in: (tables.medicalFormTemplate as { id: string }[]).map((t) => t.id) },
+          },
+        });
+        tables.medicalFormAssignment = await tx.medicalFormAssignment.findMany({
+          where: { organizationId: org },
+        });
+        tables.visitMedicalForm = await tx.visitMedicalForm.findMany({
+          where: { organizationId: org },
+        });
         tables.platformPeriodEnd = await tx.platformPeriodEnd.findMany({
           where: { periodId: { in: (tables.platformPeriod as { id: string }[]).map((p) => p.id) } },
         });

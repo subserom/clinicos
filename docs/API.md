@@ -92,3 +92,7 @@ All endpoints below require an explicit active platform owner, in addition to th
 | POST /platform/sessions/revoke-others  | Revokes every other owner session; current session remains                                                                |
 
 Bodies use the strict Zod contracts in `packages/contracts/src/platform.ts`. Period and receipt `requestKey` values are UUIDs; a repeated identical receipt is returned without another payment, and mismatched key reuse returns 409. Amounts are integral IQD; dates are ISO calendar days, with Baghdad presentation and monthly accounting boundaries. `POST /auth/change-password` verifies the current password and revokes every session, including the current one. The browser's confirmation field is compared locally and not persisted or audited.
+
+## Dynamic medical forms
+
+Clinic-scoped templates, immutable published versions, assignments and visit answers are documented in [DYNAMIC_MEDICAL_FORMS.md](DYNAMIC_MEDICAL_FORMS.md), including permissions, strict payloads, revision handling and legacy compatibility. Existing queue start/call-next accepts optional `formAssignmentId`.

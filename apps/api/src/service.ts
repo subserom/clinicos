@@ -50,7 +50,9 @@ export async function createOrganization(
       name: 'Administrator',
       systemKey: 'admin',
       permissions: contract.permissions.filter(
-        (p) => !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
+        (p) =>
+          !p.startsWith('forms.') &&
+          !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
       ),
     },
     {
@@ -66,6 +68,8 @@ export async function createOrganization(
         'patients.manage',
         'queue.manage',
         'clinical.manage',
+        'forms.view',
+        'forms.use',
         'finance.manage',
         'settings.manage',
       ],

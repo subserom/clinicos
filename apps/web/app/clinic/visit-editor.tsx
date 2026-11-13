@@ -1,4 +1,5 @@
 'use client';
+import VisitMedicalFormPanel from './forms/renderer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Save, Check, Printer, ChevronDown, X } from 'lucide-react';
 import {
@@ -53,6 +54,7 @@ export default function VisitEditor(
     [preview, setPreview] = useState(false),
     [previous, setPrevious] = useState<Visit | null>(null),
     [finalizing, setFinalizing] = useState(false),
+    [formDirty, setFormDirty] = useState(false),
     [item, setItem] = useState(''),
     [quantity, setQuantity] = useState(1),
     [reload, setReload] = useState(0);
@@ -141,9 +143,12 @@ export default function VisitEditor(
     return job;
   }, [a.api, id]);
   useEffect(() => {
-    a.registerFlush(save);
+    a.registerFlush(async () => {
+      if (formDirty) throw new Error('احفظ النموذج الطبي قبل مغادرة الزيارة.');
+      return save();
+    });
     return () => a.registerFlush(null);
-  }, [save, a.registerFlush]);
+  }, [save, a.registerFlush, formDirty]);
   useEffect(() => {
     if (!visit || visit.completedAt) return;
     const timer = setTimeout(() => {
@@ -153,14 +158,14 @@ export default function VisitEditor(
   }, [draft, visit, save]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
-      if (changes.current !== savedChanges.current) {
+      if (changes.current !== savedChanges.current || formDirty) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, []);
+  }, [formDirty]);
   const change = <K extends keyof Draft>(key: K, value: Draft[K]) => {
     const next = { ...latest.current, [key]: value };
     latest.current = next;
@@ -255,17 +260,20 @@ export default function VisitEditor(
                 <span className={`autosave save-${status}`} role="status">
                   {visit.completedAt
                     ? 'مكتملة'
-                    : (
-                        {
-                          loading: 'جارٍ التحميل',
-                          saving: 'جارٍ الحفظ…',
-                          saved: 'تم الحفظ',
-                          pending: 'تغييرات تنتظر الحفظ',
-                          error: 'تعذّر الحفظ',
-                        } as Record<string, string>
-                      )[status]}
+                    : formDirty
+                      ? 'إجابات نموذج غير محفوظة'
+                      : (
+                          {
+                            loading: 'جارٍ التحميل',
+                            saving: 'جارٍ الحفظ…',
+                            saved: 'تم الحفظ',
+                            pending: 'تغييرات تنتظر الحفظ',
+                            error: 'تعذّر الحفظ',
+                          } as Record<string, string>
+                        )[status]}
                   {savedAt &&
                     status === 'saved' &&
+                    !formDirty &&
                     ` · ${new Intl.DateTimeFormat('ar-IQ', { timeStyle: 'short', timeZone: 'Asia/Baghdad' }).format(new Date(savedAt))}`}
                 </span>
               }
@@ -278,34 +286,56 @@ export default function VisitEditor(
                 <span>ملف {num(visit.patient.fileNumber)}</span>
                 <span className={`allergy-banner ${visit.health.allergyStatus}`}>{allergy}</span>
               </div>
-              <fieldset disabled={!!visit.completedAt || finalizing} className="visit-fields">
-                {fields.map(([key, label]) => (
-                  <label className="field" key={key}>
-                    <span>{label}</span>
-                    <textarea
-                      aria-label={label}
-                      rows={key === 'plan' || key === 'prescription' ? 4 : 2}
-                      maxLength={4000}
-                      value={draft[key]}
-                      onChange={(e) => change(key, e.target.value)}
-                    />
-                  </label>
+              {visit.medicalForm &&
+                !visit.medicalForm.template.builtInKey &&
+                (a.can('forms.view') ? (
+                  <VisitMedicalFormPanel
+                    api={a.api}
+                    onDirtyChange={setFormDirty}
+                    visitVersion={version.current}
+                    savingOtherChanges={finalizing || status !== 'saved'}
+                    visitId={visit.id}
+                    completed={!!visit.completedAt || !a.can('forms.use')}
+                    onSaved={() => setReload((v) => v + 1)}
+                  />
+                ) : (
+                  <p>لا تملك صلاحية عرض النموذج الطبي لهذه الزيارة.</p>
                 ))}
-                <div className="clinic-form-grid">
-                  <Field
-                    label="فترة المتابعة المطلوبة للسكرتير"
-                    maxLength={120}
-                    placeholder="مثلاً: بعد أسبوعين، بدون تفاصيل طبية"
-                    value={draft.followUpPeriod}
-                    onChange={(e) => change('followUpPeriod', e.target.value)}
-                  />
-                  <Field
-                    label="يوم المتابعة المطلوب (اختياري)"
-                    type="date"
-                    value={draft.followUpDay || ''}
-                    onChange={(e) => change('followUpDay', e.target.value || null)}
-                  />
-                </div>
+              <fieldset
+                disabled={!!visit.completedAt || finalizing || formDirty}
+                className="visit-fields"
+              >
+                {(!visit.medicalForm || !!visit.medicalForm.template.builtInKey) && (
+                  <>
+                    {fields.map(([key, label]) => (
+                      <label className="field" key={key}>
+                        <span>{label}</span>
+                        <textarea
+                          aria-label={label}
+                          rows={key === 'plan' || key === 'prescription' ? 4 : 2}
+                          maxLength={4000}
+                          value={draft[key]}
+                          onChange={(e) => change(key, e.target.value)}
+                        />
+                      </label>
+                    ))}
+                    <div className="clinic-form-grid">
+                      <Field
+                        label="فترة المتابعة المطلوبة للسكرتير"
+                        maxLength={120}
+                        placeholder="مثلاً: بعد أسبوعين، بدون تفاصيل طبية"
+                        value={draft.followUpPeriod}
+                        onChange={(e) => change('followUpPeriod', e.target.value)}
+                      />
+                      <Field
+                        label="يوم المتابعة المطلوب (اختياري)"
+                        type="date"
+                        value={draft.followUpDay || ''}
+                        onChange={(e) => change('followUpDay', e.target.value || null)}
+                      />
+                    </div>
+                  </>
+                )}
                 <h3>المواد المستهلكة داخل العيادة</h3>
                 <p>
                   يُخصم المخزون عند إكمال الزيارة فقط. أدوية الوصفة الخارجية لا تدخل ضمن الاستهلاك.
@@ -374,7 +404,7 @@ export default function VisitEditor(
                   <>
                     <button
                       className="button primary"
-                      disabled={finalizing || a.busy}
+                      disabled={finalizing || a.busy || formDirty}
                       onClick={complete}
                     >
                       <Check size={17} />
@@ -515,6 +545,16 @@ export default function VisitEditor(
               </button>
             </div>
             <p>مسودة الكشف الحالية باقية في الخلفية.</p>
+            {previous.medicalForm &&
+              !previous.medicalForm.template.builtInKey &&
+              a.can('forms.view') && (
+                <VisitMedicalFormPanel
+                  api={a.api}
+                  visitId={previous.id}
+                  completed
+                  onSaved={() => {}}
+                />
+              )}
             {fields.map(([key, label]) => (
               <div className="clinic-history-field" key={key}>
                 <h3>{label}</h3>

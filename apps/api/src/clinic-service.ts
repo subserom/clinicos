@@ -1,3 +1,8 @@
+import {
+  attachMedicalForm,
+  syncMedicalForm,
+  validateMedicalCompletion,
+} from './medical-forms-core';
 import { createHash } from 'node:crypto';
 import { syncComplexPatient, syncComplexQueue } from './complex-sync';
 import {
@@ -140,6 +145,7 @@ export class ClinicalService {
         patient: { select: contact },
         materials: { include: { item: { select: { name: true } } } },
         corrections: { orderBy: { createdAt: 'asc' } },
+        medicalForm: { select: { id: true, template: { select: { builtInKey: true } } } },
         payments: true,
         queue: true,
       },
@@ -564,6 +570,7 @@ export class ClinicalService {
   ) {
     const actor = await this.scope(req, org, branch, 'clinical.manage');
     const input = parse(c.startSchema, body);
+    if (input.formAssignmentId && actor.user.platformAdmin) throw new ForbiddenException();
     if (queueId) parse(z.uuid(), queueId);
     return this.locked(branch, async (tx) => {
       const current = await tx.queueEntry.findFirst({
@@ -606,6 +613,13 @@ export class ClinicalService {
         where: { id: row.id },
         data: { status: 'in_progress', startedAt: new Date() },
       });
+      await attachMedicalForm(
+        tx,
+        visit,
+        input.formAssignmentId,
+        actor.user.id,
+        actor.member.role.permissions,
+      );
       await audit(tx, org, actor.user.id, 'visit.started', visit.id);
       return visit;
     });
@@ -715,6 +729,12 @@ export class ClinicalService {
         data: { ...data, version: { increment: 1 } },
         select: { id: true, version: true, updatedAt: true },
       });
+      await syncMedicalForm(
+        tx,
+        await tx.visit.findUniqueOrThrow({ where: { id } }),
+        actor.user.id,
+        actor.member.role.permissions,
+      );
       await audit(tx, org, actor.user.id, 'visit.draft.saved', id);
       return row;
     });
@@ -726,7 +746,14 @@ export class ClinicalService {
       const visit = await this.visitIn(tx, branch, id);
       if (visit.completedAt) return { id, version: visit.version, completedAt: visit.completedAt };
       if (visit.version !== input.version) throw new ConflictException('Draft changed; reload');
-      if (!visit.reason && !visit.diagnosis) throw new BadRequestException('Visit is empty');
+      const customAnswered = await validateMedicalCompletion(
+        tx,
+        visit,
+        actor.user.id,
+        actor.member.role.permissions,
+      );
+      if (!customAnswered && !visit.reason && !visit.diagnosis)
+        throw new BadRequestException('Visit is empty');
       const today = baghdadDay();
       for (const m of visit.materials) {
         const item = await tx.inventoryItem.findFirst({

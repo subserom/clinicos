@@ -110,3 +110,5 @@ Password recovery, email verification/delivery, MFA, staff profile editing and o
 ClinicOS+ uses the [medical-complex workspace](docs/CLINICOS_PLUS.md) with shared reception, scoped doctor/department workspaces and the nine management screens.
 
 Each product has a [dedicated system login page](docs/SYSTEM_LOGINS.md), sharing the existing authentication, session and tenant authorization services.
+
+Dynamic Medical Forms Engine v1: [data model, API, permissions and migration notes](docs/DYNAMIC_MEDICAL_FORMS.md).

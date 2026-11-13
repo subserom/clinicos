@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import { CalendarDays, Clock3, Stethoscope, CircleCheck } from 'lucide-react';
+import MedicalFormPicker from './forms/picker';
 import BookingForm, { type BookingSelection } from './booking-form';
 import {
   type Actions,
@@ -33,7 +34,8 @@ export default function QueuePanel({
     [q, setQ] = useState(''),
     [status, setStatus] = useState(''),
     [page, setPage] = useState(1),
-    [serviceName, setServiceName] = useState('');
+    [serviceName, setServiceName] = useState(''),
+    [formAssignmentId, setFormAssignmentId] = useState('');
   const { value: data, error } = useLoad<Schedule>(
     a.api,
     `schedule?day=${day}&q=${encodeURIComponent(q)}${status ? '&status=' + status : ''}&page=${page}`,
@@ -42,10 +44,10 @@ export default function QueuePanel({
   const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
   const start = (id?: string) =>
     void a.run(async () => {
-      const v = await a.api<Visit>(
-        id ? `queue/${id}/start` : 'call-next',
-        serviceName ? { serviceName } : {},
-      );
+      const v = await a.api<Visit>(id ? `queue/${id}/start` : 'call-next', {
+        ...(serviceName ? { serviceName } : {}),
+        ...(formAssignmentId ? { formAssignmentId } : {}),
+      });
       a.openVisit(v.id);
     });
   const metrics = [
@@ -276,6 +278,13 @@ export default function QueuePanel({
             {data?.next?.patient.name || 'لا يوجد مراجع حاضر'}
           </p>
           <ServiceChoice actions={a} value={serviceName} setValue={setServiceName} />
+          {a.can('forms.use') && a.can('forms.view') && (
+            <MedicalFormPicker
+              api={a.api}
+              value={formAssignmentId}
+              onChange={setFormAssignmentId}
+            />
+          )}
           <div className="clinic-actions">
             <button
               className="button primary"

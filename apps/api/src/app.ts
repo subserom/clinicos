@@ -1,3 +1,4 @@
+import { MedicalFormsController } from './medical-forms';
 import { WorkspaceToolsController } from './workspace-tools';
 import 'reflect-metadata';
 import { ComplexController } from './complex-controller';
@@ -263,6 +264,7 @@ export class ApiController {
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
   controllers: [
+    MedicalFormsController,
     WorkspaceToolsController,
     ComplexController,
     SpecialistController,
