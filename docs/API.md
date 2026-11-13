@@ -105,3 +105,12 @@ contracts, clinical/administrative permission separation, psychiatric scope,
 state transitions, idempotency and late-result semantics. Routes are under
 `/api/organizations/:org/clinic/:branch/visits/:visit` and are ClinicOS-only.
 Existing legacy Visit prescription, corrections and print behavior are retained.
+
+
+## ClinicOS reports and personal notifications
+
+[CLINIC_REPORTS_NOTIFICATIONS.md](CLINIC_REPORTS_NOTIFICATIONS.md#api) documents
+the shared cash-recognition calculations, exact period/method scope, clinical
+metrics, CSV contracts, personal notification state, authorization and migration.
+These report/notification routes are ClinicOS-only and reuse existing clinical
+order/result events. No external delivery integration was added.

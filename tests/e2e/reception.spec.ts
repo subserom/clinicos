@@ -50,6 +50,7 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     'المرضى',
     'جدول المراجعين',
     'الحسابات',
+    'التقارير',
     'الإعدادات',
   ]);
   if (info.project.name === 'mobile')
@@ -188,6 +189,9 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const secretary = await reception.newPage();
   await secretary.goto('/clinic?view=queue');
   await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(10);
+  await expect(
+    secretary.locator('.clinic-sidebar').getByRole('button', { name: 'التقارير', exact: true }),
+  ).toHaveCount(0);
   await expect(secretary.getByRole('button', { name: 'بدء الكشف', exact: true })).toHaveCount(0);
   expect(
     (

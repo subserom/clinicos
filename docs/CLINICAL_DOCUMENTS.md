@@ -1,5 +1,7 @@
 # ClinicOS structured prescriptions and clinical orders
 
+Step six extends these records with [cash/activity reports and personal result notifications](CLINIC_REPORTS_NOTIFICATIONS.md). The implementation and verification below remain the historical step-five record.
+
 Implemented on `feat/clinicos-finalization`, based on `6e6f5ce`. This is the fifth
 clinical-workspace increment. It reuses the existing visit, authentication,
 branch scope, mental-health grants, private attachments, shared UI tokens and

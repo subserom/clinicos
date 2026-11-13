@@ -1245,3 +1245,37 @@ body .clinic-content:has(.reception-workspace) .clinic-title {
     min-height: 0;
   }
 }
+
+/* ClinicOS reports and personal notifications reuse the common field/card/theme tokens. */
+.clinic-report-screen {
+  display: grid;
+  gap: var(--space-20);
+  min-width: 0;
+}
+.clinic-report-filters {
+  display: grid;
+  gap: var(--space-12);
+}
+.clinic-report-note {
+  color: var(--muted);
+  line-height: 1.9;
+}
+.clinic-notification-entry {
+  white-space: nowrap;
+}
+.clinic-notification {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.clinic-report-screen .table-wrap {
+  max-width: 100%;
+}
+@media (max-width: 640px) {
+  .clinic-report-filters .clinic-actions {
+    flex-wrap: wrap;
+  }
+  .clinic-notification .clinic-actions {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}

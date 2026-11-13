@@ -8,6 +8,7 @@ import {
   Users,
   ListOrdered,
   Wallet,
+  ChartNoAxesCombined,
   Settings,
   LogOut,
   Menu,
@@ -36,6 +37,8 @@ import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
 import PasswordChange from '../components/ui/password-change';
 import Overview from './overview';
+import ReportsPanel from './reports/panel';
+import NotificationsPanel, { NotificationEntry } from './notifications';
 import './clinic.css';
 
 const sections = [
@@ -44,6 +47,7 @@ const sections = [
   { id: 'patients', name: 'المرضى', icon: Users, permission: 'patients.manage' },
   { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
+  { id: 'reports', name: 'التقارير', icon: ChartNoAxesCombined, permission: 'reports.access' },
   { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'account.settings' },
 ] as const;
 export default function ClinicWorkspace({
@@ -74,7 +78,17 @@ export default function ClinicWorkspace({
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
   const can = useCallback(
-    (p: string) => p === 'account.settings' || workspace.permissions.includes(p),
+    (p: string) =>
+      p === 'account.settings' ||
+      (p === 'reports.access'
+        ? workspace.system === 'ClinicOS' &&
+          workspace.permissions.some((v) => ['clinical.manage', 'finance.manage'].includes(v))
+        : p === 'notifications.access'
+          ? workspace.system === 'ClinicOS' &&
+            (workspace.permissions.includes('clinical.manage') ||
+              (workspace.permissions.includes('queue.manage') &&
+                workspace.permissions.includes('orders.dispatch')))
+          : workspace.permissions.includes(p)),
     [workspace],
   );
   const [screen, setScreen] = useState<Screen>(
@@ -260,6 +274,9 @@ export default function ClinicWorkspace({
       </aside>
       <div className="clinic-main">
         <WorkspaceHeading>
+          {branch && can('notifications.access') && (
+            <NotificationEntry api={api} tick={tick} open={() => navigate('notifications')} />
+          )}
           <button
             disabled={!ready}
             className="icon-button clinic-menu"
@@ -343,7 +360,9 @@ export default function ClinicWorkspace({
                 {workspace.system || 'ClinicOS'} / {selectedSite?.name || workspace.name}
               </p>
               <h1>
-                {sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
+                {screen === 'notifications'
+                  ? 'الإشعارات'
+                  : sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
               </h1>
             </div>
           </div>
@@ -352,7 +371,9 @@ export default function ClinicWorkspace({
             <Panel title="لا يوجد فرع متاح">راجع مسؤول المؤسسة لإضافة فرع أو منحك الوصول.</Panel>
           ) : (
             <div key={`${org}:${branch}`}>
-              {screen === 'overview' && can('clinical.manage') && <Overview {...actions} />}
+              {screen === 'overview' && can('clinical.manage') && (
+                <Overview {...actions} clinicOS={workspace.system === 'ClinicOS'} />
+              )}
               {screen === 'patients' && can('patients.manage') && (
                 <PatientsPanel key={patientId || 'all'} {...actions} initialPatientId={patientId} />
               )}
@@ -384,7 +405,13 @@ export default function ClinicWorkspace({
                 />
               )}
               {screen === 'visits' && can('clinical.manage') && <VisitsPanel {...actions} />}
-              {screen === 'accounts' && can('finance.manage') && <AccountsPanel {...actions} />}
+              {screen === 'accounts' && can('finance.manage') && (
+                <AccountsPanel {...actions} clinicOS={workspace.system === 'ClinicOS'} />
+              )}
+              {screen === 'reports' && can('reports.access') && <ReportsPanel {...actions} />}
+              {screen === 'notifications' && can('notifications.access') && (
+                <NotificationsPanel {...actions} />
+              )}
               {screen === 'settings' &&
                 (can('settings.manage') || (can('clinical.manage') && can('forms.view')) ? (
                   <ClinicSettings

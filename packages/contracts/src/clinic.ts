@@ -122,6 +122,7 @@ export const paymentSchema = z.strictObject({
   method: z.enum(['cash', 'card', 'transfer']),
 });
 export const expensePaymentSchema = z.strictObject({
+  method: z.enum(['cash', 'card', 'transfer']).nullable().optional(),
   requestKey: z.uuid(),
   amount: moneySchema.refine((v) => v > 0),
   paidOn: daySchema,

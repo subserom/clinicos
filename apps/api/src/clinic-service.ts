@@ -1,3 +1,11 @@
+import {
+  financialSummary,
+  receiptFilter,
+  visibleVisits,
+  clinicalActivity,
+  readReport,
+} from './clinic-reporting-core';
+import { reportQuery } from '../../../packages/contracts/src/clinic-reports';
 import { freezePrescription } from './clinical-documents-core';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
@@ -65,7 +73,12 @@ export class ClinicalService {
   get db() {
     return this.foundation.db;
   }
-  async scope(req: Request, organizationId: string, branchId: string, permission: string) {
+  async scope(
+    req: Request,
+    organizationId: string,
+    branchId: string,
+    permission: string | readonly string[],
+  ) {
     parse(z.uuid(), organizationId);
     parse(z.uuid(), branchId);
     const user = await authenticate(this.db, req);
@@ -77,7 +90,9 @@ export class ClinicalService {
     });
     if (
       !member?.active ||
-      !member.role.permissions.includes(permission) ||
+      !(typeof permission === 'string'
+        ? member.role.permissions.includes(permission)
+        : permission.some((p) => member.role.permissions.includes(p))) ||
       (!member.organizationWide && !member.branches.some((b) => b.branchId === branchId))
     )
       throw new ForbiddenException();
@@ -86,7 +101,7 @@ export class ClinicalService {
       select: { id: true, name: true, organization: { select: { name: true } } },
     });
     if (!branch) throw new NotFoundException();
-    return { user, member, branch, organizationId, branchId };
+    return { user, member, branch, organizationId, branchId, system: tenant.system };
   }
   private async locked<T>(branchId: string, operation: (tx: Tx) => Promise<T>): Promise<T> {
     return this.db.$transaction(
@@ -976,7 +991,12 @@ export class ClinicalService {
         where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
       });
       if (prior) {
-        if (prior.expenseId !== id || prior.amount !== data.amount || prior.paidOn !== data.paidOn)
+        if (
+          prior.expenseId !== id ||
+          prior.amount !== data.amount ||
+          prior.paidOn !== data.paidOn ||
+          (prior.method ?? null) !== (data.method ?? null)
+        )
           throw new ConflictException('Retry key reused');
         return prior;
       }
@@ -1046,6 +1066,7 @@ export class ClinicalService {
     const q = parse(
       z
         .object({
+          method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
           from: c.daySchema,
           to: c.daySchema,
           page: z.coerce.number().int().min(1).max(10000).default(1),
@@ -1054,84 +1075,81 @@ export class ClinicalService {
         .refine((v) => v.from <= v.to),
       query,
     );
-    const [payments, paid, expenses, visits, inventory, staff] = await Promise.all([
-      this.db.clinicPayment.findMany({
-        where: { branchId: branch, receivedOn: { gte: q.from, lte: q.to } },
-        include: { visit: { select: { id: true, patient: { select: contact } } } },
-        orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-        skip: (q.page - 1) * 50,
-        take: 50,
-      }),
-      this.db.expensePayment.aggregate({
-        where: { branchId: branch, paidOn: { gte: q.from, lte: q.to } },
-        _sum: { amount: true },
-      }),
-      this.db.clinicExpense.findMany({
-        where: { branchId: branch, ...(q.ledger === 'payroll' ? { category: 'salary' } : {}) },
-        include: { payments: { orderBy: { paidOn: 'desc' } } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        skip: (q.page - 1) * 50,
-        take: 50,
-      }),
-      this.db.visit.findMany({
-        where: { branchId: branch, completedAt: { not: null } },
-        select: {
-          id: true,
-          fee: true,
-          discount: true,
-          patient: { select: contact },
-          completedDay: true,
-          materials: { select: { quantity: true, unitCost: true } },
-          payments: { select: { amount: true } },
-        },
-        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
-        skip: (q.page - 1) * 50,
-        take: 50,
-      }),
-      this.db.inventoryItem.findMany({
-        where: { branchId: branch },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-        skip: (q.page - 1) * 50,
-        take: 50,
-      }),
-      this.db.membership.findMany({
-        where: {
-          organizationId: org,
-          active: true,
-          OR: [{ organizationWide: true }, { branches: { some: { branchId: branch } } }],
-        },
-        select: { user: { select: { id: true, name: true } } },
-        take: 200,
-      }),
-    ]);
-    const [received, patientDebt, clinicDebt] = await Promise.all([
-      this.db.clinicPayment.aggregate({
-        where: { branchId: branch, receivedOn: { gte: q.from, lte: q.to } },
-        _sum: { amount: true },
-      }),
-      this.db.$queryRaw<
-        { total: bigint }[]
-      >`SELECT COALESCE(SUM(v."fee"-v."discount"-COALESCE(p.paid,0)),0)::bigint AS total FROM "Visit" v LEFT JOIN (SELECT "visitId",SUM(amount) paid FROM "ClinicPayment" GROUP BY "visitId") p ON p."visitId"=v.id WHERE v."branchId"=${branch}::uuid AND v."completedAt" IS NOT NULL`,
-      this.db.$queryRaw<
-        { total: bigint }[]
-      >`SELECT COALESCE(SUM(e.amount-COALESCE(p.paid,0)),0)::bigint AS total FROM "ClinicExpense" e LEFT JOIN (SELECT "expenseId",SUM(amount) paid FROM "ExpensePayment" GROUP BY "expenseId") p ON p."expenseId"=e.id WHERE e."branchId"=${branch}::uuid`,
-    ]);
-    return {
-      received: received._sum.amount || 0,
-      paid: paid._sum.amount || 0,
-      net: (received._sum.amount || 0) - (paid._sum.amount || 0),
-      patientDebt: Number(patientDebt[0].total),
-      clinicDebt: Number(clinicDebt[0].total),
-      payments,
-      expenses,
-      visits,
-      inventory,
-      staff: staff.map((m) => m.user),
-      clinic: { ...(await this.config(branch)), name: actor.branch.organization.name },
+    const financialScope = {
+      org,
+      branch,
+      permissions:
+        actor.system === 'ClinicOS'
+          ? actor.member.role.permissions
+          : ['clinical.manage', 'clinical.mental.read'],
     };
+    return this.db.$transaction(
+      async (tx) => {
+        const [payments, expenses, visits, inventory, staff] = await Promise.all([
+          tx.clinicPayment.findMany({
+            where: receiptFilter(financialScope, q),
+            include: { visit: { select: { id: true, patient: { select: contact } } } },
+            orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+            skip: (q.page - 1) * 50,
+            take: 50,
+          }),
+          tx.clinicExpense.findMany({
+            where: { branchId: branch, ...(q.ledger === 'payroll' ? { category: 'salary' } : {}) },
+            include: { payments: { orderBy: { paidOn: 'desc' } } },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: (q.page - 1) * 50,
+            take: 50,
+          }),
+          tx.visit.findMany({
+            where: { ...visibleVisits(financialScope), completedAt: { not: null } },
+            select: {
+              id: true,
+              fee: true,
+              discount: true,
+              patient: { select: contact },
+              completedDay: true,
+              materials: { select: { quantity: true, unitCost: true } },
+              payments: { select: { amount: true } },
+            },
+            orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+            skip: (q.page - 1) * 50,
+            take: 50,
+          }),
+          tx.inventoryItem.findMany({
+            where: { branchId: branch },
+            orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            skip: (q.page - 1) * 50,
+            take: 50,
+          }),
+          tx.membership.findMany({
+            where: {
+              organizationId: org,
+              active: true,
+              OR: [{ organizationWide: true }, { branches: { some: { branchId: branch } } }],
+            },
+            select: { user: { select: { id: true, name: true } } },
+            take: 200,
+          }),
+        ]);
+        const summary = await financialSummary(tx, financialScope, q);
+        return {
+          ...summary,
+          filters: { from: q.from, to: q.to, method: q.method },
+          payments,
+          expenses,
+          visits,
+          inventory,
+          staff: staff.map((m) => m.user),
+          clinic: { ...(await this.config(branch, tx)), name: actor.branch.organization.name },
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 },
+    );
   }
   async overview(req: Request, org: string, branch: string, period: unknown) {
     const actor = await this.scope(req, org, branch, 'clinical.manage');
+    if (actor.system === 'ClinicOS') return this.clinicOverview(req, org, branch, period, actor);
+    if (period && typeof period === 'object') period = (period as { days?: unknown }).days;
     const days = parse(
       z.coerce.number().pipe(z.union([z.literal(1), z.literal(7), z.literal(30)])),
       period || 7,
@@ -1238,6 +1256,131 @@ export class ClinicalService {
       receivedMonth: financeAllowed
         ? totals.filter((t) => t.receivedOn >= month).reduce((n, t) => n + (t._sum.amount || 0), 0)
         : null,
+    };
+  }
+  private async clinicOverview(
+    req: Request,
+    org: string,
+    branch: string,
+    input: unknown,
+    actor: Awaited<ReturnType<ClinicalService['scope']>>,
+  ) {
+    if (actor.user.platformAdmin) throw new ForbiddenException();
+    const args = parse(
+      z.strictObject({
+        days: z.coerce
+          .number()
+          .pipe(z.union([z.literal(1), z.literal(7), z.literal(30)]))
+          .default(7),
+        from: c.daySchema.optional(),
+        to: c.daySchema.optional(),
+        method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
+      }),
+      input && typeof input === 'object' ? input : { days: input || 7 },
+    );
+    const today = baghdadDay(),
+      q = parse(reportQuery, {
+        from: args.from || addDays(today, 1 - args.days),
+        to: args.to || today,
+        method: args.method,
+      }),
+      profile = await this.config(branch),
+      scope = { org, branch, permissions: actor.member.role.permissions };
+    const [queue, report, allPatients, availability, previous, todayActivity, drafts, followUps] =
+      await Promise.all([
+        this.queue(req, org, branch, today),
+        this.db.$transaction((tx) => readReport(tx, scope, q), {
+          isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+          timeout: 30000,
+        }),
+        this.db.patient.count({ where: { organizationId: org, branchId: branch } }),
+        this.db.queueEntry.groupBy({
+          by: ['day'],
+          where: {
+            branchId: branch,
+            day: { gte: today, lte: addDays(today, 365) },
+            status: { notIn: ['cancelled', 'no_show'] },
+          },
+          _count: true,
+        }),
+        this.db.visit.count({
+          where: {
+            ...visibleVisits(scope),
+            completedAt: {
+              gte: dayStart(
+                addDays(
+                  q.from,
+                  -(Math.round((Date.parse(q.to) - Date.parse(q.from)) / 86400000) + 1),
+                ),
+              ),
+              lt: dayStart(q.from),
+            },
+          },
+        }),
+        clinicalActivity(this.db, scope, { from: today, to: today }),
+        this.db.visit.count({ where: { ...visibleVisits(scope), completedAt: null } }),
+        this.db.followUp.count({
+          where: {
+            branchId: branch,
+            bookedQueueId: null,
+            visit: visibleVisits(scope),
+            OR: [{ requestedDay: { lte: today } }, { requestedDay: null }],
+          },
+        }),
+      ]);
+    let nextAvailable: string | null = null;
+    for (let i = 0; i <= 365; i++) {
+      const day = addDays(today, i);
+      if (
+        isOpenDay(day, profile.workdays, profile.holidays) &&
+        (availability.find((r) => r.day === day)?._count || 0) < profile.capacity
+      ) {
+        nextAvailable = day;
+        break;
+      }
+    }
+    const canFinance = actor.member.role.permissions.includes('finance.manage'),
+      [todayCash, monthCash] = canFinance
+        ? await Promise.all([
+            this.db.clinicPayment.aggregate({
+              where: receiptFilter(scope, { ...q, from: today, to: today }),
+              _sum: { amount: true },
+            }),
+            this.db.clinicPayment.aggregate({
+              where: receiptFilter(scope, { ...q, from: today.slice(0, 7) + '-01', to: today }),
+              _sum: { amount: true },
+            }),
+          ])
+        : [null, null];
+    return {
+      report,
+      today,
+      bookings: queue.rows.length,
+      waiting: queue.rows.filter((r) => r.status === 'arrived').length,
+      completed: todayActivity.completedVisits,
+      newPatients: todayActivity.newPatients,
+      allPatients,
+      drafts,
+      followUps,
+      cancelled: queue.rows.filter((r) => r.status === 'cancelled').length,
+      noShow: queue.rows.filter((r) => r.status === 'no_show').length,
+      longestWaitMinutes: Math.max(
+        0,
+        ...queue.rows
+          .filter((r) => r.status === 'arrived')
+          .map((r) => Math.floor((Date.now() - (r.arrivedAt?.getTime() || Date.now())) / 60000)),
+      ),
+      queue: queue.rows.filter((r) => r.status === 'arrived').slice(0, 8),
+      nextAvailable,
+      previous,
+      uniquePatients: report.activity?.uniquePatients || 0,
+      performance: report.daily.map((d) => ({
+        day: d.day,
+        visits: d.visits || 0,
+        received: d.received,
+      })),
+      receivedToday: todayCash ? todayCash._sum.amount || 0 : null,
+      receivedMonth: monthCash ? monthCash._sum.amount || 0 : null,
     };
   }
 }

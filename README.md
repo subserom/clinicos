@@ -1,3 +1,5 @@
+ClinicOS cash/activity reports, safe CSV and personal result notifications: [CLINIC_REPORTS_NOTIFICATIONS.md](docs/CLINIC_REPORTS_NOTIFICATIONS.md).
+
 Structured prescriptions, protected clinical orders/results and printing: [CLINICAL_DOCUMENTS.md](docs/CLINICAL_DOCUMENTS.md).
 
 Current finalization baseline and verification: [CLINICOS_FINALIZATION.md](docs/CLINICOS_FINALIZATION.md) — `feat/clinicos-finalization` (2026-11-13). Earlier delivery documents retain their historical scope and counts.

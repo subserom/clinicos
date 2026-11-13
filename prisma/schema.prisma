@@ -349,6 +349,7 @@ model ClinicPayment {
   @@index([branchId, receivedOn])
 }
 model ExpensePayment {
+  method String?
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -764,6 +765,7 @@ model ClinicalOrderResult {
  @@index([orderId,createdAt])
 }
 model ClinicalOrderEvent {
+ @@unique([organizationId,branchId,id])
  id String @id @default(uuid()) @db.Uuid
  organizationId String @db.Uuid
  branchId String @db.Uuid
@@ -779,4 +781,18 @@ model ClinicalOrderEvent {
  requestHash String
  createdAt DateTime @default(now())
  @@unique([orderId,requestKey])
+}
+
+
+// Personal notification state references existing immutable order events.
+model ClinicNotificationState {
+ userId String @db.Uuid
+ eventId String @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ readAt DateTime?
+ archivedAt DateTime?
+ updatedAt DateTime @updatedAt
+ @@id([userId,eventId])
+ @@index([organizationId,branchId,userId])
 }

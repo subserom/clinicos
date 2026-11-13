@@ -272,7 +272,7 @@ export class ClinicalController {
     @Req() r: Request,
     @Param('org') o: string,
     @Param('branch') b: string,
-    @Query('days') d?: string,
+    @Query() d: unknown,
   ) {
     return this.service.overview(r, o, b, d);
   }

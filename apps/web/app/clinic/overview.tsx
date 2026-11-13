@@ -1,4 +1,5 @@
 'use client';
+import ClinicOverview from './reports/overview';
 import { useState } from 'react';
 import { Users, Clock, CheckCircle, Wallet, CalendarDays, AlertTriangle } from 'lucide-react';
 import {
@@ -33,7 +34,10 @@ type OverviewData = {
   receivedToday: number | null;
   receivedMonth: number | null;
 };
-export default function Overview(a: Actions) {
+export default function Overview(a: Actions & { clinicOS?: boolean }) {
+  return a.clinicOS ? <ClinicOverview {...a} /> : <LegacyOverview {...a} />;
+}
+function LegacyOverview(a: Actions) {
   const [days, setDays] = useState(7);
   const { value: d, error } = useLoad<OverviewData>(a.api, `overview?days=${days}`, a.tick);
   const total = d?.performance.reduce((n, p) => n + p.visits, 0) || 0;

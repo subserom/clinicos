@@ -174,7 +174,15 @@ export type Finance = {
   clinic: Profile;
 };
 export type Screen =
-  'overview' | 'work' | 'patients' | 'queue' | 'visits' | 'accounts' | 'settings';
+  | 'overview'
+  | 'work'
+  | 'patients'
+  | 'queue'
+  | 'visits'
+  | 'accounts'
+  | 'reports'
+  | 'notifications'
+  | 'settings';
 export type Actions = {
   api: Api;
   tick: number;

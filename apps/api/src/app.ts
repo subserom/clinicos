@@ -1,3 +1,5 @@
+import {ClinicReportsController} from './clinic-reports';
+import {ClinicNotificationsController} from './clinic-notifications';
 import { ClinicalDocumentsController } from './clinical-documents';
 import { MedicalFormsController } from './medical-forms';
 import { WorkspaceToolsController } from './workspace-tools';
@@ -267,6 +269,8 @@ export class ApiController {
   controllers: [
     MedicalFormsController,
     ClinicalDocumentsController,
+    ClinicReportsController,
+    ClinicNotificationsController,
     WorkspaceToolsController,
     ComplexController,
     SpecialistController,

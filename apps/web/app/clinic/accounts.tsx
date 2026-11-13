@@ -20,7 +20,9 @@ import {
   addDays,
 } from './shared';
 import PrintSheet from './print-sheet';
-export default function AccountsPanel(a: Actions) {
+import { methods } from '../../../../packages/contracts/src/clinic-reports';
+export default function AccountsPanel(a: Actions & { clinicOS?: boolean }) {
+  const [method, setMethod] = useState('all');
   const [page, setPage] = useState(1);
   const [tab, setTab] = useState('revenue'),
     [from, setFrom] = useState(baghdadDay().slice(0, 7) + '-01'),
@@ -29,7 +31,7 @@ export default function AccountsPanel(a: Actions) {
     [receipt, setReceipt] = useState<Payment | null>(null);
   const { value: data, error } = useLoad<Finance>(
     a.api,
-    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}`,
+    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}${a.clinicOS ? '&method=' + method : ''}`,
     a.tick,
   );
   const visit = data?.visits.find((v) => v.id === target),
@@ -51,6 +53,25 @@ export default function AccountsPanel(a: Actions) {
           value={to}
           onChange={(e) => setTo(e.target.value || baghdadDay())}
         />
+        {a.clinicOS && (
+          <label className="field">
+            <span>طريقة دفع الحسابات</span>
+            <select
+              aria-label="طريقة دفع الحسابات"
+              value={method}
+              onChange={(e) => {
+                setMethod(e.target.value);
+                setPage(1);
+              }}
+            >
+              {Object.entries(methods).map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <small>التدفق النقدي حسب تاريخ القبض والدفع، والأرصدة إجمالية مستقلة.</small>
       </div>
       <ErrorBox message={error} />
@@ -92,6 +113,7 @@ export default function AccountsPanel(a: Actions) {
       {tab === 'revenue' && (
         <>
           <Panel title="أجور الزيارات والأرصدة">
+            <p>الأرصدة الحالية لجميع التواريخ، مستقلة عن فلاتر التدفق النقدي.</p>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -277,6 +299,7 @@ export default function AccountsPanel(a: Actions) {
                 key={expense.id}
                 actions={a}
                 expense={expense}
+                showMethod={a.clinicOS}
                 close={() => setTarget('')}
               />
             </Panel>
@@ -421,10 +444,12 @@ function ReceiveForm({
 function ExpensePayment({
   actions: a,
   expense,
+  showMethod,
   close,
 }: {
   actions: Actions;
   expense: Expense;
+  showMethod?: boolean;
   close: () => void;
 }) {
   const key = useRef(crypto.randomUUID());
@@ -462,6 +487,16 @@ function ExpensePayment({
         max={baghdadDay()}
         required
       />
+      {showMethod && (
+        <label className="field">
+          <span>طريقة دفع المصروف</span>
+          <select name="method" defaultValue="cash">
+            <option value="cash">نقداً</option>
+            <option value="card">بطاقة</option>
+            <option value="transfer">تحويل</option>
+          </select>
+        </label>
+      )}
       <button className="button primary" disabled={a.busy}>
         حفظ دفعة المصروف
       </button>
