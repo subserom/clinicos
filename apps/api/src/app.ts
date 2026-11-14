@@ -314,6 +314,24 @@ export async function createApp() {
   const express = await import('express');
   app.use(helmet());
   app.use(cookieParser());
+  // Larger bodies are accepted only by the two existing attachment POST routes.
+  for (const path of [
+    '/api/organizations/:org/clinic/:branch/patients/:id/attachments',
+    '/api/specialist/LabOS/:branch/requests/:requestId/files',
+  ]) {
+    app.use(path, (req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'POST') return next();
+      if (
+        (enforceExactOrigin && req.headers.origin !== appOrigin) ||
+        req.headers['x-clinicos-csrf'] !== '1' ||
+        !req.is('application/json')
+      ) {
+        res.status(403).json({ code: 'CSRF' });
+        return;
+      }
+      return express.json({ limit: 7 * 1024 * 1024 })(req, res, next);
+    });
+  }
   app.use('/api/organizations/:org/clinic/:branch', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '32kb' }));
   app.use((req: Request, res: Response, next: NextFunction) => {

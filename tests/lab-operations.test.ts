@@ -237,7 +237,10 @@ it('verifies private files, safe retry cleanup, report lock and exact request bi
       filename: 'synthetic.png',
       mime: 'image/png',
       requestKey: randomUUID(),
-      contentBase64: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]).toString('base64'),
+      contentBase64: Buffer.concat([
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+        Buffer.alloc(64000),
+      ]).toString('base64'),
     },
     path = '/requests/' + row.id + '/files';
   vi.spyOn(LocalAttachmentStorage.prototype, 'put').mockRejectedValueOnce(

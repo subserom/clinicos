@@ -240,7 +240,8 @@ describe('scoped clinical documents and immutable history', () => {
   it('downloads legacy and metadata-backed files through the same scoped routes, with idempotent uploads', async () => {
     const x = await visit(),
       y = await visit();
-    const bytes = Buffer.from('%PDF-1.4\nSynthetic protected attachment');
+    const bytes = Buffer.alloc(1024 * 1024);
+    bytes.write('%PDF-1.4\nSynthetic protected attachment');
     const body = {
       filename: 'synthetic-private.pdf',
       mime: 'application/pdf',

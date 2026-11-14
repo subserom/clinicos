@@ -207,7 +207,7 @@ test('LabOS publishes a versioned manual report, books a capacity-limited appoin
   await page.getByLabel('ملف نتيجة أو صورة', { exact: true }).setInputFiles({
     name: 'synthetic-lab.png',
     mimeType: 'image/png',
-    buffer: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0]),
+    buffer: Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64000)]),
   });
   await page.getByRole('button', { name: 'رفع ملف خاص', exact: true }).click();
   await expect(

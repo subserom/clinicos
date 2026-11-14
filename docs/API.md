@@ -1,3 +1,5 @@
+> Current attachment capacity is 5 MiB; the scoped transport limits and verification are documented in [ATTACHMENT_CAPACITY.md](ATTACHMENT_CAPACITY.md). Earlier size limits below are historical.
+
 # Foundation API contract
 
 Base path `/api`. All mutation requests require `Origin` exactly equal to configured `APP_ORIGIN`, `X-Clinicos-CSRF: 1`, JSON content type, and a body no larger than 32 KB. All protected routes use the HttpOnly `clinicos_session` cookie. Session tokens are never returned in JSON. Unknown schema properties are rejected. Errors: 400 invalid input/invitation, 401 absent/expired authentication, 403 permission/scope/origin denial, 404 scoped record missing, 409 conflict/replay, 429 rate limit. Unexpected errors expose no query parameters or sensitive data.

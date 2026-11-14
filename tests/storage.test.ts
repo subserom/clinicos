@@ -1,3 +1,4 @@
+import { maxAttachmentBytes, validAttachmentBase64 } from '../packages/contracts/src/attachments';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { mkdtemp, readFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -13,6 +14,26 @@ const key = () => Array.from({ length: 4 }, () => randomUUID()).join('/'),
   bytes = Buffer.from('%PDF-1.4\nSynthetic only');
 afterEach(() => vi.unstubAllEnvs());
 describe('private local storage and safe file validation', () => {
+  it('accepts the exact 5 MiB limit and rejects one decoded byte over it', () => {
+    const b = Buffer.alloc(maxAttachmentBytes);
+    b.write('%PDF-1.4');
+    expect(
+      attachmentBytes({
+        filename: 'boundary.pdf',
+        mime: 'application/pdf',
+        contentBase64: b.toString('base64'),
+      }),
+    ).toHaveLength(maxAttachmentBytes);
+    const extra = Buffer.concat([b, Buffer.from('x')]);
+    expect(() =>
+      attachmentBytes({
+        filename: 'boundary.pdf',
+        mime: 'application/pdf',
+        contentBase64: extra.toString('base64'),
+      }),
+    ).toThrow('Attachment too large');
+  });
+
   it('roundtrips bytes in a private directory, rejects overwrite and traversal and removes only the owned object', async () => {
     const root = await mkdtemp(join(tmpdir(), 'clinicos-local-')),
       storage = new LocalAttachmentStorage(root),
@@ -71,7 +92,7 @@ describe('private local storage and safe file validation', () => {
       attachmentBytes({
         filename: 'a.pdf',
         mime: 'application/pdf',
-        contentBase64: Buffer.alloc(18001).toString('base64'),
+        contentBase64: Buffer.alloc(maxAttachmentBytes+1).toString('base64'),
       }),
     ).toThrow();
     expect(() =>
@@ -154,7 +175,7 @@ it('uses authenticated private S3 protocol put/get/delete with encryption and by
   try {
     await storage.put(id, bytes, 'application/pdf');
     expect(await storage.get(id)).toEqual(bytes);
-    objects.set('/synthetic/' + id, Buffer.alloc(18001));
+    objects.set('/synthetic/' + id, Buffer.alloc(maxAttachmentBytes+1));
     await expect(storage.get(id)).rejects.toThrow('too large');
     await storage.remove(id);
     expect(operations).toEqual(['PUT', 'GET', 'GET', 'DELETE']);
@@ -163,4 +184,10 @@ it('uses authenticated private S3 protocol put/get/delete with encryption and by
     client.destroy();
     await new Promise<void>((r) => server.close(() => r()));
   }
+});
+
+it('validates large Base64 linearly and rejects misplaced padding', () => {
+  expect(validAttachmentBase64(Buffer.alloc(maxAttachmentBytes).toString('base64'))).toBe(true);
+  for (const v of ['====', 'a===', 'AA=A', 'AAAA\n', 'AA-+'])
+    expect(validAttachmentBase64(v)).toBe(false);
 });

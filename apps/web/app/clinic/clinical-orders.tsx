@@ -1,4 +1,5 @@
 'use client';
+import { maxAttachmentBytes } from '../../../../packages/contracts/src/attachments';
 import { useEffect, useState } from 'react';
 import { type Api, Panel, Field, ErrorBox, describeError, date } from './shared';
 import {
@@ -329,7 +330,7 @@ function OrderCard({
                     </select>
                   </label>
                   <label className="field">
-                    <span>رفع مرفق خاص · PDF أو PNG/JPEG حتى ١٨ كيلوبايت</span>
+                    <span>رفع مرفق خاص · PDF أو PNG/JPEG حتى ٥ ميبيبايت</span>
                     <input
                       aria-label={'رفع مرفق النتيجة — ' + row.title}
                       type="file"
@@ -340,7 +341,7 @@ function OrderCard({
                         if (!f) return;
                         setBusy(true);
                         try {
-                          if (f.size > 18000) throw new Error('Attachment too large');
+                          if (f.size > maxAttachmentBytes) throw new Error('Attachment too large');
                           const contentBase64 = await new Promise<string>((resolve, reject) => {
                             const reader = new FileReader();
                             reader.onload = () => resolve(String(reader.result).split(',')[1]);

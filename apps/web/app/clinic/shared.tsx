@@ -227,7 +227,7 @@ export function describeError(error: unknown): string {
   const messages: Record<string, string> = {
     'احفظ النموذج والوصفة والطلبات المعلقة قبل مغادرة الزيارة.':
       'احفظ النموذج والوصفة والطلبات المعلقة قبل مغادرة الزيارة.',
-    'Attachment too large': 'حجم المرفق يتجاوز ١٨ كيلوبايت؛ اختر ملفاً أصغر.',
+    'Attachment too large': 'حجم المرفق يتجاوز ٥ ميبيبايت؛ اختر ملفاً أصغر.',
     'Restricted result files are not supported': 'هذا سجل مقيّد؛ احفظ النتيجة النصية بدون ملف.',
     'Invalid scoped attachment': 'الملف لا يخص نفس المريض والعيادة؛ اختر مرفقاً متاحاً من القائمة.',
     'Invalid or stale order transition':

@@ -10,4 +10,4 @@ export function checkedKey(key: string) {
     throw Error('Invalid storage key');
   return key;
 }
-export const maxAttachmentBytes = 18000;
+export { maxAttachmentBytes } from '../../../../packages/contracts/src/attachments';

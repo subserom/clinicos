@@ -1,4 +1,5 @@
 'use client';
+import { maxAttachmentBytes } from '../../../../packages/contracts/src/attachments';
 import { useState } from 'react';
 import RegistrationFields, { registrationValues } from './registration';
 import { Plus, Search, Paperclip } from 'lucide-react';
@@ -272,10 +273,7 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
                     )}
                   </Panel>
                   <Panel title="المرفقات الطبية الخاصة">
-                    <p>
-                      PDF أو صورة PNG/JPEG، بحد أقصى ١٨ كيلوبايت في هذه النسخة. التحميل للمخوّلين
-                      فقط.
-                    </p>
+                    <p>PDF أو صورة PNG/JPEG، بحد أقصى ٥ ميبيبايت لكل ملف. التحميل للمخوّلين فقط.</p>
                     <label className="button secondary">
                       <Paperclip size={16} />
                       إرفاق ملف
@@ -288,7 +286,8 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
                           const file = e.target.files?.[0];
                           if (!file) return;
                           void a.run(async () => {
-                            if (file.size > 18000) throw new Error('Attachment too large');
+                            if (file.size > maxAttachmentBytes)
+                              throw new Error('Attachment too large');
                             const contentBase64 = await new Promise<string>((resolve, reject) => {
                               const reader = new FileReader();
                               reader.onload = () => resolve(String(reader.result).split(',')[1]);

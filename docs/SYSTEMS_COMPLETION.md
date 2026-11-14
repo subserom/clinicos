@@ -1,3 +1,5 @@
+> Current attachment capacity is 5 MiB; the scoped transport limits and verification are documented in [ATTACHMENT_CAPACITY.md](ATTACHMENT_CAPACITY.md). Earlier size limits below are historical.
+
 # System completion — implementation ledger
 
 Branch: `feat/clinicos-finalization`, base `67854da`. Authorized on 2026-11-14

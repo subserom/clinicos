@@ -1,4 +1,5 @@
 'use client';
+import { maxAttachmentBytes } from '../../../../../../packages/contracts/src/attachments';
 import { useEffect, useRef, useState } from 'react';
 import { useRequestIntent } from '../../../components/ui/use-request-intent';
 import { api } from '../shared';
@@ -54,8 +55,8 @@ export default function LabFiles({
     <section className="ui-card">
       <h3>ملفات الطلب الخاصة</h3>
       <p className="special-help">
-        PDF وPNG وJPEG حتى ١٨ كيلوبايت ضمن حد المرفقات الحالي. الملفات متاحة للمختص المخوّل فقط؛
-        التقرير المعتمد يمنع إضافة ملفات.
+        PDF وPNG وJPEG حتى ٥ ميبيبايت لكل ملف. الملفات متاحة للمختص المخوّل فقط؛ التقرير المعتمد
+        يمنع إضافة ملفات.
       </p>
       {rows.map((f) => (
         <p key={f.id}>
@@ -78,19 +79,20 @@ export default function LabFiles({
             const file = input.current?.files?.[0];
             if (!file) return;
             setError('');
-            if (file.size > 18000) {
-              setError('حجم الملف يتجاوز ١٨ كيلوبايت.');
+            if (file.size > maxAttachmentBytes) {
+              setError('حجم الملف يتجاوز ٥ ميبيبايت.');
               return;
             }
             flight.current = true;
             setBusy(true);
             try {
-              const bytes = new Uint8Array(await file.arrayBuffer()),
-                body = {
-                  filename: file.name,
-                  mime: file.type,
-                  contentBase64: btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join('')),
-                };
+              const contentBase64 = await new Promise<string>((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(String(reader.result).split(',')[1]);
+                reader.onerror = () => reject(Error('تعذّر قراءة الملف.'));
+                reader.readAsDataURL(file);
+              });
+              const body = { filename: file.name, mime: file.type, contentBase64 };
               await api(url(), { ...body, requestKey: intent(body).requestKey });
               setRows(await api(url()));
               intent.reset();

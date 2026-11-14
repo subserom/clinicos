@@ -1,3 +1,4 @@
+import { maxAttachmentBase64, validAttachmentBase64 } from './attachments';
 import { z } from 'zod';
 export const daySchema = z
   .string()
@@ -169,11 +170,7 @@ export const attachmentSchema = z.strictObject({
   requestKey: z.uuid().optional(),
   filename: label,
   mime: z.enum(['application/pdf', 'image/png', 'image/jpeg']),
-  contentBase64: z
-    .string()
-    .min(4)
-    .max(24000)
-    .regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/),
+  contentBase64: z.string().min(4).max(maxAttachmentBase64).refine(validAttachmentBase64),
 });
 export const searchSchema = z.object({
   q: z.string().trim().max(120).default(''),

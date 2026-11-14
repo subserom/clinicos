@@ -1,3 +1,5 @@
+> Current attachment capacity is 5 MiB; the scoped transport limits and verification are documented in [ATTACHMENT_CAPACITY.md](ATTACHMENT_CAPACITY.md). Earlier size limits below are historical.
+
 # Security and deployment gates
 
 Temporary developer access is opt-in and development-only; see [DEVELOPER_LOGIN.md](DEVELOPER_LOGIN.md) for private-port prerequisites, marked synthetic identity/session safeguards and mandatory removal before launch. Ordinary accounts are never promoted by this mechanism. Origin/CSRF validation remains independent and exact.
