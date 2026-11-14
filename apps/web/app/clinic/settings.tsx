@@ -79,6 +79,8 @@ function SettingsForm({
                   closesAt: body.closesAt,
                   holidays: body.holidays,
                   capacity: body.capacity,
+                  waitingAlertMinutes: body.waitingAlertMinutes ?? 30,
+                  debtAlertDays: body.debtAlertDays ?? 1,
                   latePriority: body.latePriority,
                   defaultFee: body.defaultFee,
                   services: body.services,
@@ -93,6 +95,30 @@ function SettingsForm({
           }}
         >
           <div className="clinic-form-grid">
+            {clinicOS && (
+              <>
+                <Field
+                  label="تنبيه الانتظار بعد دقائق"
+                  type="number"
+                  min={0}
+                  max={1440}
+                  value={profile.waitingAlertMinutes ?? 30}
+                  onChange={(e) => update('waitingAlertMinutes', Number(e.target.value))}
+                />
+                <Field
+                  label="تنبيه المستحقات بعد أيام"
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={profile.debtAlertDays ?? 1}
+                  onChange={(e) => update('debtAlertDays', Number(e.target.value))}
+                />
+                <p>
+                  الصفر يعطّل التنبيه. المستحقات حسب الأيام التقويمية بتوقيت بغداد. القراءة والأرشفة
+                  محفوظتان لكل حساب.
+                </p>
+              </>
+            )}
             <Field
               label="اسم الطبيب"
               maxLength={120}

@@ -53,7 +53,13 @@ export default function VisitHistoryDialog({
             <VisitMedicalFormPanel api={api} visitId={previous.id} completed onSaved={() => {}} />
           )}
         {enableDocuments && can && (
-          <ClinicalDocumentsPanel api={api} visit={previous} can={can} onPending={setPending} />
+          <ClinicalDocumentsPanel
+            api={api}
+            visit={previous}
+            can={can}
+            onPending={setPending}
+            blockWhileLoading={false}
+          />
         )}
         {enableDocuments && (
           <button className="button secondary" onClick={() => setPreview(true)}>

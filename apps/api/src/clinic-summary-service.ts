@@ -234,6 +234,10 @@ export class ClinicSummaryService {
         from: c.daySchema.optional(),
         to: c.daySchema.optional(),
         method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
+        doctorId: reportQuery.shape.doctorId,
+        serviceName: reportQuery.shape.serviceName,
+        visitType: reportQuery.shape.visitType,
+        visitStatus: reportQuery.shape.visitStatus,
       }),
       input && typeof input === 'object' ? input : { days: input || 7 },
     );
@@ -242,6 +246,10 @@ export class ClinicSummaryService {
         from: args.from || addDays(today, 1 - args.days),
         to: args.to || today,
         method: args.method,
+        doctorId: args.doctorId,
+        serviceName: args.serviceName,
+        visitType: args.visitType,
+        visitStatus: args.visitStatus,
       }),
       profile = await this.clinical.config(branch),
       scope = { org, branch, permissions: actor.member.role.permissions };

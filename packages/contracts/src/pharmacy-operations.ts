@@ -1,0 +1,135 @@
+import { z } from 'zod';
+import { daySchema } from './clinic';
+import { productSchema } from './specialist';
+const money = z.number().int().min(0).max(1000000000),
+  reason = z.string().trim().min(3).max(500);
+export const paymentMethod = z.enum(['cash', 'card', 'transfer']);
+export const productUpdate = productSchema.extend({
+  version: z.number().int().min(0),
+  active: z.boolean(),
+});
+export const inventoryCount = z
+  .strictObject({
+    requestKey: z.uuid(),
+    reason,
+    lines: z
+      .array(
+        z.strictObject({
+          batchId: z.uuid(),
+          expected: z.number().int().min(0).max(1000000000),
+          counted: z.number().int().min(0).max(1000000000),
+        }),
+      )
+      .min(1)
+      .max(100),
+  })
+  .refine((v) => new Set(v.lines.map((l) => l.batchId)).size === v.lines.length, 'Duplicate batch');
+export const returnSchema = z
+  .strictObject({
+    requestKey: z.uuid(),
+    invoiceId: z.uuid(),
+    reason,
+    day: daySchema,
+    method: paymentMethod,
+    refunded: money,
+    disposition: z.enum(['restock', 'discard']).default('restock'),
+    lines: z
+      .array(z.strictObject({ lineId: z.uuid(), quantity: z.number().int().min(1).max(100000) }))
+      .min(1)
+      .max(100),
+  })
+  .refine(
+    (v) => new Set(v.lines.map((l) => l.lineId)).size === v.lines.length,
+    'Duplicate return line',
+  );
+export const shiftOpen = z.strictObject({ requestKey: z.uuid(), openingCash: money });
+export const shiftClose = z.strictObject({ countedCash: money, note: z.string().trim().max(500) });
+export const systemExpense = z.strictObject({
+  requestKey: z.uuid(),
+  description: reason,
+  category: z.enum(['rent', 'salary', 'utilities', 'supplies', 'other']),
+  amount: money.refine((v) => v > 0),
+  dueOn: daySchema,
+});
+export const expensePayment = z.strictObject({
+  requestKey: z.uuid(),
+  amount: money.refine((v) => v > 0),
+  paidOn: daySchema,
+  method: paymentMethod,
+});
+export const operationsQuery = z
+  .strictObject({
+    from: daySchema,
+    to: daySchema,
+    method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
+  })
+  .refine(
+    (q) => q.from <= q.to && (Date.parse(q.to) - Date.parse(q.from)) / 86400000 < 366,
+    'Invalid period',
+  );
+export type PharmacyOperationsData = {
+  lines: {
+    id: string;
+    invoiceId: string;
+    productId: string;
+    quantity: number;
+    unitLabel: string;
+    factor: number;
+    unitPrice: number;
+    returned: number;
+  }[];
+  returns: {
+    id: string;
+    invoiceId: string;
+    total: number;
+    refunded: number;
+    day: string;
+    reason: string;
+  }[];
+  movements: {
+    id: string;
+    batchId: string;
+    productId: string;
+    quantity: number;
+    balanceAfter: number;
+    reason: string;
+    createdAt: string;
+  }[];
+  shifts: {
+    id: string;
+    userId: string;
+    openedAt: string;
+    closedAt: string | null;
+    openingCash: number;
+    expectedCash: number | null;
+    countedCash: number | null;
+    difference: number | null;
+  }[];
+  expenses: {
+    id: string;
+    description: string;
+    amount: number;
+    dueOn: string;
+    payments: { id: string; amount: number; paidOn: string; method: string }[];
+  }[];
+  summary: {
+    netSales: number;
+    costOfGoods: number;
+    expenses: number;
+    profit: number | null;
+    unvaluedInvoices: number;
+    received: number;
+    purchasePaid: number;
+    refundOut: number;
+    refundIn: number;
+    expensesPaid: number;
+    netCash: number;
+  } | null;
+};
+export const invoiceNet = (i: { total: number; returnedTotal?: number }) =>
+  i.total - (i.returnedTotal || 0);
+export const invoicePaid = (i: { receipts: { amount: number }[]; refundedTotal?: number }) =>
+  i.receipts.reduce((a, r) => a + r.amount, 0) - (i.refundedTotal || 0);
+export const invoiceBalance = (
+  i: Parameters<typeof invoiceNet>[0] & Parameters<typeof invoicePaid>[0],
+) => invoiceNet(i) - invoicePaid(i);

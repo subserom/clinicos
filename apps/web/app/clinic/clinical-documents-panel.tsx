@@ -8,11 +8,13 @@ export default function ClinicalDocumentsPanel({
   visit,
   can,
   onPending,
+  blockWhileLoading = true,
 }: {
   api: Api;
   visit: Visit;
   can: (p: string) => boolean;
   onPending?: (v: boolean) => void;
+  blockWhileLoading?: boolean;
 }) {
   const [rx, setRx] = useState(false),
     [orders, setOrders] = useState(false);
@@ -25,6 +27,7 @@ export default function ClinicalDocumentsPanel({
     <>
       <PrescriptionEditor
         api={api}
+        blockWhileLoading={blockWhileLoading}
         visitId={visit.id}
         completed={!!visit.completedAt}
         writable={canWrite && can('prescriptions.manage')}

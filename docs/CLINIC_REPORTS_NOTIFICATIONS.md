@@ -1,3 +1,5 @@
+> Extended doctor/service/visit-state filters, follow-up/inventory CSV and personal operational alerts are documented in [SYSTEMS_COMPLETION.md](SYSTEMS_COMPLETION.md). Original result-notification and cash definitions below remain in force unless explicitly extended there.
+
 # ClinicOS reports, overview and personal notifications
 
 Current step-seven coverage audit and final verification: [CLINICOS_V1_HARDENING.md](CLINICOS_V1_HARDENING.md). This document retains the step-six delivery record.

@@ -1,4 +1,10 @@
 'use client';
+import {
+  invoiceNet,
+  invoicePaid,
+  invoiceBalance,
+} from '../../../../../packages/contracts/src/pharmacy-operations';
+import { csvCell } from '../../../../../packages/contracts/src/csv';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, FileText, Printer, Download } from 'lucide-react';
@@ -24,6 +30,7 @@ export async function api(path: string, body?: unknown, method = 'POST') {
     } catch {}
     if (r.status === 401) throw Error('انتهت الجلسة. سجّل الدخول مجدداً.');
     if (r.status === 403) throw Error('ما عندك صلاحية لهذا الإجراء أو الوصول موقوف.');
+    if ((r.status === 400 || r.status === 409) && typeof code === 'string' && /[\u0600-\u06ff]/u.test(code)) throw Error(code);
     if (r.status === 409)
       throw Error(
         code === 'INSUFFICIENT_STOCK'
@@ -252,7 +259,7 @@ export function InvoiceList({
             </thead>
             <tbody>
               {invoices.map((i) => {
-                const paid = i.receipts.reduce((v, r) => v + r.amount, 0);
+                const paid = invoicePaid(i);
                 return (
                   <tr key={i.id}>
                     <td>
@@ -263,11 +270,11 @@ export function InvoiceList({
                     </td>
                     <td>{date(i.day)}</td>
                     <td>{contactName?.(i.contactId) || '—'}</td>
-                    <td>{money(i.total)}</td>
+                    <td>{money(invoiceNet(i))}</td>
                     <td>{money(paid)}</td>
                     <td>
-                      <span className={'special-badge ' + (paid < i.total ? 'warn' : '')}>
-                        {money(i.total - paid)}
+                      <span className={'special-badge ' + (paid < invoiceNet(i) ? 'warn' : '')}>
+                        {money(invoiceBalance(i))}
                       </span>
                     </td>
                     <td>
@@ -275,11 +282,13 @@ export function InvoiceList({
                         <button className="ui-button secondary" onClick={() => setSelected(i)}>
                           تفاصيل
                         </button>
-                        {onReceipt && (!receiptAllowed || receiptAllowed(i)) && paid < i.total && (
-                          <button className="ui-button secondary" onClick={() => onReceipt(i)}>
-                            تسجيل دفعة
-                          </button>
-                        )}
+                        {onReceipt &&
+                          (!receiptAllowed || receiptAllowed(i)) &&
+                          paid < invoiceNet(i) && (
+                            <button className="ui-button secondary" onClick={() => onReceipt(i)}>
+                              تسجيل دفعة
+                            </button>
+                          )}
                       </div>
                     </td>
                   </tr>
@@ -348,14 +357,20 @@ function InvoicePreview({
             ))}
           </tbody>
         </table>
-        <h2>الإجمالي: {money(i.total)}</h2>
+        <h2>{i.returnedTotal?'الإجمالي بعد المرتجعات':'الإجمالي'}: {money(invoiceNet(i))}</h2>
+        {!!i.returnedTotal && (
+          <p>
+            الإجمالي الأصلي {money(i.total)} · المرتجع {money(i.returnedTotal)} · المسترد{' '}
+            {money(i.refundedTotal || 0)}
+          </p>
+        )}
         <h3>سجل الدفعات</h3>
         {i.receipts.map((r) => (
           <p key={r.id}>
             {date(r.day)} — {money(r.amount)}
           </p>
         ))}
-        <h3>المتبقي: {money(i.total - i.receipts.reduce((v, r) => v + r.amount, 0))}</h3>
+        <h3>المتبقي: {money(invoiceBalance(i))}</h3>
       </PrintDocument>
       <table className="ui-table">
         <thead>
@@ -375,7 +390,7 @@ function InvoicePreview({
           ))}
         </tbody>
       </table>
-      <h3>الإجمالي: {money(i.total)}</h3>
+      <h3>الإجمالي: {money(invoiceNet(i))}</h3>
       <h3>سجل الدفعات</h3>
       {i.receipts.length ? (
         i.receipts.map((r) => (
@@ -400,18 +415,22 @@ export function receiptFields(i: SpecialistInvoice): Field[] {
       label: 'مبلغ الدفعة (د.ع)',
       type: 'number',
       min: 1,
-      max: i.total - i.receipts.reduce((v, r) => v + r.amount, 0),
+      max: invoiceBalance(i),
     },
     { name: 'day', label: 'تاريخ الاستلام', type: 'date', value: baghdadDay() },
+    {
+      name: 'method',
+      label: 'طريقة الدفع',
+      value: 'cash',
+      options: [
+        { value: 'cash', label: 'نقداً' },
+        { value: 'card', label: 'بطاقة' },
+        { value: 'transfer', label: 'تحويل' },
+      ],
+    },
   ];
 }
 export function exportInvoices(rows: SpecialistInvoice[]) {
-  const safe = (s: unknown) =>
-    '"' +
-    String(s)
-      .replace(/^[=+@\-]/, '\t$&')
-      .replaceAll('"', '""') +
-    '"';
   const csv =
     '\uFEFF' +
     [
@@ -420,12 +439,12 @@ export function exportInvoices(rows: SpecialistInvoice[]) {
         i.reference,
         i.kind,
         i.day,
-        i.total,
-        i.receipts.reduce((v, r) => v + r.amount, 0),
-        i.total - i.receipts.reduce((v, r) => v + r.amount, 0),
+        invoiceNet(i),
+        invoicePaid(i),
+        invoiceBalance(i),
       ]),
     ]
-      .map((r) => r.map(safe).join(','))
+      .map((r) => r.map(csvCell).join(','))
       .join('\r\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
     a = document.createElement('a');

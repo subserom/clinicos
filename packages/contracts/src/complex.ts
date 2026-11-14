@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { scheduleSchema, clockSchema } from './schedules';
 import { daySchema, labSpecialties } from './platform';
 import { usernameSchema, passwordSchema, permissions } from './index';
 export const destinationKinds = ['doctor', ...labSpecialties, 'pharmacy'] as const;
@@ -19,6 +20,8 @@ export const destinationSchema = z.strictObject({
   specialty: z.string().trim().max(100).default(''),
   room: z.string().trim().max(60).default(''),
   schedule: z.string().trim().max(200).default(''),
+  workSchedule: scheduleSchema.nullable().optional(),
+  version: z.number().int().min(0).optional(),
   active: z.boolean().default(true),
 });
 export const personSchema = z.strictObject({
@@ -27,6 +30,9 @@ export const personSchema = z.strictObject({
   phone: z.string().trim().max(40).default(''),
 });
 export const queueSchema = z.strictObject({
+  day: daySchema.optional(),
+  walkIn: z.boolean().default(true),
+  appointmentTime: clockSchema.nullable().optional(),
   personId: z.uuid(),
   destinationId: z.uuid(),
   requestKey: z.uuid(),
@@ -91,6 +97,8 @@ export type ComplexDestination = {
   specialty: string;
   room: string;
   schedule: string;
+  workSchedule?: import('./schedules').WorkSchedule | null;
+  version?: number;
   active: boolean;
   waiting: number;
   busy: boolean;
@@ -118,6 +126,7 @@ export type ComplexEvent = {
   after: unknown;
 };
 export type ComplexData = {
+  queueDay?: string;
   organization: { id: string; name: string; phone: string; governorate: string };
   permissions: string[];
   owner: boolean;
@@ -130,6 +139,7 @@ export type ComplexData = {
     id: string;
     personId: string;
     destinationId: string;
+    appointmentTime?: string | null;
     number: number;
     status: string;
     day: string;

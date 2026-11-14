@@ -1,4 +1,6 @@
 'use client';
+import DestinationDialog from './destination-dialog';
+import { scheduleSlots } from '../../../../packages/contracts/src/schedules';
 import { useEffect, useState } from 'react';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import {
@@ -113,7 +115,7 @@ export default function ComplexWorkspace({
     return () => window.removeEventListener('popstate', fn);
   }, []);
   const refresh = async () => {
-    const fresh = await api(base);
+    const fresh = await api(base + '?day=' + (data.queueDay || baghdadDay()));
     setData(fresh);
     if (selected)
       setSelected(fresh.destinations.find((d: ComplexDestination) => d.id === selected.id) || null);
@@ -537,7 +539,23 @@ export default function ComplexWorkspace({
             </div>
             <section className="cx-panel">
               <div className="cx-toolbar">
-                <h2>الدور اليومي</h2>
+                <h2>جدول الدور</h2>
+                <label>
+                  تاريخ دور المجمع
+                  <input
+                    aria-label="تاريخ دور المجمع"
+                    type="date"
+                    value={data.queueDay || baghdadDay()}
+                    onChange={async (e) => {
+                      setError('');
+                      try {
+                        setData(await api(base + '?day=' + e.target.value));
+                      } catch (e) {
+                        setError((e as Error).message);
+                      }
+                    }}
+                  />
+                </label>
                 <select
                   aria-label="فلتر وجهة الدور"
                   value={filter}
@@ -564,7 +582,15 @@ export default function ComplexWorkspace({
                 </select>
               </div>
               <Table
-                headers={['رقم الدور', 'المراجع', 'الوجهة', 'الغرفة', 'الحالة']}
+                headers={[
+                  'رقم الدور',
+                  'المراجع',
+                  'الوجهة',
+                  'الغرفة',
+                  'الحالة',
+                  'الموعد',
+                  'الإجراء',
+                ]}
                 rows={data.queues
                   .filter(
                     (q) =>
@@ -577,6 +603,49 @@ export default function ComplexWorkspace({
                     destName(q.destinationId),
                     data.destinations.find((d) => d.id === q.destinationId)?.room || '—',
                     badge(q.status),
+                    q.appointmentTime || 'تسلسل مباشر',
+                    ['booked', 'arrived'].includes(q.status) && (
+                      <div className="actions">
+                        {q.status === 'booked' && q.day === baghdadDay() && (
+                          <button
+                            className="cx-button secondary"
+                            disabled={busy}
+                            onClick={async () => {
+                              setBusy(true);
+                              setError('');
+                              try {
+                                await api(base + '/queue/' + q.id, { status: 'arrived' }, 'PATCH');
+                                await refresh();
+                              } catch (e) {
+                                setError((e as Error).message);
+                              } finally {
+                                setBusy(false);
+                              }
+                            }}
+                          >
+                            تأكيد الوصول
+                          </button>
+                        )}
+                        <button
+                          className="cx-button secondary"
+                          disabled={busy}
+                          onClick={async () => {
+                            setBusy(true);
+                            setError('');
+                            try {
+                              await api(base + '/queue/' + q.id, { status: 'cancelled' }, 'PATCH');
+                              await refresh();
+                            } catch (e) {
+                              setError((e as Error).message);
+                            } finally {
+                              setBusy(false);
+                            }
+                          }}
+                        >
+                          إلغاء الحجز
+                        </button>
+                      </div>
+                    ),
                   ])}
               />
             </section>
@@ -1113,78 +1182,16 @@ export default function ComplexWorkspace({
         />
       )}
       {(modal === 'doctor' || modal === 'department' || modal === 'editDestination') && (
-        <EntryDialog
-          title={
-            modal === 'doctor'
-              ? 'إضافة طبيب'
-              : modal === 'department'
-                ? 'إضافة قسم'
-                : 'تعديل الدوام والغرفة'
-          }
-          fields={[
-            { name: 'name', label: 'الاسم', value: selected?.name },
-            { name: 'room', label: 'الغرفة', required: false, value: selected?.room },
-            { name: 'schedule', label: 'الدوام', required: false, value: selected?.schedule },
-            { name: 'specialty', label: 'الاختصاص', required: false, value: selected?.specialty },
-            ...(modal === 'editDestination'
-              ? [
-                  {
-                    name: 'active',
-                    label: 'حالة العمل',
-                    value: String(selected?.active),
-                    options: [
-                      { value: 'true', label: 'مفعّل' },
-                      { value: 'false', label: 'متوقف' },
-                    ],
-                  },
-                ]
-              : []),
-            ...(modal === 'doctor'
-              ? [
-                  {
-                    name: 'memberId',
-                    label: 'حساب الطبيب',
-                    value: '',
-                    options: [
-                      { value: '', label: 'غير معيّن بعد' },
-                      ...data.staff
-                        .filter(
-                          (m) =>
-                            m.role.permissions.includes('clinical.manage') &&
-                            m.role.systemKey !== 'owner',
-                        )
-                        .map((m) => ({ value: m.id, label: m.user.name })),
-                    ],
-                    required: false,
-                  },
-                ]
-              : modal === 'department'
-                ? [
-                    {
-                      name: 'kind',
-                      label: 'نوع القسم',
-                      options: Object.entries(destinationLabels)
-                        .filter(([k]) => k !== 'doctor')
-                        .map(([value, label]) => ({ value, label })),
-                    },
-                  ]
-                : []),
-          ]}
+        <DestinationDialog
+          modal={modal}
+          data={data}
+          selected={selected}
+          base={base}
           onClose={close}
-          onSave={async (d) => {
-            await api(
-              base + '/destinations' + (modal === 'editDestination' ? '/' + selected!.id : ''),
-              {
-                ...d,
-                ...(modal === 'doctor' ? { kind: 'doctor', memberId: d.memberId || null } : {}),
-                active: modal === 'editDestination' ? d.active === 'true' : true,
-              },
-              modal === 'editDestination' ? 'PATCH' : 'POST',
-            );
-            await done();
-          }}
+          onDone={done}
         />
       )}
+
       {(modal === 'member' || modal === 'editMember') && (
         <MemberDialog
           editing={modal === 'editMember' ? member : null}
@@ -1473,8 +1480,11 @@ function QueueDialog({
   data: ComplexData;
   selectedPerson: string;
   onClose: () => void;
-  onSave: (data: Record<string, string>, key: string) => Promise<void>;
+  onSave: (data: Record<string, unknown>, key: string) => Promise<void>;
 }) {
+  const [bookingDay, setBookingDay] = useState(baghdadDay()),
+    [walkIn, setWalkIn] = useState(true),
+    [time, setTime] = useState('');
   const [destination, setDestination] = useState(data.destinations.find((d) => d.active)?.id || ''),
     d = data.destinations.find((d) => d.id === destination);
   return (
@@ -1492,7 +1502,12 @@ function QueueDialog({
         },
       ]}
       onClose={onClose}
-      onSave={onSave}
+      onSave={(v, key) =>
+        onSave(
+          { ...v, day: bookingDay, walkIn, appointmentTime: walkIn ? null : time || null },
+          key,
+        )
+      }
     >
       <label>
         الطبيب أو القسم
@@ -1512,6 +1527,66 @@ function QueueDialog({
             ))}
         </select>
       </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={walkIn}
+          onChange={(e) => {
+            setWalkIn(e.target.checked);
+            if (e.target.checked) setBookingDay(baghdadDay());
+          }}
+        />
+        حضور مباشر الآن
+      </label>
+      {!walkIn && (
+        <>
+          <label>
+            تاريخ حجز المجمع
+            <input
+              type="date"
+              aria-label="تاريخ حجز المجمع"
+              min={baghdadDay()}
+              required
+              value={bookingDay}
+              onChange={(e) => {
+                setBookingDay(e.target.value);
+                setTime('');
+              }}
+            />
+          </label>
+          <label>
+            وقت حجز المجمع
+            {d?.workSchedule ? (
+              <select
+                aria-label="وقت حجز المجمع"
+                required
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              >
+                <option value="">اختر وقتاً</option>
+                {scheduleSlots(d.workSchedule, bookingDay).map((t) => (
+                  <option value={t} key={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <input
+                type="time"
+                aria-label="وقت حجز المجمع"
+                value={time}
+                onChange={(e) => setTime(e.target.value)}
+              />
+            )}
+          </label>
+        </>
+      )}
+      {d?.workSchedule && (
+        <p className="full">
+          سعة الموعد {d.workSchedule.capacity} · مدة الموعد {d.workSchedule.slotMinutes} دقيقة؛
+          يتحقق الخادم من السعة عند الحفظ.
+        </p>
+      )}
       <div className="preview-summary full">
         <span>الغرفة: {d?.room || 'غير محددة'}</span>
         <span>المنتظرون: {number(d?.waiting || 0)}</span>

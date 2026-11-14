@@ -63,7 +63,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   }
   const queues = page
     .locator('.cx-panel')
-    .filter({ has: page.getByRole('heading', { name: 'الدور اليومي', exact: true }) });
+    .filter({ has: page.getByRole('heading', { name: 'جدول الدور', exact: true }) });
   await expect(queues.getByRole('row').filter({ hasText: 'مراجع تجريبي موحد' })).toHaveCount(2);
   for (const row of await queues.getByRole('row').filter({ hasText: 'مراجع تجريبي موحد' }).all())
     await expect(row.getByRole('cell').first()).toHaveText('١');

@@ -1,11 +1,15 @@
-import {ClinicReportsController} from './clinic-reports';
-import {ClinicNotificationsController} from './clinic-notifications';
+import { ClinicReportsController } from './clinic-reports';
+import { ClinicNotificationsController } from './clinic-notifications';
+import { ClinicAlerts } from './clinic-alerts';
 import { ClinicalDocumentsController } from './clinical-documents';
 import { MedicalFormsController } from './medical-forms';
 import { WorkspaceToolsController } from './workspace-tools';
 import 'reflect-metadata';
 import { ComplexController } from './complex-controller';
 import { SpecialistController } from './specialist-controller';
+import { LabAttachmentsController } from './lab-attachments';
+import { LabOperationsController } from './lab-operations';
+import { PharmacyOperationsController } from './pharmacy-operations';
 import { ClinicSitesController } from './clinic-sites';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
@@ -274,6 +278,9 @@ export class ApiController {
     WorkspaceToolsController,
     ComplexController,
     SpecialistController,
+    PharmacyOperationsController,
+    LabOperationsController,
+    LabAttachmentsController,
     ApiController,
     ClinicalController,
     PlatformController,
@@ -282,6 +289,7 @@ export class ApiController {
   providers: [
     ClinicService,
     ClinicalService,
+    ClinicAlerts,
     PlatformService,
     { provide: APP_GUARD, useClass: ThrottlerGuard },
   ],

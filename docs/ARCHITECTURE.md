@@ -43,3 +43,28 @@ flowchart LR
 ```
 
 New attachments write and verify bytes before a metadata/audit transaction. Existing `legacy` rows keep their Base64. Every download passes clinical, tenant, branch and patient checks; no public object URL or presigned link bypasses them. See [V1 hardening](CLINICOS_V1_HARDENING.md) for failure semantics and production limitations.
+
+
+## Existing-system operations extension
+
+`SpecialistController` retains shared membership, system, specialty, branch, access
+and CSRF boundaries. It delegates trading to `PharmacyTrading` and reports to
+`LabReporting`. Separate pharmacy/lab operations controllers use those same
+boundaries. Public pharmacy invoice JSON never contains allocated purchase cost;
+private immutable invoice lines hold actual FEFO batch allocations. Returns,
+movements, stocktakes, expenses/payments and closed cash shifts preserve originals.
+
+Lab catalog versions are append-only. A new request snapshots its definition and
+validates values with the existing medical-form engine; the existing shared
+renderer displays them. Approved reports and snapshots are database-protected.
+`LabAttachmentsController` reuses private `AttachmentStorage`, signature/name/size
+validation and verify-before-metadata semantics; files bind to an exact scoped lab
+request. Reception projections redact both legacy and structured clinical values.
+
+`complex-schedules` is shared by complex reception and direct clinical booking.
+Schedules are opt-in and never parsed from historical free text. Branch locks
+serialize slot capacity and schedule revisions. Complex organization locks use
+`FOR NO KEY UPDATE`, retaining serialization while allowing foreign-key key-share
+reads for branch-scoped clinical writes. Shared schedule contracts/components use
+Baghdad local slots. Existing internal departmental flows remain; no new external
+system delivery is introduced.

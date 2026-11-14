@@ -15,20 +15,33 @@ export const productSchema = z.strictObject({
   unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).default('علبة'),
   price: money,
   lowThreshold: z.number().int().min(0).max(1000000).default(5),
+  units: z
+    .array(
+      z.strictObject({
+        label: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']),
+        factor: z.number().int().min(2).max(1000),
+        price: money,
+      }),
+    )
+    .max(3)
+    .default([]),
 });
 export const purchaseSchema = z.strictObject({
   contactId: z.uuid(),
   requestKey: z.uuid(),
   paid: money,
   day: daySchema,
+  method: z.enum(['cash', 'card', 'transfer']).default('cash'),
   lines: z
     .array(
       z.strictObject({
         productId: z.uuid(),
+        version: z.number().int().min(0).optional(),
         batch: name,
         expiresOn: daySchema,
         quantity: z.number().int().min(1).max(100000),
         unitCost: money,
+        unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).optional(),
       }),
     )
     .min(1)
@@ -38,8 +51,16 @@ export const saleSchema = z.strictObject({
   contactId: z.uuid().nullable().default(null),
   requestKey: z.uuid(),
   paid: money,
+  method: z.enum(['cash', 'card', 'transfer']).default('cash'),
   lines: z
-    .array(z.strictObject({ productId: z.uuid(), quantity: z.number().int().min(1).max(100000) }))
+    .array(
+      z.strictObject({
+        productId: z.uuid(),
+        version: z.number().int().min(0).optional(),
+        quantity: z.number().int().min(1).max(100000),
+        unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).optional(),
+      }),
+    )
     .min(1)
     .max(100),
 });
@@ -47,15 +68,20 @@ export const receiptSchema = z.strictObject({
   amount: money.refine((v) => v > 0),
   day: daySchema,
   requestKey: z.uuid(),
+  method: z.enum(['cash', 'card', 'transfer']).default('cash'),
 });
 export const labRequestSchema = z.strictObject({
   reference: name,
   service: name,
   price: money,
   paid: money,
+  method: z.enum(['cash', 'card', 'transfer']).optional(),
+  serviceVersionId: z.uuid().optional(),
+  appointmentId: z.uuid().optional(),
   requestKey: z.uuid(),
 });
 export const labDetailsSchema = z.strictObject({
+  values: z.record(z.string().max(64), z.unknown()).optional(),
   version: z.number().int().min(0),
   status: z.enum(['registered', 'in_progress', 'review', 'approved', 'delivered']),
   details: z
@@ -106,6 +132,9 @@ export type SpecialistProduct = {
   unit: string;
   price: number;
   lowThreshold: number;
+  active?: boolean;
+  version?: number;
+  units?: { label: string; factor: number; price: number }[];
   batches: { id: string; batch: string; expiresOn: string; quantity: number; unitCost?: number }[];
 };
 export type SpecialistInvoice = {
@@ -114,11 +143,15 @@ export type SpecialistInvoice = {
   reference: string;
   contactId: string | null;
   total: number;
+  returnedTotal?: number;
+  refundedTotal?: number;
   day: string;
   lines: { name: string; quantity: number; price: number; batch?: string }[];
   receipts: { id: string; amount: number; day: string }[];
 };
 export type SpecialistRequest = {
+  templateSnapshot?: import('./laboratory').LabSnapshot | null;
+  resultValues?: Record<string, unknown>;
   id: string;
   reference: string;
   service: string;
@@ -131,6 +164,7 @@ export type SpecialistRequest = {
   invoiceId: string;
 };
 export type SpecialistData = {
+  actorId?: string;
   departmentQueue?: { id: string; personId: string; number: number; status: string }[];
   incoming?: {
     id: string;

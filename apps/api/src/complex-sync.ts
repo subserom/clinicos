@@ -42,7 +42,14 @@ export async function syncComplexQueue(
   tx: Prisma.TransactionClient,
   org: string,
   branch: string,
-  q: { id: string; patientId: string; day: string; number: number; status: string },
+  q: {
+    id: string;
+    patientId: string;
+    day: string;
+    number: number;
+    status: string;
+    appointmentTime?: string | null;
+  },
 ) {
   if (
     (await tx.organization.findUnique({ where: { id: org }, select: { system: true } }))?.system !==
@@ -67,6 +74,7 @@ export async function syncComplexQueue(
       day: q.day,
       number: q.number,
       status: q.status,
+      appointmentTime: q.appointmentTime,
       requestKey: 'clinical-' + q.id,
     },
   });

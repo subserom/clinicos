@@ -128,3 +128,53 @@ New rows persist storage kind, opaque key, byte size and SHA-256, with NULL data
 The existing owner-only organization JSON export remains portable: new object-backed files include their Base64 bytes in the **response**, read through the same scoped download service; PostgreSQL remains metadata-only. A missing/unavailable object fails export instead of returning an incomplete backup. Existing psychiatric-read authorization remains enforced before export.
 
 Activity now includes nullable `branchId` and `outcome` (`success`, `failure`, `denied`), alongside organization, actor, action, target and time. Scoped clinic mutations, form/document events, CSV export and attachment reads/failures supply branch context. Instrumentation records successful business events and storage failures; it does not claim a durable event for every HTTP denial. Activity never includes clinical text or filenames. Protected prescription/order change history is a separate clinical record.
+
+## Existing-system operations (finalization branch)
+
+All paths below reuse the current session/CSRF/tenant/access/branch boundaries.
+Pharmacy routes are relative to `/specialist/PharmaOS/:branch`, lab routes to
+`/specialist/LabOS/:branch` with required `?specialty=pathology|radiology|dental|optics`.
+The platform owner has no automatic clinical access.
+
+| Method/path | Input / behavior | Existing permission |
+| --- | --- | --- |
+| GET `/operations` (pharmacy) | `from,to,method`; scoped lines/returns/movements/shifts/expenses and authorized summary | stock, sell or finance; response redacted accordingly |
+| PATCH `/operations/products/:id` | full product, explicit larger-unit factors/prices, active, version; immutable base unit | `pharmacy.manage` |
+| POST `/purchases`, `/sales` | existing inputs plus payment method and optional line unit/product version; actual FEFO allocation | stock / sell |
+| POST `/operations/counts` | intent key, reason, expected and counted quantities per batch; atomic stale check | stock |
+| POST `/operations/returns` | original invoice/line IDs, quantities, date, actual refund/method, restock/discard, reason, intent key | stock; sale also requires sell or finance |
+| POST `/operations/shifts` | intent key/opening cash; one open per actor/branch | sell |
+| POST `/operations/shifts/:id/close` | counted cash/note; fixed snapshot, note required for difference | own sell shift or finance |
+| POST `/operations/expenses` | intent key, description, category, amount, dueOn | finance |
+| POST `/operations/expenses/:id/payments` | intent key, amount, paidOn, method; partial payments bounded by balance | finance |
+| GET `/operations` (lab) | specialty-scoped catalog/versions/profile and reception-only appointments | lab requests/results/approve or settings |
+| POST `/operations/catalog` | stable code, name, price, restricted medical-form definition | settings |
+| POST `/operations/catalog/:id/versions` | same fields + expectedVersion; new immutable version | settings |
+| PATCH `/operations/catalog/:id` | active/version; preserves historical requests | settings |
+| PATCH `/operations/schedule` | version, structured schedule or null; checks existing future bookings | settings |
+| POST `/operations/appointments` | intent key, reference, phone, serviceVersionId, Baghdad day/time; capacity serialized | lab requests |
+| PATCH `/operations/appointments/:id` | version, arrived/cancelled; no change after request link | lab requests |
+| POST `/requests` | legacy inputs plus optional serviceVersionId, appointmentId and method; template snapshot | lab requests |
+| PATCH `/requests/:id` | existing details/version/status plus schema-validated `values` for snapshotted requests | results/approve/delivery per existing transition |
+| GET/POST `/requests/:id/files` | safe metadata / filename,MIME,Base64 transport,intent key; private object-backed storage | results or approve read; results write before review |
+| GET `/requests/:id/files/:fileId` | freshly scoped, integrity-checked bytes in existing JSON download format | results or approve |
+
+Clinic report query now accepts `doctorId`, `serviceName`, `visitType` and
+`visitStatus`. GET `/organizations/:org/clinic/:branch/reports/options` supplies
+scoped options; GET `reports/operations?kind=followups|inventory` and
+`reports/export.csv?kind=followups|inventory` share report filters and permission
+rules. POST `notifications/refresh-alerts` evaluates actual waiting/receivable
+sources; `category=operations` lists personal states. Settings add optional
+`waitingAlertMinutes`/`debtAlertDays`; zero disables that source. The background
+scanner runs every 30 seconds outside test mode.
+
+Complex destination create/update accepts optional structured `workSchedule`;
+updating it requires the current `version`. No field means preserve the old setting.
+Complex queue creation accepts optional `day`, `walkIn` (default true) and
+`appointmentTime`. A configured schedule is enforced through both complex and
+clinic queue routes. GET `/complex/:org?day=YYYY-MM-DD` selects reception day;
+PATCH `/complex/:org/queue/:id` accepts arrived/cancelled/no_show and checks current
+state, day, branch and clinical link. Original rooms/text hours remain.
+
+See [SYSTEMS_COMPLETION.md](SYSTEMS_COMPLETION.md) for financial filter meanings,
+legacy-cost boundaries, migrations and executed verification.

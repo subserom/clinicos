@@ -75,9 +75,21 @@ export default function NotificationsPanel(a: Actions) {
               {a.can('queue.manage') && a.can('orders.dispatch') && (
                 <option value="administrative">المتابعة الإدارية</option>
               )}
+              {(a.can('queue.manage') || a.can('finance.manage')) && (
+                <option value="operations">الانتظار والمستحقات</option>
+              )}
             </select>
           </label>
-          <button className="button secondary" onClick={() => setRetry((v) => v + 1)}>
+          <button
+            className="button secondary"
+            disabled={a.busy}
+            onClick={() =>
+              void a.run(async () => {
+                await a.api('notifications/refresh-alerts', {});
+                setRetry((v) => v + 1);
+              })
+            }
+          >
             تحديث الإشعارات
           </button>
         </div>
@@ -103,7 +115,13 @@ export default function NotificationsPanel(a: Actions) {
           <div className="card-heading">
             <h2>{row.title}</h2>
             <span className="clinic-tag">
-              {row.archivedAt ? 'مؤرشف' : row.readAt ? 'مقروء' : 'غير مقروء'}
+              {row.resolvedAt
+                ? 'انتهى سبب التنبيه'
+                : row.archivedAt
+                  ? 'مؤرشف'
+                  : row.readAt
+                    ? 'مقروء'
+                    : 'غير مقروء'}
             </span>
           </div>
           <p>{row.patientName}</p>
@@ -117,7 +135,11 @@ export default function NotificationsPanel(a: Actions) {
           <p>
             {row.kind === 'clinical_result'
               ? 'أُضيف سجل نتيجة فعلي للزيارة. افتح الكشف لعرضها حسب صلاحياتك.'
-              : 'متابعة حالة الطلب وتوثيق الإرسال اليدوي فقط. تفاصيل الفحص والنتيجة خاصة بالطبيب.'}
+              : row.kind === 'waiting'
+                ? 'راجع جدول المراجعين. يختفي التنبيه من النشطة عندما يبدأ الكشف أو يزول سبب الانتظار.'
+                : row.kind === 'receivable'
+                  ? 'راجع حسابات العيادة. يختفي التنبيه من النشطة بعد تسديد المتبقي. لا يتضمن هذا التنبيه تفاصيل سريرية.'
+                  : 'متابعة حالة الطلب وتوثيق الإرسال اليدوي فقط. تفاصيل الفحص والنتيجة خاصة بالطبيب.'}
           </p>
           <div className="clinic-actions">
             <button
@@ -126,13 +148,21 @@ export default function NotificationsPanel(a: Actions) {
               onClick={() =>
                 void a.run(async () => {
                   await a.api(`notifications/${row.id}`, { read: true }, 'PATCH');
-                  if (row.kind === 'clinical_result') a.openVisit(row.visitId);
-                  else setAdministration(row.visitId);
+                  if (row.kind === 'clinical_result') a.openVisit(row.visitId!);
+                  else if (row.kind === 'waiting') a.go('queue');
+                  else if (row.kind === 'receivable') a.go('accounts');
+                  else setAdministration(row.visitId!);
                 })
               }
             >
               <ArrowUpRight size={16} />
-              {row.kind === 'clinical_result' ? 'فتح الزيارة والنتيجة' : 'فتح المتابعة الإدارية'}
+              {row.kind === 'clinical_result'
+                ? 'فتح الزيارة والنتيجة'
+                : row.kind === 'waiting'
+                  ? 'فتح جدول المراجعين'
+                  : row.kind === 'receivable'
+                    ? 'فتح الحسابات'
+                    : 'فتح المتابعة الإدارية'}
             </button>
             <button
               className="button secondary"

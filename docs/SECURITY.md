@@ -31,3 +31,37 @@ Developer login remains explicit opt-in development-only, with synthetic identit
 ## Demo
 
 Use a separate disposable database with db:seed; require DEMO_SEED=true and a caller-supplied DEMO_PASSWORD. Seed never fabricates implemented clinical/financial behavior. No default production credentials.
+
+
+## Functional operations extension
+
+- All new specialist routes explicitly deny platform-admin clinical access, then
+  check current tenant access, membership, branch and lab specialty. Reception sees
+  administrative request/appointment information, not result values, snapshots or
+  file lists/downloads. Purchase-cost lines/profit require their existing stock or
+  finance permissions. Stock-only users cannot obtain sales return metadata or
+  refund a guessed sale ID.
+- Lab schemas use a restricted subset of the existing validated medical-form
+  definition and values contracts; no executable expressions or generated medical
+  interpretations. Published versions, snapshots, approved report contents and file
+  metadata are protected in PostgreSQL. A reference description/unit is configured
+  by the qualified operator; it is not a diagnostic threshold supplied by the app.
+- Lab files reuse the existing private local/S3 ports and 18,000-byte maximum,
+  allowed PNG/JPEG/PDF names, MIME/signature checks, SHA-256 integrity and fresh
+  authorization for each download/export. There is no public static URL. Storage
+  failure does not leave a durable metadata row pointing to an unverified object;
+  a possible committed object is never deleted on an ambiguous acknowledgment.
+- Returns, stocktake deltas, expense payments and open/close cash shifts serialize
+  under branch locks. Repeatable receipt/return/count/payment requests use scoped
+  intent keys; stale product/schedule/report versions fail without partial writes.
+  Payment dates/methods are explicit; older unknown methods/costs remain unknown.
+- Waiting/debt alerts are generated from actual scoped sources, with immutable
+  identity, per-user read/archive state and resolution instead of deletion. Hidden
+  mental-health visits stay hidden from alerts, reports, CSV and links.
+- Audit stores scoped actor/action/target/outcome/time, without result contents,
+  filenames, prescription text, passwords or tokens. Portable owner export includes
+  new operational records and authorized file bytes, excluding authentication data.
+
+No password policy change (4–12), MFA/recovery implementation, production rollout,
+external delivery, device/PACS integration or claim of live S3/scanning validation
+is part of this extension. Public-launch prerequisites in the V1 report still apply.

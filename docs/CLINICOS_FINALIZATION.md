@@ -1,3 +1,5 @@
+> Subsequent core operations completion across the four existing systems is recorded in [SYSTEMS_COMPLETION.md](SYSTEMS_COMPLETION.md); the historical baseline below is retained.
+
 # ClinicOS finalization baseline
 
 > **Latest review:** [V1 hardening and complete verification](CLINICOS_V1_HARDENING.md), step seven based on `95350d8`. The baseline report below is retained as historical evidence; its counts and scope are not the current V1 totals.

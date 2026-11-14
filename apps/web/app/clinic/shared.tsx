@@ -99,6 +99,8 @@ export type Profile = {
   holidays: string[];
   capacity: number;
   latePriority: string;
+  waitingAlertMinutes?: number;
+  debtAlertDays?: number;
   defaultFee: number;
   services: { name: string; price: number }[];
   printFooter: string;

@@ -14,6 +14,8 @@ Current finalization baseline and verification: [CLINICOS_FINALIZATION.md](docs/
 
 # ClinicOS
 
+Current cross-system functional completion (linking deferred): [SYSTEMS_COMPLETION.md](docs/SYSTEMS_COMPLETION.md).
+
 Doctor first-clinic setup, comprehensive/separate sites and atomic splitting: [CLINIC_SITES.md](docs/CLINIC_SITES.md).
 
 Current delivery and validation: [PLATFORM_REVIEW.md](docs/PLATFORM_REVIEW.md). Unified identity, system login and platform-owner subscription/collection management: [PLATFORM_MANAGEMENT.md](docs/PLATFORM_MANAGEMENT.md).

@@ -23,12 +23,14 @@ export default function PrescriptionEditor({
   completed,
   writable,
   onPending,
+  blockWhileLoading = true,
 }: {
   api: Api;
   visitId: string;
   completed: boolean;
   writable: boolean;
   onPending: (v: boolean) => void;
+  blockWhileLoading?: boolean;
 }) {
   const [doc, setDoc] = useState<PrescriptionDocument>(),
     [items, setItems] = useState<Medication[]>([]),
@@ -61,8 +63,8 @@ export default function PrescriptionEditor({
     void load();
   }, [api, visitId, completed]);
   useEffect(() => {
-    onPending(dirty || busy || !doc);
-  }, [dirty, busy, doc, onPending]);
+    onPending(dirty || busy || (blockWhileLoading && !doc));
+  }, [dirty, busy, doc, onPending, blockWhileLoading]);
   useEffect(() => {
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty) {

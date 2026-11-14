@@ -1,5 +1,11 @@
 'use client';
 import { useState } from 'react';
+import { useLabOperations } from './lab-ops/use-operations';
+import Appointments from './lab-ops/appointments';
+import LabRequestDialog from './lab-ops/request-dialog';
+import LabFiles from './lab-ops/files';
+import { MedicalFormRenderer } from '../../clinic/forms/renderer';
+import type { LabOperationsData } from '../../../../../packages/contracts/src/laboratory';
 import { Plus, Printer, ClipboardList, CheckCheck } from 'lucide-react';
 import { labLabels, labSpecialties } from '../../../../../packages/contracts/src/platform';
 import {
@@ -66,7 +72,14 @@ export default function Laboratory({
     [actionBusy, setActionBusy] = useState(false),
     [actionError, setActionError] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
-    [selected, setSelected] = useState<string | null>(null);
+    [selected, setSelected] = useState<string | null>(null),
+    [booking, setBooking] = useState<LabOperationsData['appointments'][number]>();
+  const ops = useLabOperations(
+    base,
+    specialty,
+    data,
+    ['lab.requests', 'lab.results', 'lab.approve'].some(can),
+  );
   const today = baghdadDay(),
     requests = data.requests,
     filter = requests.filter(
@@ -81,6 +94,7 @@ export default function Laboratory({
   const close = () => {
     setModal('');
     setReceipt(null);
+    setBooking(undefined);
   };
   const done = async () => {
     await refresh();
@@ -168,6 +182,24 @@ export default function Laboratory({
         <p className="ui-error" role="alert">
           {actionError}
         </p>
+      )}
+      {ops.error && (
+        <p className="ui-error" role="alert">
+          {ops.error}
+          <button className="ui-button secondary" onClick={() => {void ops.reload().catch(()=>{});}}>
+            إعادة جلب بيانات الاختصاص
+          </button>
+        </p>
+      )}
+      {ops.message && <p role="status">{ops.message}</p>}
+      {view === 'appointments' && can('lab.requests') && (
+        <Appointments
+          ops={ops}
+          onRegister={(a) => {
+            setBooking(a);
+            setModal('request');
+          }}
+        />
       )}
       {view === 'overview' && (
         <>
@@ -261,7 +293,7 @@ export default function Laboratory({
             {specialty === 'pathology'
               ? 'استلام العينات وإدخال النتائج ومراجعتها قبل اعتماد التقرير.'
               : specialty === 'radiology'
-                ? 'قائمة الفحوصات وصياغة التقارير واعتمادها. عارض الصور ورفع المرفقات يُضافان لاحقاً.'
+                ? 'قائمة الفحوصات وصياغة التقارير واعتمادها؛ ملفات الطلب خاصة بالمختص المخوّل. تكامل أجهزة التصوير مؤجل.'
                 : specialty === 'dental'
                   ? 'متابعة التصنيع والتجربة وفحص الجودة حتى التسليم.'
                   : 'تسجيل القياسات من الوصفة المعتمدة ومتابعة تجهيز النظارات وتسليمها.'}
@@ -318,6 +350,8 @@ export default function Laboratory({
                 <section className="ui-card">
                   {current ? (
                     <ResultEditor
+                      base={base}
+                      organizationName={data.organization.name}
                       key={current.id + '-' + current.version}
                       request={current}
                       specialty={specialty}
@@ -393,24 +427,15 @@ export default function Laboratory({
         </>
       )}
       {modal === 'request' && (
-        <EntryDialog
-          title={'طلب جديد — ' + labLabels[specialty]}
-          fields={[
-            { name: 'reference', label: 'اسم أو رمز المراجع' },
-            { name: 'service', label: 'الخدمة المطلوبة' },
-            { name: 'price', label: 'سعر الخدمة (د.ع)', type: 'number' },
-            { name: 'paid', label: 'المبلغ المقبوض (د.ع)', type: 'number', value: 0 },
-          ]}
+        <LabRequestDialog
+          base={base}
+          specialty={specialty}
+          ops={ops.data}
+          booking={booking}
           onClose={close}
-          onSave={async (d, requestKey) => {
-            await api(url('/requests'), {
-              reference: d.reference,
-              service: d.service,
-              price: Number(d.price),
-              paid: Number(d.paid),
-              requestKey,
-            });
+          onDone={async () => {
             await done();
+            await ops.reload();
             go('requests');
           }}
         />
@@ -424,6 +449,7 @@ export default function Laboratory({
             await api(url('/invoices/' + receipt.id + '/receipts'), {
               amount: Number(d.amount),
               day: d.day,
+              method: d.method,
               requestKey,
             });
             await done();
@@ -434,6 +460,8 @@ export default function Laboratory({
   );
 }
 function ResultEditor({
+  base,
+  organizationName,
   request: r,
   specialty,
   url,
@@ -441,6 +469,8 @@ function ResultEditor({
   can,
   state,
 }: {
+  base: string;
+  organizationName: string;
   request: SpecialistRequest;
   specialty: (typeof labSpecialties)[number];
   url: string;
@@ -450,14 +480,19 @@ function ResultEditor({
 }) {
   const [details, setDetails] = useState(r.details),
     [busy, setBusy] = useState(false),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [values, setValues] = useState<Record<string, unknown>>(r.resultValues || {});
   const locked = ['review', 'approved', 'delivered'].includes(r.status) || !can('lab.results');
   const save = async (status: string) => {
     if (busy) return;
     setBusy(true);
     setError('');
     try {
-      await api(url, { version: r.version, status, details }, 'PATCH');
+      await api(
+        url,
+        { version: r.version, status, details, ...(r.templateSnapshot ? { values } : {}) },
+        'PATCH',
+      );
       await refresh();
     } catch (e) {
       setError((e as Error).message);
@@ -469,19 +504,38 @@ function ResultEditor({
     <div className="special-result">
       {['approved', 'delivered'].includes(r.status) && (
         <PrintDocument>
-          <h1>{r.service}</h1>
+          <h1>{organizationName}</h1>
+          <h2>{r.service}</h2>
           <p>
             {r.reference} · {labLabels[specialty]}
           </p>
           <p>رقم الطلب: {r.id}</p>
-          {labFields[specialty].map((f) => (
-            <section key={f.key}>
-              <h2>{f.label}</h2>
-              <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-                {r.details[f.key] || '—'}
+          {labFields[specialty]
+            .filter((f) => !r.templateSnapshot || r.details[f.key])
+            .map((f) => (
+              <section key={f.key}>
+                <h2>{f.label}</h2>
+                <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {r.details[f.key] || '—'}
+                </p>
+              </section>
+            ))}
+          {r.templateSnapshot && (
+            <section>
+              <p>
+                القالب: {r.templateSnapshot.code} · إصدار {r.templateSnapshot.number}
               </p>
+              {r.templateSnapshot.definition.fields.map((f) => (
+                <section key={f.id}>
+                  <h3>{f.label}</h3>
+                  <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                    {f.type === 'note' ? f.text : formatLabValue(r.resultValues?.[f.id])}
+                  </p>
+                  {f.description && <small>{f.description}</small>}
+                </section>
+              ))}
             </section>
-          ))}
+          )}
           <p>معتمد: {r.approvedAt ? date(r.approvedAt) : '—'}</p>
         </PrintDocument>
       )}
@@ -501,21 +555,41 @@ function ResultEditor({
             ? 'القياسات تُنقل من الوصفة المعتمدة ولا يولّد النظام وصفات تلقائياً.'
             : 'البيانات تُدخل من المختص المخوّل وتُراجع قبل الاعتماد.'}
       </p>
-      <div className="ui-form">
-        {labFields[specialty].map((f) => (
-          <label key={f.key}>
-            {f.label}
-            <textarea
-              aria-label={f.label}
-              rows={3}
-              value={details[f.key] || ''}
-              disabled={locked || busy}
-              maxLength={5000}
-              onChange={(e) => setDetails((v) => ({ ...v, [f.key]: e.target.value }))}
-            />
-          </label>
-        ))}
-      </div>
+      {!r.templateSnapshot && (
+        <div className="ui-form">
+          {labFields[specialty].map((f) => (
+            <label key={f.key}>
+              {f.label}
+              <textarea
+                aria-label={f.label}
+                rows={3}
+                value={details[f.key] || ''}
+                disabled={locked || busy}
+                maxLength={5000}
+                onChange={(e) => setDetails((v) => ({ ...v, [f.key]: e.target.value }))}
+              />
+            </label>
+          ))}
+        </div>
+      )}
+      {r.templateSnapshot && (
+        <>
+          <p>نموذج الخدمة المحفوظ — إصدار {r.templateSnapshot.number}</p>
+          <MedicalFormRenderer
+            definition={r.templateSnapshot.definition}
+            values={values}
+            onChange={setValues}
+            disabled={locked || busy}
+          />
+        </>
+      )}
+      <LabFiles
+        key={r.id + ':' + r.version}
+        base={base}
+        specialty={specialty}
+        requestId={r.id}
+        editable={!locked}
+      />
       {error && (
         <p className="ui-error" role="alert">
           {error}
@@ -574,4 +648,11 @@ function ResultEditor({
       )}
     </div>
   );
+}
+
+function formatLabValue(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '—';
+  if (typeof v === 'object' && v && 'value' in v)
+    return String(v.value ?? '—') + ' ' + String('unit' in v ? v.unit : '');
+  return typeof v === 'object' ? JSON.stringify(v) : String(v);
 }

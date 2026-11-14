@@ -470,3 +470,67 @@
     break-inside: avoid;
   }
 }
+
+.special-operations {
+  display: grid;
+  gap: var(--space-4, 1rem);
+  margin-block: 1.5rem;
+  min-width: 0;
+}
+.special-ops-fields {
+  display: grid;
+  gap: 1rem;
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.special-ops-fields .ui-card {
+  min-width: 0;
+}
+.special-ops-fields h3 {
+  font-size: 1.15rem;
+  margin-block: 0 1rem;
+}
+.special-ops-fields details {
+  margin-block: 1rem;
+}
+.special-ops-fields ul {
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.special-ops-fields li {
+  padding-block: 0.4rem;
+}
+.special-operations .card-heading {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.special-cart-line select {
+  max-width: 100%;
+}
+.special-operations .ui-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+.special-operations fieldset.ui-form {
+  display: grid;
+  min-width: 0;
+}
+@media (max-width: 640px) {
+  .special-operations .ui-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .special-operations .ui-form > * {
+    min-width: 0;
+  }
+  .special-cart-line {
+    flex-wrap: wrap;
+  }
+  .special-operations .ui-button {
+    max-width: 100%;
+  }
+}

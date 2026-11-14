@@ -7,6 +7,7 @@ import type {
 } from '../../../packages/contracts/src/clinic-reports';
 import { baghdadDay, dayStart, addDays } from '../../../packages/config/src/clinic-time';
 type Tx = Prisma.TransactionClient;
+type CashFilter = Pick<ReportFilter, 'from' | 'to' | 'method'> & Partial<ReportFilter>;
 export type ReportScope = { org: string; branch: string; permissions: readonly string[] };
 export const canReadRestricted = (s: ReportScope) =>
   s.permissions.includes('clinical.manage') && s.permissions.includes('clinical.mental.read');
@@ -17,12 +18,32 @@ export function visibleVisits(s: ReportScope): Prisma.VisitWhereInput {
     ...(canReadRestricted(s) ? {} : { mentalHealth: false }),
   };
 }
-export function receiptFilter(s: ReportScope, q: ReportFilter): Prisma.ClinicPaymentWhereInput {
+export function selectedVisits(s: ReportScope, q: Partial<ReportFilter>): Prisma.VisitWhereInput {
+  return {
+    ...visibleVisits(s),
+    ...(q.doctorId ? { doctorId: q.doctorId } : {}),
+    ...(q.serviceName ? { serviceName: q.serviceName } : {}),
+    ...(q.visitType && q.visitType !== 'all' ? { queue: { visitType: q.visitType } } : {}),
+    ...(q.visitStatus === 'cancelled'
+      ? {
+          queue: {
+            ...(q.visitType && q.visitType !== 'all' ? { visitType: q.visitType } : {}),
+            status: 'cancelled',
+          },
+        }
+      : {}),
+    ...(q.visitStatus === 'draft'
+      ? { completedAt: null, NOT: { queue: { status: 'cancelled' } } }
+      : {}),
+    ...(!q.visitStatus || q.visitStatus === 'completed' ? { completedAt: { not: null } } : {}),
+  };
+}
+export function receiptFilter(s: ReportScope, q: CashFilter): Prisma.ClinicPaymentWhereInput {
   return {
     organizationId: s.org,
     branchId: s.branch,
     receivedOn: { gte: q.from, lte: q.to },
-    visit: visibleVisits(s),
+    visit: selectedVisits(s, q),
     ...(q.method === 'all'
       ? {}
       : q.method === 'unrecorded'
@@ -30,7 +51,7 @@ export function receiptFilter(s: ReportScope, q: ReportFilter): Prisma.ClinicPay
         : { method: q.method }),
   };
 }
-export function paidFilter(s: ReportScope, q: ReportFilter): Prisma.ExpensePaymentWhereInput {
+export function paidFilter(s: ReportScope, q: CashFilter): Prisma.ExpensePaymentWhereInput {
   return {
     organizationId: s.org,
     branchId: s.branch,
@@ -38,8 +59,8 @@ export function paidFilter(s: ReportScope, q: ReportFilter): Prisma.ExpensePayme
     ...(q.method === 'all' ? {} : { method: q.method === 'unrecorded' ? null : q.method }),
   };
 }
-export async function financialSummary(tx: Tx, s: ReportScope, q: ReportFilter) {
-  const v = { ...visibleVisits(s), completedAt: { not: null } };
+export async function financialSummary(tx: Tx, s: ReportScope, q: CashFilter) {
+  const v: Prisma.VisitWhereInput = { AND: [selectedVisits(s, q), { completedAt: { not: null } }] };
   const [received, paid, fee, allReceipts, expense, allPaid, unknown] = await Promise.all([
     tx.clinicPayment.aggregate({ where: receiptFilter(s, q), _sum: { amount: true } }),
     tx.expensePayment.aggregate({ where: paidFilter(s, q), _sum: { amount: true } }),
@@ -72,7 +93,7 @@ export async function financialSummary(tx: Tx, s: ReportScope, q: ReportFilter) 
     unrecordedPaid: unknown._sum.amount || 0,
   };
 }
-export async function cashRows(tx: Tx, s: ReportScope, q: ReportFilter): Promise<CashRow[]> {
+export async function cashRows(tx: Tx, s: ReportScope, q: CashFilter): Promise<CashRow[]> {
   const [receipts, paid] = await Promise.all([
     tx.clinicPayment.findMany({
       where: receiptFilter(s, q),
@@ -124,55 +145,80 @@ export async function cashRows(tx: Tx, s: ReportScope, q: ReportFilter): Promise
 export async function clinicalActivity(
   tx: Tx,
   s: ReportScope,
-  q: Pick<ReportFilter, 'from' | 'to'>,
+  q: Pick<ReportFilter, 'from' | 'to'> & Partial<ReportFilter>,
 ) {
   type Row = {
     id: string;
     patientId: string;
     patientName: string;
     completedAt: Date;
-    firstAt: Date;
-    ordinal: bigint;
+    firstAt: Date | null;
+    firstId: string | null;
+    status: 'completed' | 'draft' | 'cancelled';
+    visitType: string;
+    doctorName: string;
+    serviceName: string;
     arrivedAt: Date | null;
     startedAt: Date | null;
   };
-  const history = await tx.$queryRaw<Row[]>`WITH history AS (
- SELECT v.id,v."patientId",p.name AS "patientName",v."completedAt",q."arrivedAt",q."startedAt",
- MIN(v."completedAt") OVER(PARTITION BY v."patientId") AS "firstAt",
- ROW_NUMBER() OVER(PARTITION BY v."patientId" ORDER BY v."completedAt",v.id) AS ordinal
+  const history = await tx.$queryRaw<Row[]>`WITH firsts AS (
+ SELECT DISTINCT ON (v."patientId") v."patientId",v.id AS "firstId",v."completedAt" AS "firstAt"
+ FROM "Visit" v WHERE v."organizationId"=${s.org}::uuid AND v."branchId"=${s.branch}::uuid
+ AND v."completedAt" IS NOT NULL AND v."completedAt"<${dayStart(addDays(q.to, 1))} AND (${canReadRestricted(s)} OR NOT v."mentalHealth")
+ ORDER BY v."patientId",v."completedAt",v.id
+ ), history AS (
+ SELECT v.id,v."patientId",p.name AS "patientName",COALESCE(v."completedAt",v."createdAt") AS "completedAt",q."arrivedAt",q."startedAt",
+ f."firstAt",f."firstId",v."doctorId",v."doctorName",v."serviceName",q."visitType",
+ CASE WHEN q.status='cancelled' THEN 'cancelled' WHEN v."completedAt" IS NOT NULL THEN 'completed' ELSE 'draft' END AS status
  FROM "Visit" v JOIN "Patient" p ON p.id=v."patientId" AND p."branchId"=v."branchId" JOIN "QueueEntry" q ON q.id=v."queueId" AND q."branchId"=v."branchId"
- WHERE v."organizationId"=${s.org}::uuid AND v."branchId"=${s.branch}::uuid AND v."completedAt" IS NOT NULL AND v."completedAt"<${dayStart(addDays(q.to, 1))} AND (${canReadRestricted(s)} OR NOT v."mentalHealth")
- ) SELECT * FROM history WHERE "completedAt">=${dayStart(q.from)} ORDER BY "completedAt",id`;
+ LEFT JOIN firsts f ON f."patientId"=v."patientId"
+ WHERE v."organizationId"=${s.org}::uuid AND v."branchId"=${s.branch}::uuid AND (${canReadRestricted(s)} OR NOT v."mentalHealth")
+ ) SELECT * FROM history WHERE "completedAt">=${dayStart(q.from)} AND "completedAt"<${dayStart(addDays(q.to, 1))}
+ AND (${q.doctorId || ''}='' OR "doctorId"::text=${q.doctorId || ''})
+ AND (${q.serviceName || ''}='' OR "serviceName"=${q.serviceName || ''})
+ AND (${q.visitType || 'all'}='all' OR "visitType"=${q.visitType || 'all'})
+ AND (${q.visitStatus || 'completed'}='all' OR status=${q.visitStatus || 'completed'})
+ ORDER BY "completedAt",id`;
   const rows: ActivityRow[] = history.map((v) => ({
     id: v.id,
     patientId: v.patientId,
     patientName: v.patientName,
     day: baghdadDay(v.completedAt),
-    firstVisitDay: baghdadDay(v.firstAt),
-    isFirstVisit: Number(v.ordinal) === 1,
+    firstVisitDay: v.firstAt ? baghdadDay(v.firstAt) : '',
+    isFirstVisit: v.status === 'completed' && v.firstId === v.id,
+    status: v.status,
+    visitType: v.visitType,
+    doctorName: v.doctorName,
+    serviceName: v.serviceName,
     waitMinutes:
       v.arrivedAt && v.startedAt && v.startedAt >= v.arrivedAt
         ? Math.round((v.startedAt.getTime() - v.arrivedAt.getTime()) / 6000) / 10
         : null,
   }));
-  const unique = new Set(rows.map((v) => v.patientId)),
-    fresh = new Set(rows.filter((v) => v.firstVisitDay >= q.from).map((v) => v.patientId)),
-    waits = history.flatMap((v) =>
-      v.arrivedAt && v.startedAt && v.startedAt >= v.arrivedAt
-        ? [(v.startedAt.getTime() - v.arrivedAt.getTime()) / 60000]
-        : [],
-    );
+  const completed = rows.filter((v) => v.status === 'completed'),
+    unique = new Set(completed.map((v) => v.patientId)),
+    fresh = new Set(completed.filter((v) => v.firstVisitDay >= q.from).map((v) => v.patientId)),
+    waits = history
+      .filter((v) => v.status === 'completed')
+      .flatMap((v) =>
+        v.arrivedAt && v.startedAt && v.startedAt >= v.arrivedAt
+          ? [(v.startedAt.getTime() - v.arrivedAt.getTime()) / 60000]
+          : [],
+      );
   return {
-    completedVisits: rows.length,
+    totalVisits: rows.length,
+    draftVisits: rows.filter((v) => v.status === 'draft').length,
+    cancelledVisits: rows.filter((v) => v.status === 'cancelled').length,
+    completedVisits: completed.length,
     uniquePatients: unique.size,
     newPatients: fresh.size,
     returningPatients: unique.size - fresh.size,
-    returnVisits: rows.filter((v) => !v.isFirstVisit).length,
+    returnVisits: completed.filter((v) => !v.isFirstVisit).length,
     averageWaitMinutes: waits.length
       ? Math.round((waits.reduce((a, b) => a + b, 0) / waits.length) * 10) / 10
       : null,
     waitingSamples: waits.length,
-    missingWaitTimes: rows.length - waits.length,
+    missingWaitTimes: completed.length - waits.length,
     rows,
   };
 }
@@ -198,7 +244,9 @@ export async function readReport(tx: Tx, s: ReportScope, q: ReportFilter): Promi
         : null;
     daily.push({
       day,
-      visits: activity ? activity.rows.filter((v) => v.day === day).length : null,
+      visits: activity
+        ? activity.rows.filter((v) => v.day === day && v.status === 'completed').length
+        : null,
       received,
       paid,
       net: received === null || paid === null ? null : received - paid,

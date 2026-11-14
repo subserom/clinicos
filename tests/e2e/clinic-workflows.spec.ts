@@ -292,13 +292,27 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   ).toBeVisible();
   await page.getByLabel('سبب الزيارة', { exact: true }).fill('زيارة جديدة مع بقاء المسودة');
   await expect(page.locator('.autosave')).toContainText('تم الحفظ');
+  let releaseHistory: (() => void) | undefined;
+  await page.route(`**/clinic/${branch}/visits/${visitId}/prescription`, async (route) => {
+    const response = await route.fetch();
+    await new Promise<void>((resolve) => {
+      releaseHistory = resolve;
+    });
+    await route.fulfill({ response }).catch(() => {});
+  });
   await page.getByRole('button', { name: 'عرض تفاصيل آخر زيارة', exact: true }).click();
   await expect(
     page
       .getByRole('dialog', { name: 'تفاصيل آخر زيارة', exact: true })
       .getByText('سبب كشف تجريبي فقط', { exact: true }),
   ).toBeVisible();
+  await expect.poll(() => !!releaseHistory).toBe(true);
   await page.getByRole('button', { name: 'إغلاق آخر زيارة', exact: true }).click();
+  await expect(
+    page.getByRole('dialog', { name: 'تفاصيل آخر زيارة', exact: true }),
+  ).not.toBeVisible();
+  releaseHistory!();
+  await page.unroute(`**/clinic/${branch}/visits/${visitId}/prescription`);
   await expect(page.getByLabel('سبب الزيارة', { exact: true })).toHaveValue(
     'زيارة جديدة مع بقاء المسودة',
   );

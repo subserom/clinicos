@@ -597,7 +597,10 @@ describe('actual result events and per-user in-app notifications', () => {
     for (const cookie of [secretary, doctor, finance]) {
       const response = await notifications(cookie);
       if (cookie === finance) {
-        expect(response.status).toBe(403);
+        expect(response.status).toBe(200);
+        expect(response.body.rows.every((row: any) => row.kind === 'receivable')).toBe(true);
+        expect(JSON.stringify(response.body)).not.toContain(restricted.id);
+        await call('patch', root + '/notifications/' + event.id, { read: true }, cookie).expect(404);
         continue;
       }
       expect(response.status).toBe(200);

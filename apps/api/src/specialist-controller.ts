@@ -1,3 +1,6 @@
+import { LabReporting, redactLabReport } from './lab-reporting';
+import { PharmacyTrading } from './pharmacy-trading';
+import { checkUnits, invoiceReturns, activeShift } from './pharmacy-core';
 import {
   Controller,
   Get,
@@ -45,6 +48,7 @@ export class SpecialistController {
     const specialty =
       system === 'LabOS' ? parse(z.enum(labSpecialties), specialtyValue) : undefined;
     const user = await authenticate(this.db, req);
+    if (user.platformAdmin) throw new ForbiddenException();
     const member = await this.db.membership.findFirst({
       where: {
         userId: user.id,
@@ -125,117 +129,137 @@ export class SpecialistController {
     @Param('branch') branch: string,
     @Query('specialty') specialty?: string,
   ) {
-    const s = await this.scope(req, system, branch, specialty),
-      where = { organizationId: s.organizationId, branchId: s.branchId };
-    const finance = s.can('finance.manage'),
-      pharma = s.system === 'PharmaOS',
-      stock = s.can('pharmacy.manage'),
-      sell = s.can('pharmacy.sell'),
-      lab = s.can('lab.requests');
-    const contacts =
-      pharma && (stock || sell || finance)
-        ? await this.db.systemContact.findMany({
-            where: { ...where, ...(!stock && !finance ? { kind: 'customer' } : {}) },
-            orderBy: { name: 'asc' },
-          })
-        : [];
-    const products =
-      pharma && (stock || sell)
-        ? await this.db.pharmacyProduct.findMany({
-            where,
-            include: { batches: { orderBy: { expiresOn: 'asc' } } },
-            orderBy: { name: 'asc' },
-          })
-        : [];
-    const invoices = (pharma ? stock || sell || finance : lab || finance)
-      ? await this.db.systemInvoice.findMany({
-          where: {
-            ...where,
-            ...(pharma
-              ? {
-                  kind: {
-                    in: finance
-                      ? ['sale', 'purchase']
-                      : [...(stock ? ['purchase'] : []), ...(sell ? ['sale'] : [])],
-                  },
-                }
-              : { specialty: s.specialty }),
+    const s = await this.scope(req, system, branch, specialty);
+    return this.db.$transaction(
+      async (tx) => {
+        const where = { organizationId: s.organizationId, branchId: s.branchId };
+        const finance = s.can('finance.manage'),
+          pharma = s.system === 'PharmaOS',
+          stock = s.can('pharmacy.manage'),
+          sell = s.can('pharmacy.sell'),
+          lab = s.can('lab.requests');
+        const contacts =
+          pharma && (stock || sell || finance)
+            ? await tx.systemContact.findMany({
+                where: { ...where, ...(!stock && !finance ? { kind: 'customer' } : {}) },
+                orderBy: { name: 'asc' },
+              })
+            : [];
+        const products =
+          pharma && (stock || sell)
+            ? await tx.pharmacyProduct.findMany({
+                where,
+                include: { batches: { orderBy: { expiresOn: 'asc' } } },
+                orderBy: { name: 'asc' },
+              })
+            : [];
+        const invoices = (pharma ? stock || sell || finance : lab || finance)
+          ? await tx.systemInvoice.findMany({
+              where: {
+                ...where,
+                ...(pharma
+                  ? {
+                      kind: {
+                        in: finance
+                          ? ['sale', 'purchase']
+                          : [...(stock ? ['purchase'] : []), ...(sell ? ['sale'] : [])],
+                      },
+                    }
+                  : { specialty: s.specialty }),
+              },
+              include: { receipts: true },
+              orderBy: { createdAt: 'desc' },
+            })
+          : [];
+        const requests =
+          !pharma && (lab || s.can('lab.results') || s.can('lab.approve'))
+            ? await tx.labRequest.findMany({
+                where: { ...where, specialty: s.specialty },
+                orderBy: { createdAt: 'desc' },
+              })
+            : [];
+        const returns = pharma
+          ? await tx.pharmacyReturn.groupBy({
+              by: ['invoiceId'],
+              where: { organizationId: s.organizationId, branchId: s.branchId },
+              _sum: { total: true, refunded: true },
+            })
+          : [];
+        const returnTotals = new Map(
+          returns.map((r) => [
+            r.invoiceId,
+            { returnedTotal: r._sum.total || 0, refundedTotal: r._sum.refunded || 0 },
+          ]),
+        );
+        return {
+          actorId: s.user.id,
+          organization: {
+            id: s.organizationId,
+            name: s.member.organization.name,
+            phone: s.member.organization.phone,
+            governorate: s.member.organization.governorate,
           },
-          include: { receipts: true },
-          orderBy: { createdAt: 'desc' },
-        })
-      : [];
-    const requests =
-      !pharma && (lab || s.can('lab.results') || s.can('lab.approve'))
-        ? await this.db.labRequest.findMany({
-            where: { ...where, specialty: s.specialty },
-            orderBy: { createdAt: 'desc' },
-          })
-        : [];
-    return {
-      organization: {
-        id: s.organizationId,
-        name: s.member.organization.name,
-        phone: s.member.organization.phone,
-        governorate: s.member.organization.governorate,
+          branch: { id: s.branchId, name: s.branch.name, address: s.branch.address },
+          permissions: s.member.role.permissions,
+          owner: s.member.role.systemKey === 'owner',
+          specialties:
+            s.member.organization.system === 'ClinicOS+'
+              ? s.member.role.systemKey === 'owner'
+                ? [s.specialty!]
+                : s.member.labScopes.filter((v) => v === s.specialty)
+              : s.member.labScopes.filter((v) => s.member.organization.labSpecialties.includes(v)),
+          departmentQueue:
+            s.member.organization.system === 'ClinicOS+' &&
+            (pharma ? sell || stock : lab || s.can('lab.results') || s.can('lab.approve'))
+              ? await tx.complexQueue.findMany({
+                  where: {
+                    organizationId: s.organizationId,
+                    destinationId: {
+                      in: (
+                        await tx.complexDestination.findMany({ where: { branchId: s.branchId } })
+                      ).map((d) => d.id),
+                    },
+                    day: baghdadDay(),
+                  },
+                  select: { id: true, personId: true, number: true, status: true },
+                })
+              : [],
+          incoming:
+            s.member.organization.system === 'ClinicOS+'
+              ? await tx.complexReferral.findMany({
+                  where: {
+                    organizationId: s.organizationId,
+                    toId: {
+                      in: (
+                        await tx.complexDestination.findMany({ where: { branchId: s.branchId } })
+                      ).map((d) => d.id),
+                    },
+                  },
+                  select: {
+                    id: true,
+                    service: true,
+                    status: true,
+                    labRequestId: true,
+                    createdAt: true,
+                  },
+                })
+              : [],
+          contacts,
+          products: products.map((p) => ({
+            ...p,
+            batches: p.batches.map((b) =>
+              stock || finance ? b : (({ unitCost, ...rest }) => rest)(b),
+            ),
+          })),
+          invoices: invoices.map(({ requestHash, requestKey, ...row }) => ({
+            ...row,
+            ...(returnTotals.get(row.id) || {}),
+          })),
+          requests: requests.map((r) => redactLabReport(s, r)),
+        };
       },
-      branch: { id: s.branchId, name: s.branch.name, address: s.branch.address },
-      permissions: s.member.role.permissions,
-      owner: s.member.role.systemKey === 'owner',
-      specialties:
-        s.member.organization.system === 'ClinicOS+'
-          ? s.member.role.systemKey === 'owner'
-            ? [s.specialty!]
-            : s.member.labScopes.filter((v) => v === s.specialty)
-          : s.member.labScopes.filter((v) => s.member.organization.labSpecialties.includes(v)),
-      departmentQueue:
-        s.member.organization.system === 'ClinicOS+' &&
-        (pharma ? sell || stock : lab || s.can('lab.results') || s.can('lab.approve'))
-          ? await this.db.complexQueue.findMany({
-              where: {
-                organizationId: s.organizationId,
-                destinationId: {
-                  in: (
-                    await this.db.complexDestination.findMany({ where: { branchId: s.branchId } })
-                  ).map((d) => d.id),
-                },
-                day: baghdadDay(),
-              },
-              select: { id: true, personId: true, number: true, status: true },
-            })
-          : [],
-      incoming:
-        s.member.organization.system === 'ClinicOS+'
-          ? await this.db.complexReferral.findMany({
-              where: {
-                organizationId: s.organizationId,
-                toId: {
-                  in: (
-                    await this.db.complexDestination.findMany({ where: { branchId: s.branchId } })
-                  ).map((d) => d.id),
-                },
-              },
-              select: {
-                id: true,
-                service: true,
-                status: true,
-                labRequestId: true,
-                createdAt: true,
-              },
-            })
-          : [],
-      contacts,
-      products: products.map((p) => ({
-        ...p,
-        batches: p.batches.map((b) =>
-          stock || finance ? b : (({ unitCost, ...rest }) => rest)(b),
-        ),
-      })),
-      invoices: invoices.map(({ requestHash, requestKey, ...row }) => row),
-      requests: requests.map((r) =>
-        s.can('lab.results') || s.can('lab.approve') ? r : { ...r, details: {} },
-      ),
-    };
+      { isolationLevel: 'RepeatableRead', timeout: 30000 },
+    );
   }
   @Post(':system/:branch/contacts') async contact(
     @Req() req: Request,
@@ -263,6 +287,7 @@ export class SpecialistController {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'pharmacy.manage');
     const input = parse(productSchema, body);
+    checkUnits(input);
     return this.locked(branch, async (tx) => {
       const row = await tx.pharmacyProduct.create({
         data: { ...input, organizationId: s.organizationId, branchId: branch },
@@ -278,76 +303,7 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'pharmacy.manage');
-    const input = parse(purchaseSchema, body),
-      requestHash = digest(JSON.stringify(input));
-    return this.locked(branch, async (tx) => {
-      const old = await tx.systemInvoice.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: input.requestKey } },
-      });
-      if (old) {
-        if (old.kind !== 'purchase' || old.requestHash !== requestHash)
-          throw new ConflictException();
-        return old;
-      }
-      if (input.day > baghdadDay()) throw new BadRequestException('Future purchase date');
-      const contact = await tx.systemContact.findFirst({
-        where: { id: input.contactId, branchId: branch, kind: 'supplier' },
-      });
-      if (!contact) throw new ForbiddenException();
-      let total = 0;
-      const lines = [];
-      for (const line of input.lines) {
-        const product = await tx.pharmacyProduct.findFirst({
-          where: { id: line.productId, branchId: branch },
-        });
-        if (!product) throw new ForbiddenException();
-        if (line.expiresOn < baghdadDay()) throw new BadRequestException('Expired batch');
-        total += line.quantity * line.unitCost;
-        if (total > 1000000000) throw new BadRequestException();
-        lines.push({
-          name: product.name,
-          quantity: line.quantity,
-          price: line.unitCost,
-          batch: line.batch,
-        });
-        await tx.pharmacyBatch.create({
-          data: {
-            organizationId: s.organizationId,
-            branchId: branch,
-            ...line,
-            productId: product.id,
-          },
-        });
-      }
-      if (input.paid > total) throw new BadRequestException('Payment exceeds total');
-      const row = await tx.systemInvoice.create({
-        data: {
-          organizationId: s.organizationId,
-          branchId: branch,
-          contactId: contact.id,
-          kind: 'purchase',
-          reference: 'PUR-' + randomUUID().slice(0, 8),
-          total,
-          day: input.day,
-          lines,
-          requestKey: input.requestKey,
-          requestHash,
-        },
-      });
-      if (input.paid)
-        await tx.systemReceipt.create({
-          data: {
-            organizationId: s.organizationId,
-            branchId: branch,
-            invoiceId: row.id,
-            amount: input.paid,
-            day: input.day,
-            requestKey: input.requestKey,
-          },
-        });
-      await audit(tx, s.organizationId, s.user.id, 'pharmacy.purchase.created', row.id);
-      return row;
-    });
+    return new PharmacyTrading(this).purchase(s, body);
   }
   @Post('PharmaOS/:branch/sales') async sale(
     @Req() req: Request,
@@ -356,83 +312,7 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'pharmacy.sell');
-    const input = parse(saleSchema, body),
-      requestHash = digest(JSON.stringify(input));
-    return this.locked(branch, async (tx) => {
-      const old = await tx.systemInvoice.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: input.requestKey } },
-      });
-      if (old) {
-        if (old.kind !== 'sale' || old.requestHash !== requestHash) throw new ConflictException();
-        return old;
-      }
-      if (
-        input.contactId &&
-        !(await tx.systemContact.findFirst({
-          where: { id: input.contactId, branchId: branch, kind: 'customer' },
-        }))
-      )
-        throw new ForbiddenException();
-      let total = 0;
-      const lines = [];
-      const today = baghdadDay();
-      for (const line of input.lines) {
-        const product = await tx.pharmacyProduct.findFirst({
-          where: { id: line.productId, branchId: branch },
-          include: {
-            batches: {
-              where: { expiresOn: { gte: today }, quantity: { gt: 0 } },
-              orderBy: [{ expiresOn: 'asc' }, { id: 'asc' }],
-            },
-          },
-        });
-        if (!product) throw new ForbiddenException();
-        if (product.batches.reduce((v, b) => v + b.quantity, 0) < line.quantity)
-          throw new ConflictException('INSUFFICIENT_STOCK');
-        total += product.price * line.quantity;
-        if (total > 1000000000) throw new BadRequestException();
-        let remaining = line.quantity;
-        for (const batch of product.batches) {
-          const quantity = Math.min(remaining, batch.quantity);
-          if (!quantity) break;
-          await tx.pharmacyBatch.update({
-            where: { id: batch.id },
-            data: { quantity: { decrement: quantity } },
-          });
-          remaining -= quantity;
-        }
-        lines.push({ name: product.name, quantity: line.quantity, price: product.price });
-      }
-      if (input.paid > total || (input.paid < total && !input.contactId))
-        throw new BadRequestException('Credit sale requires customer');
-      const row = await tx.systemInvoice.create({
-        data: {
-          organizationId: s.organizationId,
-          branchId: branch,
-          contactId: input.contactId,
-          kind: 'sale',
-          reference: 'INV-' + randomUUID().slice(0, 8),
-          total,
-          day: today,
-          lines,
-          requestKey: input.requestKey,
-          requestHash,
-        },
-      });
-      if (input.paid)
-        await tx.systemReceipt.create({
-          data: {
-            organizationId: s.organizationId,
-            branchId: branch,
-            invoiceId: row.id,
-            amount: input.paid,
-            day: today,
-            requestKey: input.requestKey,
-          },
-        });
-      await audit(tx, s.organizationId, s.user.id, 'pharmacy.sale.created', row.id);
-      return row;
-    });
+    return new PharmacyTrading(this).sale(s, body);
   }
   @Post('LabOS/:branch/requests') async lab(
     @Req() req: Request,
@@ -442,57 +322,7 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'LabOS', branch, specialty);
     this.require(s, 'lab.requests');
-    const input = parse(labRequestSchema, body),
-      requestHash = digest(JSON.stringify(input));
-    if (input.paid > input.price) throw new BadRequestException();
-    return this.locked(branch, async (tx) => {
-      const old = await tx.systemInvoice.findUnique({
-        where: { branchId_requestKey: { branchId: branch, requestKey: input.requestKey } },
-      });
-      if (old) {
-        if (old.specialty !== specialty || old.requestHash !== requestHash)
-          throw new ConflictException();
-        const row = await tx.labRequest.findUniqueOrThrow({ where: { invoiceId: old.id } });
-        return s.can('lab.results') || s.can('lab.approve') ? row : { ...row, details: {} };
-      }
-      const invoice = await tx.systemInvoice.create({
-        data: {
-          organizationId: s.organizationId,
-          branchId: branch,
-          specialty,
-          kind: 'lab',
-          reference: 'LAB-' + randomUUID().slice(0, 8),
-          total: input.price,
-          day: baghdadDay(),
-          lines: [{ name: input.service, quantity: 1, price: input.price }],
-          requestKey: input.requestKey,
-          requestHash,
-        },
-      });
-      const row = await tx.labRequest.create({
-        data: {
-          organizationId: s.organizationId,
-          branchId: branch,
-          invoiceId: invoice.id,
-          specialty,
-          reference: input.reference,
-          service: input.service,
-        },
-      });
-      if (input.paid)
-        await tx.systemReceipt.create({
-          data: {
-            organizationId: s.organizationId,
-            branchId: branch,
-            invoiceId: invoice.id,
-            amount: input.paid,
-            day: baghdadDay(),
-            requestKey: input.requestKey,
-          },
-        });
-      await audit(tx, s.organizationId, s.user.id, 'lab.request.created', row.id);
-      return row;
-    });
+    return new LabReporting(this).create(s, body);
   }
   @Patch('LabOS/:branch/requests/:id') async results(
     @Req() req: Request,
@@ -503,47 +333,7 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'LabOS', branch, specialty);
     parse(z.uuid(), id);
-    const input = parse(labDetailsSchema, body);
-    return this.locked(branch, async (tx) => {
-      const row = await tx.labRequest.findFirst({ where: { id, branchId: branch, specialty } });
-      if (!row) throw new NotFoundException();
-      if (row.version !== input.version) throw new ConflictException('STALE_VERSION');
-      const transitions: Record<string, string[]> = {
-        registered: ['registered', 'in_progress'],
-        in_progress: ['in_progress', 'review'],
-        review: ['review', 'in_progress', 'approved'],
-        approved: ['delivered'],
-        delivered: [],
-      };
-      if (!transitions[row.status].includes(input.status))
-        throw new ConflictException('INVALID_TRANSITION');
-      if (input.status === 'approved') this.require(s, 'lab.approve');
-      else if (input.status === 'delivered') this.require(s, 'lab.requests');
-      else this.require(s, 'lab.results');
-      const allowed = labFields[specialty as keyof typeof labFields].map((f) => f.key);
-      if (Object.keys(input.details).some((k) => !allowed.includes(k)))
-        throw new BadRequestException('Unknown specialty field');
-      if (
-        row.status === 'review' &&
-        input.status !== 'in_progress' &&
-        JSON.stringify(Object.entries(row.details as Record<string, string>).sort()) !==
-          JSON.stringify(Object.entries(input.details).sort())
-      )
-        throw new ConflictException('Report is locked');
-      if (input.status === 'review' && !Object.values(input.details).some((v) => v.length))
-        throw new BadRequestException('Empty report');
-      const updated = await tx.labRequest.update({
-        where: { id },
-        data: {
-          status: input.status,
-          ...(row.status === 'approved' ? {} : { details: input.details }),
-          version: { increment: 1 },
-          ...(input.status === 'approved' ? { approvedBy: s.user.id, approvedAt: new Date() } : {}),
-        },
-      });
-      await audit(tx, s.organizationId, s.user.id, 'lab.request.' + input.status, row.id);
-      return s.can('lab.results') || s.can('lab.approve') ? updated : { ...updated, details: {} };
-    });
+    return new LabReporting(this).update(s, id, body);
   }
   @Post(':system/:branch/invoices/:id/receipts') async receipt(
     @Req() req: Request,
@@ -574,18 +364,37 @@ export class SpecialistController {
         where: { branchId_requestKey: { branchId: branch, requestKey: input.requestKey } },
       });
       if (old) {
-        if (old.invoiceId !== id || old.amount !== input.amount || old.day !== input.day)
+        if (
+          old.invoiceId !== id ||
+          old.amount !== input.amount ||
+          old.day !== input.day ||
+          (old.method ? old.method !== input.method : input.method !== 'cash')
+        )
           throw new ConflictException();
         return old;
       }
       if (
         input.day > baghdadDay() ||
         input.day < invoice.day ||
-        input.amount > invoice.total - invoice.receipts.reduce((v, p) => v + p.amount, 0)
+        input.amount >
+          invoice.total -
+            invoice.receipts.reduce((v, p) => v + p.amount, 0) -
+            (s.system === 'PharmaOS'
+              ? (await invoiceReturns(tx, branch, id)).returnedTotal -
+                (await invoiceReturns(tx, branch, id)).refundedTotal
+              : 0)
       )
         throw new BadRequestException('Invalid receipt');
       const row = await tx.systemReceipt.create({
-        data: { organizationId: s.organizationId, branchId: branch, invoiceId: id, ...input },
+        data: {
+          organizationId: s.organizationId,
+          branchId: branch,
+          invoiceId: id,
+          ...input,
+          actorId: s.user.id,
+          shiftId:
+            s.system === 'PharmaOS' ? await activeShift(tx, s, input.method, input.day) : null,
+        },
       });
       await audit(tx, s.organizationId, s.user.id, 'system.receipt.created', row.id);
       return row;

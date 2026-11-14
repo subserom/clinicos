@@ -1,3 +1,4 @@
+import { complexSlot } from './complex-schedules';
 import { contact } from './clinic-contact';
 import { ClinicSummaryService } from './clinic-summary-service';
 import { ClinicBillingService } from './clinic-billing-service';
@@ -40,6 +41,8 @@ const defaults = {
   closesAt: '21:00',
   holidays: [] as string[],
   capacity: 40,
+  waitingAlertMinutes: 30,
+  debtAlertDays: 1,
   latePriority: 'number',
   defaultFee: 0,
   services: [] as { name: string; price: number }[],
@@ -368,14 +371,23 @@ export class ClinicalService {
       }
     }
     const profile = await this.config(branch, tx);
+    const complexBooking = await complexSlot(
+      tx,
+      org,
+      branch,
+      data.day,
+      data.appointmentTime,
+      data.walkIn,
+    );
     if (data.walkIn && data.appointmentTime)
       throw new BadRequestException('Walk-in cannot have an appointment time');
     if (
+      !complexBooking &&
       data.appointmentTime &&
       (data.appointmentTime < profile.opensAt || data.appointmentTime >= profile.closesAt)
     )
       throw new BadRequestException('Appointment time is outside clinic hours');
-    if (!isOpenDay(data.day, profile.workdays, profile.holidays))
+    if (!complexBooking && !isOpenDay(data.day, profile.workdays, profile.holidays))
       throw new ConflictException('Clinic is closed');
     const active = await tx.queueEntry.count({
       where: { branchId: branch, day: data.day, status: { notIn: ['cancelled', 'no_show'] } },
@@ -395,7 +407,7 @@ export class ClinicalService {
         patientId: data.patientId,
         day: data.day,
         number: max + 1,
-        appointmentTime: data.appointmentTime,
+        appointmentTime: complexBooking?.slot || data.appointmentTime,
         visitType: data.visitType,
         bookingNote: data.bookingNote,
         status: data.walkIn ? 'arrived' : 'booked',

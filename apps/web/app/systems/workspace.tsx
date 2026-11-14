@@ -27,6 +27,7 @@ import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
 import Pharmacy from './components/pharmacy';
 import Laboratory from './components/laboratory';
+import LabSettings from './components/lab-ops/settings';
 import { api, Empty } from './components/shared';
 import './workspace.css';
 const pharmaNav = [
@@ -42,6 +43,7 @@ const labNav = [
   ['overview', 'نظرة عامة', Home],
   ['requests', 'الاستقبال والطلبات', ClipboardList],
   ['specialty', 'مساحة الاختصاص', Microscope],
+  ['appointments', 'المواعيد', ClipboardList],
   ['results', 'النتائج والتقارير', FileText],
   ['accounts', 'الحسابات', Wallet],
   ['settings', 'الإعدادات', Settings],
@@ -68,7 +70,8 @@ export default function SpecialistWorkspace({
     [mobile, setMobile] = useState(false),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
-    [ready, setReady] = useState(false);
+    [ready, setReady] = useState(false),
+    [operationPending, setOperationPending] = useState(false);
   useEffect(() => {
     setReady(true);
   }, []);
@@ -86,11 +89,13 @@ export default function SpecialistWorkspace({
             : key === 'purchases'
               ? can('pharmacy.manage')
               : can('finance.manage')
-        : key === 'requests'
-          ? can('lab.requests') || can('lab.results') || can('lab.approve')
-          : key === 'accounts'
-            ? can('lab.requests') || can('finance.manage')
-            : can('lab.results') || can('lab.approve')),
+        : key === 'appointments'
+          ? can('lab.requests')
+          : key === 'requests'
+            ? can('lab.requests') || can('lab.results') || can('lab.approve')
+            : key === 'accounts'
+              ? can('lab.requests') || can('finance.manage')
+              : can('lab.results') || can('lab.approve')),
   );
   const active = available.find(([v]) => v === view)?.[0] || 'overview',
     title = nav.find(([v]) => v === active)![1];
@@ -107,6 +112,7 @@ export default function SpecialistWorkspace({
     setData(v);
   };
   const go = (v: string) => {
+    if (operationPending) return;
     setView(v);
     setMobile(false);
     history.replaceState(null, '', link(v));
@@ -138,6 +144,7 @@ export default function SpecialistWorkspace({
           الجهة / الموقع
           <select
             aria-label="موقع العمل"
+            disabled={operationPending}
             value={data.branch.id}
             onChange={(e) => location.assign(link('overview', e.target.value))}
           >
@@ -153,6 +160,7 @@ export default function SpecialistWorkspace({
             الاختصاص
             <select
               aria-label="اختصاص مساحة العمل"
+              disabled={operationPending}
               value={specialty}
               onChange={(e) =>
                 location.assign(
@@ -172,6 +180,7 @@ export default function SpecialistWorkspace({
           {available.map(([key, label, Icon]) => (
             <button
               key={key}
+              disabled={operationPending}
               aria-current={active === key ? 'page' : undefined}
               onClick={() => go(key)}
             >
@@ -186,7 +195,7 @@ export default function SpecialistWorkspace({
             {identity.user.name}
           </span>
           <button
-            disabled={busy}
+            disabled={busy || operationPending}
             onClick={async () => {
               setBusy(true);
               setError('');
@@ -229,7 +238,7 @@ export default function SpecialistWorkspace({
           </div>
           <button
             className="ui-button secondary"
-            disabled={busy}
+            disabled={busy || operationPending}
             onClick={async () => {
               setBusy(true);
               setError('');
@@ -278,9 +287,22 @@ export default function SpecialistWorkspace({
           </p>
         )}
         {active === 'settings' ? (
-          <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
+          <>
+            <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
+            {system === 'LabOS' && specialty && can('settings.manage') && (
+              <LabSettings base={base} specialty={specialty} />
+            )}
+          </>
         ) : system === 'PharmaOS' ? (
-          <Pharmacy data={data} view={active} base={base} refresh={refresh} can={can} go={go} />
+          <Pharmacy
+            onPending={setOperationPending}
+            data={data}
+            view={active}
+            base={base}
+            refresh={refresh}
+            can={can}
+            go={go}
+          />
         ) : (
           <Laboratory
             data={data}

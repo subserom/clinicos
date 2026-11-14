@@ -1,3 +1,4 @@
+import { complexSlot, validateComplexSchedule } from './complex-schedules';
 import {
   Controller,
   Get,
@@ -6,6 +7,7 @@ import {
   Param,
   Body,
   Req,
+  Query,
   Inject,
   ForbiddenException,
   NotFoundException,
@@ -34,6 +36,7 @@ export class ComplexController {
       where: { organizationId_userId: { organizationId: org, userId: user.id } },
       include: { role: true, branches: true, organization: true },
     });
+    if (user.platformAdmin) throw new ForbiddenException();
     if (!member?.active || member.organization.system !== 'ClinicOS+')
       throw new ForbiddenException();
     await tenantAccess(this.db, org);
@@ -51,7 +54,7 @@ export class ComplexController {
   }
   async locked<T>(org: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
     return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${org}::uuid FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${org}::uuid FOR NO KEY UPDATE`;
       return fn(tx);
     });
   }
@@ -67,7 +70,20 @@ export class ComplexController {
     amount = 0,
     day = baghdadDay(),
   ) {
-    await audit(tx, s.org, s.user.id, action, targetId);
+    const destination = destinationId
+      ? await tx.complexDestination.findFirst({
+          where: { id: destinationId, organizationId: s.org },
+          select: { branchId: true },
+        })
+      : null;
+    await audit(
+      tx,
+      s.org,
+      s.user.id,
+      action,
+      targetId,
+      destination ? { branchId: destination.branchId } : {},
+    );
     return tx.complexEvent.create({
       data: {
         organizationId: s.org,
@@ -95,7 +111,11 @@ export class ComplexController {
     if (!d || !s.allowed(d.branchId)) throw new ForbiddenException();
     return d;
   }
-  @Get() async data(@Req() req: Request, @Param('org') org: string) {
+  @Get() async data(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Query('day') requestedDay?: string,
+  ) {
     const s = await this.scope(req, org),
       all = await this.db.complexDestination.findMany({
         where: { organizationId: org },
@@ -104,7 +124,7 @@ export class ComplexController {
       destinations = all.filter((d) => s.allowed(d.branchId));
     const ids = destinations.map((d) => d.id),
       branches = destinations.map((d) => d.branchId),
-      today = baghdadDay();
+      today = requestedDay ? parse(c.ledgerSchema.shape.day, requestedDay) : baghdadDay();
     const reception = s.can('patients.manage') || s.can('queue.manage') || s.can('clinical.manage');
     const people = reception
       ? await this.db.complexPerson.findMany({
@@ -360,6 +380,7 @@ export class ComplexController {
         after: null,
       }));
     return {
+      queueDay: today,
       organization: {
         id: org,
         name: s.member.organization.name,
@@ -493,7 +514,12 @@ export class ComplexController {
           });
       }
       const d = await tx.complexDestination.create({
-        data: { organizationId: org, branchId: branch.id, ...input },
+        data: {
+          organizationId: org,
+          branchId: branch.id,
+          ...input,
+          workSchedule: input.workSchedule || Prisma.DbNull,
+        },
       });
       await this.event(tx, s, 'complex.destination.created', d.id, null, input, d.id);
       return d;
@@ -511,7 +537,22 @@ export class ComplexController {
     return this.locked(org, async (tx) => {
       const old = await tx.complexDestination.findFirst({ where: { id, organizationId: org } });
       if (!old || !s.allowed(old.branchId)) throw new ForbiddenException();
-      const row = await tx.complexDestination.update({ where: { id }, data: input });
+      await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${old.branchId}::uuid FOR UPDATE`;
+      if (input.workSchedule !== undefined) {
+        if (input.version !== old.version) throw new ConflictException('STALE_VERSION');
+        await validateComplexSchedule(tx, old, input.workSchedule);
+      }
+      const { version, workSchedule, ...fields } = input;
+      const row = await tx.complexDestination.update({
+        where: { id },
+        data: {
+          ...fields,
+          version: { increment: 1 },
+          ...(input.workSchedule !== undefined
+            ? { workSchedule: input.workSchedule || Prisma.DbNull }
+            : {}),
+        },
+      });
       await tx.branch.update({
         where: { id: row.branchId },
         data: { name: row.name, address: row.room },
@@ -544,13 +585,27 @@ export class ComplexController {
         where: { organizationId_requestKey: { organizationId: org, requestKey: input.requestKey } },
       });
       if (previous) {
-        if (previous.personId !== p.id || previous.destinationId !== d.id)
+        if (
+          previous.personId !== p.id ||
+          previous.destinationId !== d.id ||
+          (input.day && previous.day !== input.day) ||
+          (input.appointmentTime && previous.appointmentTime !== input.appointmentTime)
+        )
           throw new ConflictException();
         return previous;
       }
       let clinicalQueueId: string | null = null,
         number = 0;
-      const day = baghdadDay();
+      const day = input.day || baghdadDay();
+      if (
+        day < baghdadDay() ||
+        day > addDays(baghdadDay(), 365) ||
+        (input.walkIn && day !== baghdadDay()) ||
+        (input.walkIn && input.appointmentTime)
+      )
+        throw new BadRequestException('Invalid booking day/time');
+      await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${d.branchId}::uuid FOR UPDATE`;
+      let slot: Awaited<ReturnType<typeof complexSlot>> = null;
       if (d.kind === 'doctor') {
         await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${d.branchId}::uuid FOR UPDATE`;
         let link = await tx.complexPatientLink.findUnique({
@@ -588,6 +643,7 @@ export class ComplexController {
           },
         });
         if (!q) {
+          slot = await complexSlot(tx, org, d.branchId, day, input.appointmentTime, input.walkIn);
           const max = await tx.queueEntry.aggregate({
             where: { branchId: d.branchId, day },
             _max: { number: true },
@@ -599,8 +655,9 @@ export class ComplexController {
               patientId: link.patientId,
               day,
               number: (max._max.number || 0) + 1,
-              status: 'arrived',
-              arrivedAt: new Date(),
+              status: input.walkIn ? 'arrived' : 'booked',
+              arrivedAt: input.walkIn ? new Date() : null,
+              appointmentTime: slot?.slot || input.appointmentTime || null,
             },
           });
         }
@@ -609,6 +666,16 @@ export class ComplexController {
         const old = await tx.complexQueue.findUnique({ where: { clinicalQueueId } });
         if (old) return old;
       } else {
+        slot = await complexSlot(tx, org, d.branchId, day, input.appointmentTime, input.walkIn);
+        const duplicate = await tx.complexQueue.findFirst({
+          where: {
+            destinationId: d.id,
+            personId: p.id,
+            day,
+            status: { in: ['booked', 'arrived', 'in_progress'] },
+          },
+        });
+        if (duplicate) return duplicate;
         const max = await tx.complexQueue.aggregate({
           where: { destinationId: d.id, day },
           _max: { number: true },
@@ -623,6 +690,8 @@ export class ComplexController {
           day,
           number,
           clinicalQueueId,
+          status: input.walkIn ? 'arrived' : 'booked',
+          appointmentTime: slot?.slot || input.appointmentTime || null,
           requestKey: input.requestKey,
         },
       });
@@ -637,6 +706,42 @@ export class ComplexController {
         input.requestKey,
       );
       return row;
+    });
+  }
+  @Patch('queue/:id') async queueStatus(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, org, 'queue.manage'),
+      v = parse(z.strictObject({ status: z.enum(['arrived', 'cancelled', 'no_show']) }), body);
+    parse(z.uuid(), id);
+    return this.locked(org, async (tx) => {
+      const row = await tx.complexQueue.findFirst({ where: { id, organizationId: org } });
+      if (!row) throw new NotFoundException();
+      const d = await this.dest(s, row.destinationId, tx);
+      await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${d.branchId}::uuid FOR UPDATE`;
+      const clinical = row.clinicalQueueId
+          ? await tx.queueEntry.findFirstOrThrow({
+              where: { id: row.clinicalQueueId, organizationId: org, branchId: d.branchId },
+            })
+          : null,
+        status = clinical?.status || row.status;
+      if (status === v.status) return row;
+      if (
+        !['booked', 'arrived'].includes(status) ||
+        (v.status === 'arrived' && (status !== 'booked' || row.day !== baghdadDay()))
+      )
+        throw new ConflictException('لا يمكن تغيير حالة الدور الحالية.');
+      if (clinical)
+        await tx.queueEntry.update({
+          where: { id: clinical.id },
+          data: { status: v.status, ...(v.status === 'arrived' ? { arrivedAt: new Date() } : {}) },
+        });
+      const updated = await tx.complexQueue.update({ where: { id }, data: { status: v.status } });
+      await this.event(tx, s, 'complex.queue.' + v.status, id, null, { status: v.status }, d.id);
+      return updated;
     });
   }
   @Post('referrals') async referral(

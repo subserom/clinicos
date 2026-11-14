@@ -48,6 +48,8 @@ export const clinicSettingsSchema = z
     closesAt: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     holidays: z.array(daySchema).max(366),
     capacity: z.number().int().min(1).max(500),
+    waitingAlertMinutes: z.number().int().min(0).max(1440).optional(),
+    debtAlertDays: z.number().int().min(0).max(365).optional(),
     latePriority: z.enum(['number', 'arrival']),
     defaultFee: moneySchema,
     services: z

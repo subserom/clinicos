@@ -2,7 +2,11 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { type Actions, ErrorBox, Panel, useLoad, describeError } from '../shared';
-import type { ClinicalReport } from '../../../../../packages/contracts/src/clinic-reports';
+import type {
+  ClinicalReport,
+  ReportOptions,
+} from '../../../../../packages/contracts/src/clinic-reports';
+import OperationsReport from './operations';
 import {
   defaultFilter,
   filterPath,
@@ -13,7 +17,7 @@ import {
 } from './components';
 export default function ReportsPanel(a: Actions) {
   const [filter, setFilter] = useState(defaultFilter),
-    [kind, setKind] = useState<'cashflow' | 'visits'>(
+    [kind, setKind] = useState<'cashflow' | 'visits' | 'followups' | 'inventory'>(
       a.can('finance.manage') ? 'cashflow' : 'visits',
     ),
     [error, setError] = useState(''),
@@ -24,9 +28,10 @@ export default function ReportsPanel(a: Actions) {
     'reports?' + filterPath(filter),
     a.tick + retry,
   );
+  const { value: options } = useLoad<ReportOptions>(a.api, 'reports/options', a.tick);
   return (
     <div className="clinic-report-screen">
-      <ReportFilters value={filter} onChange={setFilter} />
+      <ReportFilters value={filter} onChange={setFilter} options={options || undefined} />
       <ErrorBox message={error || loadError} />
       {loadError && (
         <button className="button secondary" onClick={() => setRetry((v) => v + 1)}>
@@ -53,6 +58,22 @@ export default function ReportsPanel(a: Actions) {
                 onClick={() => setKind('visits')}
               >
                 تقرير المرضى والزيارات
+              </button>
+            )}
+            {a.can('clinical.manage') && (
+              <button
+                className={'button ' + (kind === 'followups' ? 'primary' : 'secondary')}
+                onClick={() => setKind('followups')}
+              >
+                تقرير المتابعات
+              </button>
+            )}
+            {a.can('finance.manage') && (
+              <button
+                className={'button ' + (kind === 'inventory' ? 'primary' : 'secondary')}
+                onClick={() => setKind('inventory')}
+              >
+                تقرير المخزون والاستهلاك
               </button>
             )}
             <button
@@ -84,7 +105,11 @@ export default function ReportsPanel(a: Actions) {
               تصدير CSV مطابق للتقرير
             </button>
           </div>
-          <ReportTable report={report} kind={kind} />
+          {kind === 'cashflow' || kind === 'visits' ? (
+            <ReportTable report={report} kind={kind} />
+          ) : (
+            <OperationsReport a={a} filter={filter} kind={kind} />
+          )}
           <Panel title="نطاق المقارنة والفلاتر">
             <p>
               المقبوض حسب receivedOn، والمدفوع حسب paidOn؛ الدفعة الجزئية تدخل بمبلغها يوم استلامها

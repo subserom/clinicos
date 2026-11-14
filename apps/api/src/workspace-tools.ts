@@ -1,3 +1,4 @@
+import { LabAttachmentsController } from './lab-attachments';
 import { mentalAccess } from './medical-privacy';
 import {
   Controller,
@@ -50,9 +51,23 @@ const exportModels = [
   'systemContact',
   'pharmacyProduct',
   'pharmacyBatch',
+  'pharmacyInvoiceLine',
+  'pharmacyReturn',
+  'pharmacyMovement',
+  'pharmacyCount',
+  'pharmacyShift',
+  'systemExpense',
+  'systemExpensePayment',
+  'clinicOperationalAlert',
+  'clinicOperationalAlertState',
   'systemInvoice',
   'systemReceipt',
   'labRequest',
+  'labService',
+  'labServiceVersion',
+  'labWorkProfile',
+  'labAppointment',
+  'labAttachment',
   'complexProfile',
   'complexDestination',
   'complexPerson',
@@ -175,6 +190,23 @@ export class WorkspaceToolsController {
         file.contentBase64 = (
           await this.clinical.download(req, org, file.branchId, file.id)
         ).contentBase64;
+    }
+    for (const file of result.tables.labAttachment as {
+      id: string;
+      branchId: string;
+      specialty: string;
+      requestId: string;
+      contentBase64?: string;
+    }[]) {
+      file.contentBase64 = (
+        await new LabAttachmentsController(this.foundation).download(
+          req,
+          file.branchId,
+          file.requestId,
+          file.id,
+          file.specialty,
+        )
+      ).contentBase64;
     }
     await audit(this.db, org, user.id, 'data.exported', org);
     res.setHeader('Content-Type', 'application/json; charset=utf-8');

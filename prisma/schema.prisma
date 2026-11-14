@@ -154,6 +154,8 @@ model AuditLog {
 }
 
 model ClinicProfile {
+  waitingAlertMinutes Int @default(30)
+  debtAlertDays Int @default(1)
   branchId String @id @db.Uuid
   organizationId String @db.Uuid
   branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
@@ -447,6 +449,9 @@ model SystemContact {
   @@index([organizationId,branchId,kind])
 }
 model PharmacyProduct {
+  active Boolean @default(true)
+  version Int @default(0)
+  units Json @default("[]")
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -464,6 +469,7 @@ model PharmacyProduct {
   @@unique([branchId,barcode])
 }
 model PharmacyBatch {
+  @@unique([organizationId,branchId,id])
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -498,6 +504,9 @@ model SystemInvoice {
   @@index([organizationId,branchId,day])
 }
 model SystemReceipt {
+  method String?
+  actorId String? @db.Uuid
+  shiftId String? @db.Uuid
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -509,11 +518,202 @@ model SystemReceipt {
   createdAt DateTime @default(now())
   @@unique([branchId,requestKey])
 }
+model PharmacyInvoiceLine {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ invoiceId String @db.Uuid
+ productId String @db.Uuid
+ position Int
+ quantity Int
+ unitLabel String
+ factor Int
+ unitPrice Int
+ cost Int
+ allocations Json
+ createdAt DateTime @default(now())
+ @@unique([invoiceId,position])
+ @@unique([organizationId,branchId,id])
+}
+model PharmacyReturn {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ invoiceId String @db.Uuid
+ kind String
+ total Int
+ refunded Int
+ recoveredCost Int
+ disposition String
+ day String
+ method String
+ reason String
+ lines Json
+ actorId String @db.Uuid
+ shiftId String? @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+}
+model PharmacyMovement {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ productId String @db.Uuid
+ batchId String @db.Uuid
+ quantity Int
+ balanceAfter Int
+ kind String
+ reason String
+ sourceId String? @db.Uuid
+ actorId String @db.Uuid
+ unitCost Int
+ createdAt DateTime @default(now())
+ @@index([branchId,createdAt])
+}
+model PharmacyCount {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ reason String
+ lines Json
+ actorId String @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+}
+model PharmacyShift {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ userId String @db.Uuid
+ openingCash Int
+ openedAt DateTime @default(now())
+ closedAt DateTime?
+ expectedCash Int?
+ countedCash Int?
+ difference Int?
+ note String @default("")
+ requestKey String @db.Uuid
+ @@unique([branchId,requestKey])
+ @@unique([organizationId,branchId,id])
+}
+model SystemExpense {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String?
+ description String
+ category String
+ amount Int
+ dueOn String
+ actorId String @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+ @@unique([organizationId,branchId,id])
+}
+model SystemExpensePayment {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ expenseId String @db.Uuid
+ amount Int
+ paidOn String
+ method String
+ actorId String @db.Uuid
+ shiftId String? @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+}
+model LabService {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String
+ code String
+ name String
+ price Int
+ active Boolean @default(true)
+ version Int @default(0)
+ createdAt DateTime @default(now())
+ @@unique([branchId,specialty,code])
+ @@unique([organizationId,branchId,specialty,id])
+}
+model LabServiceVersion {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String
+ serviceId String @db.Uuid
+ number Int
+ name String
+ price Int
+ definition Json
+ createdBy String @db.Uuid
+ createdAt DateTime @default(now())
+ @@unique([serviceId,number])
+ @@unique([organizationId,branchId,specialty,id])
+}
+model LabWorkProfile {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String
+ version Int @default(0)
+ schedule Json?
+ @@unique([branchId,specialty])
+}
+model LabAppointment {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String
+ reference String
+ phone String @default("")
+ serviceVersionId String @db.Uuid
+ day String
+ time String
+ status String @default("booked")
+ version Int @default(0)
+ requestId String? @unique @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ createdBy String @db.Uuid
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+ @@index([branchId,specialty,day,time])
+}
+model LabAttachment {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ specialty String
+ requestId String @db.Uuid
+ filename String
+ mime String
+ storageKind String
+ storageKey String @unique
+ byteSize Int
+ sha256 String
+ uploadedBy String @db.Uuid
+ requestKey String @db.Uuid
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+ @@index([organizationId,branchId,specialty,requestId])
+}
 model LabRequest {
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
   branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  templateSnapshot Json?
+  resultValues Json @default("{}")
   invoiceId String @unique @db.Uuid
   invoice SystemInvoice @relation(fields:[organizationId,branchId,invoiceId],references:[organizationId,branchId,id],onDelete:Restrict)
   specialty String
@@ -526,6 +726,7 @@ model LabRequest {
   approvedAt DateTime?
   createdAt DateTime @default(now())
   @@unique([organizationId,branchId,invoiceId])
+  @@unique([organizationId,branchId,specialty,id])
   @@index([organizationId,branchId,specialty])
 }
 
@@ -545,6 +746,8 @@ model ComplexDestination {
   specialty String @default("")
   room String @default("")
   schedule String @default("")
+  workSchedule Json?
+  version Int @default(0)
   active Boolean @default(true)
   @@unique([organizationId,id])
 }
@@ -568,6 +771,7 @@ model ComplexPatientLink {
   @@unique([branchId,patientId])
 }
 model ComplexQueue {
+  appointmentTime String?
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   personId String @db.Uuid
@@ -803,4 +1007,28 @@ model ClinicNotificationState {
  updatedAt DateTime @updatedAt
  @@id([userId,eventId])
  @@index([organizationId,branchId,userId])
+}
+
+model ClinicOperationalAlert {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  kind String
+  sourceId String @db.Uuid
+  patientId String @db.Uuid
+  createdAt DateTime @default(now())
+  resolvedAt DateTime?
+  @@unique([branchId, kind, sourceId])
+  @@unique([organizationId,branchId,id])
+  @@index([organizationId,branchId,resolvedAt])
+}
+model ClinicOperationalAlertState {
+  userId String @db.Uuid
+  alertId String @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  readAt DateTime?
+  archivedAt DateTime?
+  updatedAt DateTime @updatedAt
+  @@id([userId,alertId])
 }

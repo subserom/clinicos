@@ -86,9 +86,9 @@ export default function ClinicWorkspace({
           workspace.permissions.some((v) => ['clinical.manage', 'finance.manage'].includes(v))
         : p === 'notifications.access'
           ? workspace.system === 'ClinicOS' &&
-            (workspace.permissions.includes('clinical.manage') ||
-              (workspace.permissions.includes('queue.manage') &&
-                workspace.permissions.includes('orders.dispatch')))
+            workspace.permissions.some((p) =>
+              ['clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
+            )
           : workspace.permissions.includes(p)),
     [workspace],
   );

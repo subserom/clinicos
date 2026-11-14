@@ -10,7 +10,10 @@ import {
   num,
   date,
 } from '../shared';
-import type { ClinicalReport } from '../../../../../packages/contracts/src/clinic-reports';
+import type {
+  ClinicalReport,
+  ReportOptions,
+} from '../../../../../packages/contracts/src/clinic-reports';
 import { defaultFilter, filterPath, ReportFilters, ReportSummary, ReportDaily } from './components';
 type Overview = {
   report: ClinicalReport;
@@ -25,6 +28,7 @@ type Overview = {
   queue: QueueRow[];
 };
 export default function ClinicOverview(a: Actions) {
+  const { value: options } = useLoad<ReportOptions>(a.api, 'reports/options', a.tick);
   const [filter, setFilter] = useState(defaultFilter),
     [retry, setRetry] = useState(0);
   const { value: d, error } = useLoad<Overview>(
@@ -34,7 +38,7 @@ export default function ClinicOverview(a: Actions) {
   );
   return (
     <div className="clinic-report-screen">
-      <ReportFilters value={filter} onChange={setFilter} />
+      <ReportFilters value={filter} onChange={setFilter} options={options || undefined} />
       <ErrorBox message={error} />
       {error && (
         <button className="button secondary" onClick={() => setRetry((v) => v + 1)}>

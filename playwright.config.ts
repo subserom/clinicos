@@ -14,7 +14,7 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['iPhone 13'], defaultBrowserType: 'chromium' } },
     {
       name: 'tablet',
-      testMatch: '**/v1-hardening.spec.ts',
+      testMatch: ['**/v1-hardening.spec.ts', '**/system-operations.spec.ts'],
       use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' },
     },
   ],

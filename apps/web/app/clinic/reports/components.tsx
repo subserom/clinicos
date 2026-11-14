@@ -7,19 +7,23 @@ import {
   methods,
   type ReportFilter,
   type ClinicalReport,
+  type ReportOptions,
 } from '../../../../../packages/contracts/src/clinic-reports';
-export const defaultFilter = (): ReportFilter => ({
-  from: addDays(baghdadDay(), -6),
-  to: baghdadDay(),
-  method: 'all',
-});
+export const defaultFilter = (): ReportFilter =>
+  reportQuery.parse({
+    from: addDays(baghdadDay(), -6),
+    to: baghdadDay(),
+    method: 'all',
+  });
 export const filterPath = (q: ReportFilter) => new URLSearchParams(q).toString();
 export function ReportFilters({
   value,
   onChange,
+  options,
 }: {
   value: ReportFilter;
   onChange: (q: ReportFilter) => void;
+  options?: ReportOptions;
 }) {
   const [draft, setDraft] = useState(value),
     [error, setError] = useState('');
@@ -69,6 +73,65 @@ export function ReportFilters({
             ))}
           </select>
         </label>
+        <label className="field">
+          <span>طبيب التقرير</span>
+          <select
+            aria-label="طبيب التقرير"
+            value={draft.doctorId}
+            onChange={(e) => setDraft({ ...draft, doctorId: e.target.value })}
+          >
+            <option value="">كل الأطباء</option>
+            {options?.doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>خدمة التقرير</span>
+          <select
+            aria-label="خدمة التقرير"
+            value={draft.serviceName}
+            onChange={(e) => setDraft({ ...draft, serviceName: e.target.value })}
+          >
+            <option value="">كل الخدمات</option>
+            {options?.services.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>نوع زيارة التقرير</span>
+          <select
+            aria-label="نوع زيارة التقرير"
+            value={draft.visitType}
+            onChange={(e) =>
+              setDraft({ ...draft, visitType: e.target.value as ReportFilter['visitType'] })
+            }
+          >
+            <option value="all">كل الأنواع</option>
+            <option value="initial">كشف أول</option>
+            <option value="follow_up">متابعة</option>
+          </select>
+        </label>
+        <label className="field">
+          <span>حالة زيارة التقرير</span>
+          <select
+            aria-label="حالة زيارة التقرير"
+            value={draft.visitStatus}
+            onChange={(e) =>
+              setDraft({ ...draft, visitStatus: e.target.value as ReportFilter['visitStatus'] })
+            }
+          >
+            <option value="completed">مكتملة</option>
+            <option value="draft">مسودة</option>
+            <option value="cancelled">ملغاة</option>
+            <option value="all">كل الحالات</option>
+          </select>
+        </label>
         <button className="button primary" type="submit">
           تطبيق فلاتر التقرير
         </button>
@@ -99,7 +162,9 @@ export function ReportFilters({
       </div>
       <p className="clinic-report-note">
         الفترة تشمل يوم البداية والنهاية بتوقيت بغداد. طريقة الدفع تخص التدفق النقدي فقط؛ إحصاءات
-        المرضى تتبع تاريخ إكمال الزيارة.
+        المرضى تتبع تاريخ إكمال الزيارة. تاريخ المسودة أو الزيارة الملغاة هو تاريخ إنشاء الزيارة.
+        الطبيب والخدمة والنوع والحالة تصفّي الزيارات ومقبوضاتها؛ المصروفات والأرصدة المستحقة
+        للموردين تبقى للفرع كله. مؤشرات المرضى والانتظار تخص الزيارات المكتملة فقط.
       </p>
     </form>
   );
@@ -136,6 +201,14 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
               <strong className="clinic-big">{num(Number(value))}</strong>
             </Panel>
           ))}
+        {a && (
+          <Panel title="حالات الزيارات ضمن الفلتر">
+            <p>
+              الإجمالي {num(a.totalVisits ?? a.completedVisits)} · المسودات{' '}
+              {num(a.draftVisits || 0)} · الملغاة {num(a.cancelledVisits || 0)}
+            </p>
+          </Panel>
+        )}
         {a && (
           <Panel title="متوسط انتظار الكشف">
             <Clock size={22} />
