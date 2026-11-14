@@ -1,3 +1,5 @@
+> Owner-attested historical pharmacy invoice reconciliation is now available: [PHARMACY_RECONCILIATION.md](PHARMACY_RECONCILIATION.md). Earlier descriptions of unallocated invoices remain historical; invoices without evidence still stay unallocated.
+
 > Current attachment capacity is 5 MiB; the scoped transport limits and verification are documented in [ATTACHMENT_CAPACITY.md](ATTACHMENT_CAPACITY.md). Earlier size limits below are historical.
 
 # Foundation API contract

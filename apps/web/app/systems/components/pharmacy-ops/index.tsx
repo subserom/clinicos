@@ -10,6 +10,7 @@ import StockCount from './stocktake';
 import Returns from './returns';
 import Finance from './finance';
 import Shifts from './shifts';
+import Reconciliation from './reconciliation';
 export default function PharmacyOperations({
   data,
   view,
@@ -184,6 +185,7 @@ export default function PharmacyOperations({
             <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} />
           )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}
+          {view === 'reports' && data.owner && <Reconciliation a={a} />}
         </fieldset>
       )}
     </section>

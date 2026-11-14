@@ -6,6 +6,7 @@ import { provisionTestClient } from './client-fixture';
 import { reportGo, openNotifications } from './clinic-report-fixture';
 import { baghdadDay, addDays } from '../../packages/config/src/clinic-time';
 import { setTheme } from './theme-helper';
+import { database } from '../../apps/api/src/database';
 test.beforeEach(async ({ page }) => {
   page.setDefaultTimeout(12000);
 });
@@ -341,4 +342,134 @@ test('ClinicOS+ configures capacity and books a future shared-reception queue wi
     'محجوز',
   );
   await shot(page, info, 'complex-schedules');
+});
+
+test('PharmaOS owner reviews historical evidence, survives a lost confirmation response, and returns from the reconciled original batch', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(150000);
+  if (
+    !process.env.DATABASE_URL ||
+    !new URL(process.env.DATABASE_URL).pathname.match(/_(test|demo)$/)
+  )
+    throw Error('Synthetic DB required');
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  const { org, branch } = await scopes(page),
+    base = '/api/specialist/PharmaOS/' + branch,
+    path = base + '/operations/reconciliations';
+  const p = await post(page, baseURL!, base + '/products', {
+    name: 'دواء صناعي للمطابقة',
+    barcode: randomUUID(),
+    unit: 'حبة',
+    price: 100,
+  });
+  const db = database();
+  try {
+    const batch = await db.pharmacyBatch.create({
+      data: {
+        organizationId: org,
+        branchId: branch,
+        productId: p.id,
+        batch: 'SYNTHETIC-HISTORICAL',
+        expiresOn: '2020-01-01',
+        quantity: 18,
+        unitCost: 30,
+      },
+    });
+    const invoice = await db.systemInvoice.create({
+      data: {
+        organizationId: org,
+        branchId: branch,
+        kind: 'sale',
+        reference: 'SYNTHETIC-RECON-' + randomUUID(),
+        day: baghdadDay(),
+        total: 200,
+        requestKey: randomUUID(),
+        lines: [{ name: 'دواء صناعي تاريخي', quantity: 2, price: 100 }],
+      },
+    });
+    await page.goto('/systems/PharmaOS');
+    await specialistNav(page, 'الحسابات والتقارير');
+    const form = page.getByRole('region', { name: 'مطابقة الفواتير التاريخية', exact: true });
+    await form
+      .getByRole('combobox', { name: 'الفاتورة التاريخية', exact: true })
+      .selectOption(invoice.id);
+    await form.getByLabel('مرجع مستند المطابقة', { exact: true }).fill('SYNTHETIC DOCUMENT 42');
+    await form.getByLabel('سبب المطابقة', { exact: true }).fill('مطابقة صناعية مع مستند التجربة');
+    await form
+      .getByRole('combobox', { name: 'الصنف المطابق للسطر 1', exact: true })
+      .selectOption(p.id);
+    await form.getByLabel('اسم الوحدة التاريخية للسطر 1', { exact: true }).fill('حبة');
+    await form
+      .getByRole('combobox', { name: 'تشغيلة السطر 1 تخصيص 1', exact: true })
+      .selectOption(batch.id);
+    await form.getByLabel('الكمية الأساسية للسطر 1 تخصيص 1', { exact: true }).fill('2');
+    await form.getByRole('button', { name: 'معاينة المطابقة', exact: true }).click();
+    const preview = form.getByRole('region', { name: 'معاينة المطابقة', exact: true });
+    await expect(preview).toBeVisible();
+    await expect(preview).toContainText('SYNTHETIC-HISTORICAL');
+    const confirm = form.getByRole('button', { name: 'تثبيت المطابقة الموثقة', exact: true });
+    await expect(confirm).toBeDisabled();
+    // Changing any evidence invalidates the old review and confirmation.
+    await form.getByLabel('سبب المطابقة', { exact: true }).fill('مطابقة صناعية بعد تدقيق المستند');
+    await expect(preview).not.toBeVisible();
+    await form.getByRole('button', { name: 'معاينة المطابقة', exact: true }).click();
+    await expect(preview).toBeVisible();
+    await form.getByRole('checkbox').check();
+    await shot(page, info, 'pharmacy-reconciliation-preview');
+    let postedKey = '';
+    await page.route(
+      '**/operations/reconciliations',
+      async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        postedKey = route.request().postDataJSON().requestKey;
+        const response = await route.fetch();
+        expect(response.status()).toBe(201);
+        await route.abort('failed'); // server committed; browser did not receive confirmation
+      },
+      { times: 1 },
+    );
+    await confirm.click();
+    await expect(page.getByRole('alert').filter({ hasText: 'راجع السجل' })).toBeVisible();
+    expect(postedKey).not.toBe('');
+    await expect(confirm).toBeEnabled();
+    const retried = page.waitForRequest((r) => r.url().endsWith(path) && r.method() === 'POST');
+    await confirm.click();
+    expect((await retried).postDataJSON().requestKey).toBe(postedKey);
+    await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
+    expect(await db.pharmacyReconciliation.count({ where: { invoiceId: invoice.id } })).toBe(1);
+    expect(await db.pharmacyInvoiceLine.count({ where: { invoiceId: invoice.id } })).toBe(1);
+    expect(await db.systemInvoice.findUniqueOrThrow({ where: { id: invoice.id } })).toEqual(
+      invoice,
+    );
+    expect((await db.pharmacyBatch.findUniqueOrThrow({ where: { id: batch.id } })).quantity).toBe(
+      18,
+    );
+    const summary = await (
+      await page.request.get(
+        base +
+          '/operations?' +
+          new URLSearchParams({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
+      )
+    ).json();
+    expect(summary.summary).toMatchObject({ profit: 140, costOfGoods: 60, unvaluedInvoices: 0 });
+    await form.getByText('سجل المطابقات', { exact: true }).click();
+    await expect(form).toContainText('SYNTHETIC DOCUMENT 42');
+    await shot(page, info, 'pharmacy-reconciliation-history');
+    await specialistNav(page, 'البيع');
+    await page.getByLabel('فاتورة المرتجع', { exact: true }).selectOption(invoice.id);
+    const line = await db.pharmacyInvoiceLine.findFirstOrThrow({
+      where: { invoiceId: invoice.id },
+    });
+    await page.getByLabel('كمية مرتجع ' + line.id, { exact: true }).fill('1');
+    await page.getByLabel('سبب المرتجع', { exact: true }).fill('مرتجع صناعي بعد المطابقة');
+    await page.getByRole('button', { name: 'تسجيل المرتجع', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
+    expect((await db.pharmacyBatch.findUniqueOrThrow({ where: { id: batch.id } })).quantity).toBe(
+      19,
+    );
+  } finally {
+    await db.$disconnect();
+  }
 });

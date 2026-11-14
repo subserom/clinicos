@@ -78,6 +78,7 @@ export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purc
           <p role="status">
             الفاتورة التاريخية محفوظة للعرض والطباعة، لكنها لا تحتوي تخصيص تشغيلات موثقاً. لا ننسب
             مرتجعاً إلى مخزون بالتخمين.
+            {a.data.owner && ' يمكن للمالك مراجعة مطابقتها من التقارير إذا توفر المستند الأصلي.'}
           </p>
         )}
         <div className="full">

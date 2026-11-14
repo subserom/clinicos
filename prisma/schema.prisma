@@ -535,6 +535,20 @@ model PharmacyInvoiceLine {
  @@unique([invoiceId,position])
  @@unique([organizationId,branchId,id])
 }
+model PharmacyReconciliation {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ invoiceId String @unique @db.Uuid
+ actorId String @db.Uuid
+ sourceReference String
+ reason String
+ previewHash String
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+}
 model PharmacyReturn {
  id String @id @default(uuid()) @db.Uuid
  organizationId String @db.Uuid

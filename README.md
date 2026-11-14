@@ -1,3 +1,5 @@
+Historical pharmacy invoice reconciliation, preservation rules and verification: [PHARMACY_RECONCILIATION.md](docs/PHARMACY_RECONCILIATION.md).
+
 Current V1 hardening, storage configuration, complete verification and demo/production gates: [CLINICOS_V1_HARDENING.md](docs/CLINICOS_V1_HARDENING.md).
 
 ClinicOS cash/activity reports, safe CSV and personal result notifications: [CLINIC_REPORTS_NOTIFICATIONS.md](docs/CLINIC_REPORTS_NOTIFICATIONS.md).

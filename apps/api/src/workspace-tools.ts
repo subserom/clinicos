@@ -52,6 +52,7 @@ const exportModels = [
   'pharmacyProduct',
   'pharmacyBatch',
   'pharmacyInvoiceLine',
+  'pharmacyReconciliation',
   'pharmacyReturn',
   'pharmacyMovement',
   'pharmacyCount',

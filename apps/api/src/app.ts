@@ -10,6 +10,7 @@ import { SpecialistController } from './specialist-controller';
 import { LabAttachmentsController } from './lab-attachments';
 import { LabOperationsController } from './lab-operations';
 import { PharmacyOperationsController } from './pharmacy-operations';
+import { PharmacyReconciliationController } from './pharmacy-reconciliation';
 import { ClinicSitesController } from './clinic-sites';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
@@ -279,6 +280,7 @@ export class ApiController {
     ComplexController,
     SpecialistController,
     PharmacyOperationsController,
+    PharmacyReconciliationController,
     LabOperationsController,
     LabAttachmentsController,
     ApiController,
