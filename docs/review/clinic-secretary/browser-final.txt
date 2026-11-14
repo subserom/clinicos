@@ -1,0 +1,28 @@
+
+Running 13 tests using 2 workers
+
+(node:245766) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:245772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   2 [desktop] › tests/e2e/clinic-sites.spec.ts:53:5 › first comprehensive clinic opens overview immediately and bypasses selection after another login (3.2s)
+  ✓   1 [desktop] › tests/e2e/clinic-secretary.spec.ts:8:5 › clinic settings invite a secretary to the selected clinic and preserve reception-only server access (5.9s)
+  ✓   3 [desktop] › tests/e2e/clinic-sites.spec.ts:84:5 › separate mode keeps its chooser with a single clinic, adds another last, and opens each selected site (4.9s)
+  ✓   5 [desktop] › tests/e2e/clinic-sites.spec.ts:120:5 › owner previews split from clinic settings and keeps historic patient, visit, receipt and attachment IDs (2.3s)
+  ✓   6 [desktop] › tests/e2e/invitations.spec.ts:3:5 › owner invites branch-scoped colleague and can suspend workspace access (2.5s)
+(node:246440) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 [mobile] › tests/e2e/clinic-secretary.spec.ts:8:5 › clinic settings invite a secretary to the selected clinic and preserve reception-only server access (6.5s)
+  ✓   8 [mobile] › tests/e2e/clinic-sites.spec.ts:53:5 › first comprehensive clinic opens overview immediately and bypasses selection after another login (2.3s)
+  ✓   4 [desktop] › tests/e2e/clinic-workflows.spec.ts:10:5 › secretary registers and books; doctor autosaves, completes, consumes, bills and reviews history (17.0s)
+(node:246760) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   9 [mobile] › tests/e2e/clinic-sites.spec.ts:84:5 › separate mode keeps its chooser with a single clinic, adds another last, and opens each selected site (7.3s)
+  ✓  11 [mobile] › tests/e2e/clinic-sites.spec.ts:120:5 › owner previews split from clinic settings and keeps historic patient, visit, receipt and attachment IDs (2.1s)
+  ✓  12 [mobile] › tests/e2e/invitations.spec.ts:3:5 › owner invites branch-scoped colleague and can suspend workspace access (2.7s)
+(node:247139) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  13 [tablet] › tests/e2e/clinic-secretary.spec.ts:8:5 › clinic settings invite a secretary to the selected clinic and preserve reception-only server access (5.7s)
+  ✓  10 [mobile] › tests/e2e/clinic-workflows.spec.ts:10:5 › secretary registers and books; doctor autosaves, completes, consumes, bills and reviews history (24.3s)
+
+  13 passed (49.6s)

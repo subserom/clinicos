@@ -1,5 +1,6 @@
 'use client';
 import TemplateManager from './forms/template-manager';
+import SecretarySettings from './secretary-settings';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
 import DataExport from '../components/ui/data-export';
@@ -12,6 +13,13 @@ export default function ClinicSettings(
 ) {
   return (
     <>
+      {a.clinicOS && a.can('staff.manage') && (
+        <SecretarySettings
+          key={a.organizationId + a.branchId}
+          organizationId={a.organizationId}
+          branchId={a.branchId}
+        />
+      )}
       {a.can('clinical.manage') && a.can('forms.view') && <TemplateManager {...a} />}
       {a.can('settings.manage') ? (
         <GeneralSettings {...a} />

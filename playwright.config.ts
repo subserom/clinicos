@@ -18,6 +18,7 @@ export default defineConfig({
         '**/v1-hardening.spec.ts',
         '**/system-operations.spec.ts',
         '**/system-connections.spec.ts',
+        '**/clinic-secretary.spec.ts',
       ],
       use: { ...devices['iPad Mini'], defaultBrowserType: 'chromium' },
     },

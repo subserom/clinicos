@@ -1,3 +1,5 @@
+ClinicOS secretary invitations in settings and current Codespace startup: [CLINIC_SECRETARIES.md](docs/CLINIC_SECRETARIES.md).
+
 Native system pairing, clinical referrals, approved lab results and prescription checkout: [SYSTEM_CONNECTIONS.md](docs/SYSTEM_CONNECTIONS.md).
 
 Historical pharmacy invoice reconciliation, preservation rules and verification: [PHARMACY_RECONCILIATION.md](docs/PHARMACY_RECONCILIATION.md).
