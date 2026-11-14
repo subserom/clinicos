@@ -28,6 +28,8 @@ import PasswordChange from '../components/ui/password-change';
 import Pharmacy from './components/pharmacy';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
+import ConnectionSettings from '../components/connections/settings';
+import IncomingTransfers from './components/incoming-transfers';
 import { api, Empty } from './components/shared';
 import './workspace.css';
 const pharmaNav = [
@@ -71,7 +73,9 @@ export default function SpecialistWorkspace({
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false),
-    [operationPending, setOperationPending] = useState(false);
+    [operationBusy, setOperationPending] = useState(false),
+    [incomingPending, setIncomingPending] = useState(false);
+  const operationPending = operationBusy || incomingPending;
   useEffect(() => {
     setReady(true);
   }, []);
@@ -286,9 +290,32 @@ export default function SpecialistWorkspace({
             {error}
           </p>
         )}
+        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
+          (system === 'PharmaOS'
+            ? can('pharmacy.sell')
+            : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
+            <IncomingTransfers
+              base={base}
+              system={system}
+              specialty={specialty}
+              data={data}
+              can={can}
+              refresh={refresh}
+              go={go}
+              onPending={setIncomingPending}
+            />
+          )}
         {active === 'settings' ? (
           <>
             <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
+            {data.owner && (
+              <ConnectionSettings
+                org={data.organization.id}
+                branch={data.branch.id}
+                mode={system === 'PharmaOS' ? 'pharmacy' : 'lab'}
+                specialty={specialty}
+              />
+            )}
             {system === 'LabOS' && specialty && can('settings.manage') && (
               <LabSettings base={base} specialty={specialty} />
             )}

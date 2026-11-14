@@ -76,7 +76,7 @@ export class ClinicNotificationsController {
       p = a.member.role.permissions;
     if (
       a.user.platformAdmin ||
-      a.system !== 'ClinicOS' ||
+      !['ClinicOS', 'ClinicOS+'].includes(a.system) ||
       !(p.includes('clinical.manage') || p.includes('queue.manage') || p.includes('finance.manage'))
     )
       throw new ForbiddenException();

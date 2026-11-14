@@ -1,4 +1,5 @@
 import { LabReporting, redactLabReport } from './lab-reporting';
+import { lockBranchScopes } from './branch-locks';
 import { PharmacyTrading } from './pharmacy-trading';
 import { checkUnits, invoiceReturns, activeShift } from './pharmacy-core';
 import {
@@ -118,10 +119,13 @@ export class SpecialistController {
     if (!s.can(permission)) throw new ForbiddenException();
   }
   async locked<T>(branchId: string, fn: (tx: Prisma.TransactionClient) => Promise<T>) {
-    return this.db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${branchId}::uuid FOR UPDATE`;
-      return fn(tx);
-    });
+    return this.db.$transaction(
+      async (tx) => {
+        await lockBranchScopes(tx, [branchId]);
+        return fn(tx);
+      },
+      { maxWait: 10000, timeout: 15000 },
+    );
   }
   @Get(':system/:branch') async data(
     @Req() req: Request,

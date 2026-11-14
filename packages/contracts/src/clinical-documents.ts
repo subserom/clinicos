@@ -92,7 +92,7 @@ export function stableJson(v: unknown): string {
     );
   return JSON.stringify(v);
 }
-/** Future adapters require scoped authorization and explicit delivery tracking; none is installed or invoked. */
+/** Optional third-party transport port; native in-project handoffs use system-connections with scoped pairing and delivery tracking. */
 export interface ClinicalIntegrationAdapter {
   dispatch(
     context: {

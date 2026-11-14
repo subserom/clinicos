@@ -44,7 +44,6 @@ flowchart LR
 
 New attachments write and verify bytes before a metadata/audit transaction. Existing `legacy` rows keep their Base64. Every download passes clinical, tenant, branch and patient checks; no public object URL or presigned link bypasses them. See [V1 hardening](CLINICOS_V1_HARDENING.md) for failure semantics and production limitations.
 
-
 ## Existing-system operations extension
 
 `SpecialistController` retains shared membership, system, specialty, branch, access
@@ -63,8 +62,23 @@ request. Reception projections redact both legacy and structured clinical values
 
 `complex-schedules` is shared by complex reception and direct clinical booking.
 Schedules are opt-in and never parsed from historical free text. Branch locks
-serialize slot capacity and schedule revisions. Complex organization locks use
+serialize slot capacity and schedule revisions. Complex management/native/specialist organization locks use
 `FOR NO KEY UPDATE`, retaining serialization while allowing foreign-key key-share
 reads for branch-scoped clinical writes. Shared schedule contracts/components use
-Baghdad local slots. Existing internal departmental flows remain; no new external
-system delivery is introduced.
+Baghdad local slots. Existing internal departmental flows remain. That scheduling increment did not
+introduce external delivery; the later native paired delivery is described below.
+
+## Native paired system delivery
+
+[SYSTEM_CONNECTIONS.md](SYSTEM_CONNECTIONS.md) adds explicit owner-paired branch
+connections, persistent handoff snapshots and recipient inboxes within this
+monolith/database. ClinicOS and ClinicOS+ doctors send approved orders/finalized
+prescriptions to enabled LabOS/PharmaOS branches or complex departments. Existing
+lab creation/approval and normal pharmacy checkout remain authoritative; approved
+results append to the original clinical order and existing personal notifications.
+Cross-tenant files, full patient histories, stock balances and payments are not
+synchronized. Restricted visits remain excluded. Composite FKs, transactionally
+recorded metadata-only audit and immutable snapshots isolate the two endpoints.
+`branch-locks.ts` orders complex organization locks before sorted branch locks,
+and is shared by native handoffs and specialist writes to avoid reverse-order
+locks with existing complex edits. Third-party transport interfaces remain ports.

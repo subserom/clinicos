@@ -168,6 +168,63 @@ export class WorkspaceToolsController {
             createdAt: true,
           },
         });
+        const connections = await tx.systemConnection.findMany({
+          where: { OR: [{ sourceOrgId: org }, { targetOrgId: org }] },
+          select: {
+            id: true,
+            sourceOrgId: true,
+            sourceBranchId: true,
+            targetOrgId: true,
+            targetBranchId: true,
+            kind: true,
+            specialty: true,
+            active: true,
+            createdBy: true,
+            revokedBy: true,
+            revokedAt: true,
+            createdAt: true,
+          },
+        });
+        tables.systemConnection = connections;
+        tables.systemConnectionInvite = await tx.systemConnectionInvite.findMany({
+          where: { organizationId: org },
+          select: {
+            id: true,
+            organizationId: true,
+            branchId: true,
+            kind: true,
+            specialty: true,
+            createdBy: true,
+            expiresAt: true,
+            usedAt: true,
+            createdAt: true,
+          },
+        });
+        const handoffs = await tx.systemTransfer.findMany({
+          where: { OR: [{ sourceOrgId: org }, { targetOrgId: org }] },
+        });
+        const visibleVisits = await tx.visit.findMany({
+          where: { id: { in: handoffs.map((h) => h.visitId) }, mentalHealth: false },
+          select: { id: true },
+        });
+        tables.systemTransfer = handoffs
+          .filter((h) => visibleVisits.some((v) => v.id === h.visitId))
+          .map(({ requestKey, requestHash, ...safe }) => safe);
+        tables.systemTransferEvent = await tx.systemTransferEvent.findMany({
+          where: {
+            organizationId: org,
+            transferId: { in: (tables.systemTransfer as { id: string }[]).map((t) => t.id) },
+          },
+          select: {
+            id: true,
+            organizationId: true,
+            branchId: true,
+            transferId: true,
+            actorId: true,
+            action: true,
+            createdAt: true,
+          },
+        });
         return {
           format: 'ClinicOS-data-export',
           version: 1,

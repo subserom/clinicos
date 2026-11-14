@@ -1,3 +1,5 @@
+> Native owner-paired ClinicOS/ClinicOS+ → LabOS/PharmaOS handoffs are implemented: [SYSTEM_CONNECTIONS.md](SYSTEM_CONNECTIONS.md). Earlier statements deferring all integration are historical; third-party transport and cross-tenant private files remain deferred.
+
 # ClinicOS structured prescriptions and clinical orders
 
 Step six extends these records with [cash/activity reports and personal result notifications](CLINIC_REPORTS_NOTIFICATIONS.md). Step seven adds [private local/S3 storage, metadata-only new attachments and activity branch/outcome](CLINICOS_V1_HARDENING.md); existing legacy file reads and psychiatric-file deferral remain. The implementation and verification below remain the historical step-five record.

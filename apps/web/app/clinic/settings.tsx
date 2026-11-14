@@ -3,11 +3,12 @@ import TemplateManager from './forms/template-manager';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
 import DataExport from '../components/ui/data-export';
+import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
 const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export default function ClinicSettings(
-  a: Actions & { organizationId: string; clinicOS: boolean; owner?: boolean },
+  a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
   return (
     <>
@@ -23,7 +24,7 @@ export default function ClinicSettings(
   );
 }
 function GeneralSettings(
-  a: Actions & { organizationId: string; clinicOS: boolean; owner?: boolean },
+  a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
   const { value: profile, error } = useLoad<Profile>(a.api, 'profile');
   return (
@@ -37,6 +38,7 @@ function GeneralSettings(
       <Panel title="الحساب والأمان">
         <PasswordChange />
       </Panel>
+      {a.owner && <ConnectionSettings org={a.organizationId} branch={a.branchId} mode="source" />}
       {a.owner && <DataExport organizationId={a.organizationId} />}
     </>
   );

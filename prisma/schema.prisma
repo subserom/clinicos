@@ -1046,3 +1046,80 @@ model ClinicOperationalAlertState {
   updatedAt DateTime @updatedAt
   @@id([userId,alertId])
 }
+
+model SystemConnectionInvite {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ kind String
+ specialty String @default("")
+ codeHash String @unique
+ requestKey String @db.Uuid
+ createdBy String @db.Uuid
+ expiresAt DateTime
+ usedAt DateTime?
+ createdAt DateTime @default(now())
+ @@unique([branchId,requestKey])
+}
+model SystemConnection {
+ id String @id @default(uuid()) @db.Uuid
+ sourceOrgId String @db.Uuid
+ sourceBranchId String @db.Uuid
+ targetOrgId String @db.Uuid
+ targetBranchId String @db.Uuid
+ kind String
+ specialty String @default("")
+ invitationId String @unique @db.Uuid
+ requestKey String @db.Uuid
+ requestHash String
+ active Boolean @default(true)
+ createdBy String @db.Uuid
+ revokedBy String? @db.Uuid
+ revokedAt DateTime?
+ createdAt DateTime @default(now())
+ @@unique([sourceBranchId,requestKey])
+ @@unique([id,sourceOrgId,sourceBranchId,targetOrgId,targetBranchId])
+}
+model SystemTransfer {
+ id String @id @default(uuid()) @db.Uuid
+ sourceOrgId String @db.Uuid
+ sourceBranchId String @db.Uuid
+ targetOrgId String @db.Uuid
+ targetBranchId String @db.Uuid
+ connectionId String @db.Uuid
+ patientId String @db.Uuid
+ visitId String @db.Uuid
+ orderId String? @db.Uuid
+ prescriptionId String? @db.Uuid
+ sourceRevision Int
+ reference String @unique
+ kind String
+ specialty String @default("")
+ payload Json
+ status String @default("sent")
+ version Int @default(0)
+ labRequestId String? @unique @db.Uuid
+ targetContactId String? @db.Uuid
+ targetInvoiceId String? @unique @db.Uuid
+ response Json?
+ requestKey String @db.Uuid
+ requestHash String
+ createdBy String @db.Uuid
+ createdAt DateTime @default(now())
+ updatedAt DateTime @updatedAt
+ @@unique([sourceBranchId,requestKey])
+ @@index([sourceOrgId,sourceBranchId,visitId])
+ @@index([targetOrgId,targetBranchId,specialty])
+}
+model SystemTransferEvent {
+ id String @id @default(uuid()) @db.Uuid
+ organizationId String @db.Uuid
+ branchId String @db.Uuid
+ transferId String @db.Uuid
+ actorId String @db.Uuid
+ action String
+ requestKey String @db.Uuid
+ requestHash String
+ createdAt DateTime @default(now())
+ @@unique([transferId,requestKey])
+}

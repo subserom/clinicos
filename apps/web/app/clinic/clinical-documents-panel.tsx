@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { Api, Visit } from './shared';
 import PrescriptionEditor from './prescription-editor';
 import ClinicalOrders from './clinical-orders';
+import ConnectedTransfers from './connected-transfers';
 export default function ClinicalDocumentsPanel({
   api,
   visit,
@@ -17,10 +18,11 @@ export default function ClinicalDocumentsPanel({
   blockWhileLoading?: boolean;
 }) {
   const [rx, setRx] = useState(false),
-    [orders, setOrders] = useState(false);
+    [orders, setOrders] = useState(false),
+    [transfers, setTransfers] = useState(false);
   useEffect(() => {
-    onPending?.(rx || orders);
-  }, [rx, orders, onPending]);
+    onPending?.(rx || orders || transfers);
+  }, [rx, orders, transfers, onPending]);
   useEffect(() => () => onPending?.(false), [onPending]);
   const canWrite = !visit.mentalHealth || can('clinical.mental.write');
   return (
@@ -41,6 +43,7 @@ export default function ClinicalDocumentsPanel({
         writable={canWrite && can('orders.manage')}
         onPending={setOrders}
       />
+      <ConnectedTransfers api={api} visit={visit} can={can} onPending={setTransfers} />
     </>
   );
 }

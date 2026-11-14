@@ -411,7 +411,10 @@ function OrderCard({
                 </button>
               ))}
           </div>
-          <p>«مرسل» توثيق يدوي من الموظف المخوّل؛ لا يوجد إرسال خارجي تلقائي.</p>
+          <p>
+            توثيق الإرسال اليدوي لا ينقل البيانات. للإرسال الفعلي استخدم «إرسال طلب أو وصفة إلى جهة
+            مرتبطة» واختر الجهة المقصودة.
+          </p>
         </fieldset>
       )}
       <details>
@@ -427,6 +430,7 @@ function OrderCard({
                   created: 'إنشاء مسودة',
                   'draft.edited': 'تعديل المسودة',
                   'dispatched.manually': 'توثيق الإرسال اليدوي',
+                  'dispatched.connected': 'إرسال إلى جهة مرتبطة',
                   'status.changed': 'تغيير الحالة',
                   'result.received': 'إضافة نتيجة',
                 } as Record<string, string>

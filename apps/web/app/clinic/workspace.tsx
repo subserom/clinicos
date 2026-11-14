@@ -85,7 +85,7 @@ export default function ClinicWorkspace({
         ? workspace.system === 'ClinicOS' &&
           workspace.permissions.some((v) => ['clinical.manage', 'finance.manage'].includes(v))
         : p === 'notifications.access'
-          ? workspace.system === 'ClinicOS' &&
+          ? ['ClinicOS', 'ClinicOS+'].includes(workspace.system || '') &&
             workspace.permissions.some((p) =>
               ['clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
             )
@@ -385,7 +385,7 @@ export default function ClinicWorkspace({
               {screen === 'queue' && can('queue.manage') && (
                 <QueuePanel
                   {...actions}
-                  enableDocuments={workspace.system === 'ClinicOS'}
+                  enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
                   selection={booking}
                   clearSelection={() => setBooking(null)}
                 />
@@ -403,7 +403,7 @@ export default function ClinicWorkspace({
               {screen === 'work' && can('clinical.manage') && (
                 <VisitEditor
                   {...actions}
-                  enableDocuments={workspace.system === 'ClinicOS'}
+                  enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
                   visitId={visitId}
                   setVisitId={setVisitId}
                   registerFlush={registerFlush}
@@ -422,6 +422,7 @@ export default function ClinicWorkspace({
                   <ClinicSettings
                     {...actions}
                     organizationId={org}
+                    branchId={branch}
                     owner={workspace.roleKey === 'owner'}
                     clinicOS={workspace.system !== 'ClinicOS+'}
                   />

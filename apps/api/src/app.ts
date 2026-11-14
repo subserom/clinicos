@@ -11,6 +11,9 @@ import { LabAttachmentsController } from './lab-attachments';
 import { LabOperationsController } from './lab-operations';
 import { PharmacyOperationsController } from './pharmacy-operations';
 import { PharmacyReconciliationController } from './pharmacy-reconciliation';
+import { SystemConnectionsController } from './system-connections';
+import { SystemTransferSourceController } from './system-transfer-source';
+import { SystemTransferTargetController } from './system-transfer-target';
 import { ClinicSitesController } from './clinic-sites';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
@@ -281,6 +284,9 @@ export class ApiController {
     SpecialistController,
     PharmacyOperationsController,
     PharmacyReconciliationController,
+    SystemConnectionsController,
+    SystemTransferSourceController,
+    SystemTransferTargetController,
     LabOperationsController,
     LabAttachmentsController,
     ApiController,

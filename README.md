@@ -1,3 +1,5 @@
+Native system pairing, clinical referrals, approved lab results and prescription checkout: [SYSTEM_CONNECTIONS.md](docs/SYSTEM_CONNECTIONS.md).
+
 Historical pharmacy invoice reconciliation, preservation rules and verification: [PHARMACY_RECONCILIATION.md](docs/PHARMACY_RECONCILIATION.md).
 
 Current V1 hardening, storage configuration, complete verification and demo/production gates: [CLINICOS_V1_HARDENING.md](docs/CLINICOS_V1_HARDENING.md).

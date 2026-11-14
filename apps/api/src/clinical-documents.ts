@@ -52,8 +52,7 @@ export class ClinicalDocumentsController {
     );
     if (
       a.user.platformAdmin ||
-      (await this.db.organization.findUnique({ where: { id: o }, select: { system: true } }))
-        ?.system !== 'ClinicOS' ||
+      !['ClinicOS', 'ClinicOS+'].includes(a.system) ||
       (permission && !a.member.role.permissions.includes(permission))
     )
       throw new ForbiddenException();
