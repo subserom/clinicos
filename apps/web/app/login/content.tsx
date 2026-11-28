@@ -16,7 +16,7 @@ export default async function LoginContent({
   if (me?.user.mustChangePassword)
     return (
       <main style={{ maxWidth: 600, margin: '60px auto', padding: 20 }}>
-        <PasswordChange required />
+        <PasswordChange selection={{ system, specialty, canonical }} />
       </main>
     );
   if (me?.user.platformAdmin) redirect('/owner');

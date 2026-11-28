@@ -57,7 +57,8 @@ const copy = {
     unavailable:
       'Sign-in is temporarily unavailable. Try again shortly or contact your account administrator.',
     limited: 'Too many sign-in attempts. Wait a minute and try again.',
-    security: 'This sign-in request could not be verified. Refresh the page and try again.',
+    security:
+      'Your account cannot access this system or specialty. Change your selection or contact your administrator.',
     recovery:
       'For help recovering access, contact your account administrator or system support. Automatic password recovery is not available yet.',
     close: 'Close',

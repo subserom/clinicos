@@ -1,4 +1,4 @@
-import type { systems } from '../../../../../packages/contracts/src/platform';
+import type { labSpecialties, systems } from '../../../../../packages/contracts/src/platform';
 export type LoginSystem = (typeof systems)[number];
 export const loginCatalog = {
   ClinicOS: {
@@ -63,4 +63,15 @@ export const loginCatalog = {
 >;
 export function loginPath(system: LoginSystem) {
   return '/login/' + loginCatalog[system].slug;
+}
+
+export function selectedLoginPath(
+  system: LoginSystem,
+  specialty?: (typeof labSpecialties)[number],
+  canonical = false,
+) {
+  const path = canonical ? loginPath(system) : '/login?system=' + encodeURIComponent(system);
+  return system === 'LabOS' && specialty
+    ? path + (canonical ? '?' : '&') + 'specialty=' + encodeURIComponent(specialty)
+    : path;
 }

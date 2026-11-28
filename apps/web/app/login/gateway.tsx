@@ -1,8 +1,8 @@
 'use client';
 import { useState, useEffect } from 'react';
 import SignIn from '../components/auth/sign-in';
-import { loginPath } from '../components/systems/login-catalog';
-import { labSpecialties, type systems } from '../../../../packages/contracts/src/platform';
+import { selectedLoginPath } from '../components/systems/login-catalog';
+import type { labSpecialties, systems } from '../../../../packages/contracts/src/platform';
 export default function Gateway({
   system,
   specialty: initial,
@@ -63,10 +63,7 @@ export default function Gateway({
         if (existing) await send('auth/login', { username, password });
         else await send('auth/signup', { name, username, password });
         await send('invitations/accept', { token });
-        location.assign(
-          (canonical ? loginPath(system) : '/login?system=' + encodeURIComponent(system)) +
-            (system === 'LabOS' ? (canonical ? '?' : '&') + 'specialty=' + specialty : ''),
-        );
+        location.assign(selectedLoginPath(system, specialty, canonical));
       }}
       onLogin={async (credentials) => {
         const result = await fetch('/api/auth/login', {
@@ -80,10 +77,7 @@ export default function Gateway({
           signal: AbortSignal.timeout(15000),
         });
         if (!result.ok) throw { status: result.status };
-        location.assign(
-          (canonical ? loginPath(system) : '/login?system=' + encodeURIComponent(system)) +
-            (system === 'LabOS' ? (canonical ? '?' : '&') + 'specialty=' + specialty : ''),
-        );
+        location.assign(selectedLoginPath(system, specialty, canonical));
       }}
     />
   );

@@ -1,11 +1,22 @@
 'use client';
 import { useState } from 'react';
-export default function PasswordChange({ required = false }: { required?: boolean }) {
+import type { labSpecialties } from '../../../../../packages/contracts/src/platform';
+import { selectedLoginPath, type LoginSystem } from '../systems/login-catalog';
+
+export default function PasswordChange({
+  selection,
+}: {
+  selection?: {
+    system: LoginSystem;
+    specialty?: (typeof labSpecialties)[number];
+    canonical: boolean;
+  };
+}) {
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   return (
     <section className="ui-card">
-      <h2>{required ? 'غيّر كلمة المرور المؤقتة قبل المتابعة' : 'تغيير كلمة المرور'}</h2>
+      <h2>{selection ? 'غيّر كلمة المرور المؤقتة قبل المتابعة' : 'تغيير كلمة المرور'}</h2>
       <form
         className="ui-form"
         onSubmit={async (e) => {
@@ -27,7 +38,11 @@ export default function PasswordChange({ required = false }: { required?: boolea
               }),
             });
             if (!r.ok) throw Error();
-            location.assign('/login');
+            location.assign(
+              selection
+                ? selectedLoginPath(selection.system, selection.specialty, selection.canonical)
+                : '/login',
+            );
           } catch {
             setError('تعذّر تغيير كلمة المرور. تحقق من الحالية وحاول مجدداً.');
           } finally {
