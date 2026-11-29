@@ -16,7 +16,6 @@ export default function WorkspaceBar() {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
-      year: 'numeric',
       timeZone: 'Asia/Baghdad',
     }),
     time = now?.toLocaleTimeString('ar-IQ', {
@@ -26,6 +25,7 @@ export default function WorkspaceBar() {
     });
   return (
     <div className="global-theme">
+      <div className="workspace-bell-slot" />
       <ThemeSwitch />
       <time
         className="global-clock"

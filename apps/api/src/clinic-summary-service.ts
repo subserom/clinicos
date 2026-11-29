@@ -22,6 +22,8 @@ export class ClinicSummaryService {
     const q = parse(
       z
         .object({
+          receiptId: z.uuid().optional(),
+          expenseId: z.uuid().optional(),
           method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
           from: c.daySchema,
           to: c.daySchema,
@@ -43,14 +45,18 @@ export class ClinicSummaryService {
       async (tx) => {
         const [payments, expenses, visits, inventory, staff] = await Promise.all([
           tx.clinicPayment.findMany({
-            where: receiptFilter(financialScope, q),
+            where: { ...receiptFilter(financialScope, q), id: q.receiptId },
             include: { visit: { select: { id: true, patient: { select: contact } } } },
             orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 50,
             take: 50,
           }),
           tx.clinicExpense.findMany({
-            where: { branchId: branch, ...(q.ledger === 'payroll' ? { category: 'salary' } : {}) },
+            where: {
+              branchId: branch,
+              payments: q.expenseId ? { some: { id: q.expenseId } } : undefined,
+              ...(q.ledger === 'payroll' ? { category: 'salary' } : {}),
+            },
             include: { payments: { orderBy: { paidOn: 'desc' } } },
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 50,

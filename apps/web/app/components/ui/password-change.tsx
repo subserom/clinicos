@@ -5,18 +5,25 @@ import { selectedLoginPath, type LoginSystem } from '../systems/login-catalog';
 
 export default function PasswordChange({
   selection,
+  locale = 'ar',
 }: {
+  locale?: 'ar' | 'en';
   selection?: {
     system: LoginSystem;
     specialty?: (typeof labSpecialties)[number];
     canonical: boolean;
   };
 }) {
+  const t = (ar: string, en: string) => (locale === 'ar' ? ar : en);
   const [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   return (
     <section className="ui-card">
-      <h2>{selection ? 'غيّر كلمة المرور المؤقتة قبل المتابعة' : 'تغيير كلمة المرور'}</h2>
+      <h2>
+        {selection
+          ? t('غيّر كلمة المرور المؤقتة قبل المتابعة', 'Change your temporary password to continue')
+          : t('تغيير كلمة المرور', 'Change password')}
+      </h2>
       <form
         className="ui-form"
         onSubmit={async (e) => {
@@ -24,7 +31,7 @@ export default function PasswordChange({
           const data = new FormData(e.currentTarget);
           setError('');
           if (data.get('newPassword') !== data.get('confirm')) {
-            setError('كلمتا المرور غير متطابقتين');
+            setError(t('كلمتا المرور غير متطابقتين', 'The passwords do not match.'));
             return;
           }
           setBusy(true);
@@ -44,14 +51,19 @@ export default function PasswordChange({
                 : '/login',
             );
           } catch {
-            setError('تعذّر تغيير كلمة المرور. تحقق من الحالية وحاول مجدداً.');
+            setError(
+              t(
+                'تعذّر تغيير كلمة المرور. تحقق من الحالية وحاول مجدداً.',
+                'Could not change the password. Check your current password and try again.',
+              ),
+            );
           } finally {
             setBusy(false);
           }
         }}
       >
         <label>
-          كلمة المرور الحالية
+          {t('كلمة المرور الحالية', 'Current password')}
           <input
             name="currentPassword"
             type="password"
@@ -62,7 +74,7 @@ export default function PasswordChange({
           />
         </label>
         <label>
-          كلمة المرور الجديدة
+          {t('كلمة المرور الجديدة', 'New password')}
           <input
             name="newPassword"
             type="password"
@@ -73,7 +85,7 @@ export default function PasswordChange({
           />
         </label>
         <label>
-          تأكيد كلمة المرور الجديدة
+          {t('تأكيد كلمة المرور الجديدة', 'Confirm new password')}
           <input
             name="confirm"
             type="password"
@@ -89,7 +101,7 @@ export default function PasswordChange({
           </p>
         )}
         <button className="ui-button" disabled={busy}>
-          حفظ كلمة المرور وإنهاء الجلسات
+          {t('حفظ كلمة المرور وإنهاء الجلسات', 'Save password and end sessions')}
         </button>
       </form>
     </section>

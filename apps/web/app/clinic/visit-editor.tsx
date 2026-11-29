@@ -1,4 +1,5 @@
 'use client';
+import VisitStartOptions from './visit-start-options';
 import { nextPatient } from './visit-actions';
 import VisitHistoryDialog from './visit-history-dialog';
 import PatientContext from './patient-context';
@@ -50,7 +51,7 @@ export default function VisitEditor(
     registerFlush: (save: (() => Promise<unknown>) | null) => void;
   },
 ) {
-  const { value: queue, error: queueError } = useLoad<QueueData>(a.api, 'queue', a.tick);
+  const { value: queue, error: queueError } = useLoad<QueueData>(a.api, 'work-queue', a.tick);
   const { value: stock, error: stockError } = useLoad<Stock[]>(a.api, 'materials', a.tick);
   const [visit, setVisit] = useState<Visit | null>(null),
     [draft, setDraft] = useState<Draft>(empty),
@@ -64,6 +65,9 @@ export default function VisitEditor(
     [formDirty, setFormDirty] = useState(false),
     [documentsPending, setDocumentsPending] = useState(false),
     [reload, setReload] = useState(0);
+  const [serviceName, setServiceName] = useState('');
+  const [formAssignmentId, setFormAssignmentId] = useState<string>();
+  const formAccess = a.can('forms.view') && a.can('forms.use');
   const formSave = useRef<null | (() => Promise<void>)>(null);
   const latest = useRef<Draft>(empty),
     version = useRef(0),
@@ -219,42 +223,85 @@ export default function VisitEditor(
           >
             {!collapsed && (
               <>
+                <VisitStartOptions
+                  actions={a}
+                  serviceName={serviceName}
+                  setServiceName={setServiceName}
+                  formAssignmentId={formAssignmentId}
+                  setFormAssignmentId={setFormAssignmentId}
+                />
                 {queue?.rows
                   .filter((r) => ['arrived', 'in_progress'].includes(r.status))
                   .map((row) => (
-                    <button
+                    <div
                       key={row.id}
-                      disabled={
-                        a.busy ||
-                        documentsPending ||
-                        (!!queue.current && row.status !== 'in_progress')
-                      }
                       className={`work-queue-patient ${row.status === 'in_progress' ? 'selected' : ''}`}
-                      onClick={() => {
-                        if (row.visit) a.openVisit(row.visit.id);
-                        else
-                          void a.run(async () => {
-                            await save();
-                            const v = await a.api<Visit>(`queue/${row.id}/start`, {});
-                            a.openVisit(v.id);
-                          });
-                      }}
                     >
                       <span className="queue-number">{num(row.number)}</span>
-                      <span>
+                      <div>
                         <b>{row.patient.name}</b>
                         <small>
-                          {row.status === 'in_progress' ? 'قيد الكشف' : 'بانتظار الكشف'}
+                          {row.status === 'in_progress'
+                            ? 'قيد الكشف'
+                            : row.calledAt
+                              ? 'تم النداء'
+                              : 'بانتظار الكشف'}
                         </small>
-                      </span>
-                    </button>
+                        <div className="clinic-actions">
+                          {row.status === 'arrived' && (
+                            <button
+                              className="text-button"
+                              disabled={a.busy}
+                              onClick={() =>
+                                void a.run(() =>
+                                  a.api(`queue/${row.id}/call`, {
+                                    previousCalledAt: row.calledAt ?? undefined,
+                                  }),
+                                )
+                              }
+                            >
+                              {row.calledAt ? 'إعادة النداء' : 'نداء'}
+                            </button>
+                          )}
+                          {row.visit ? (
+                            <button
+                              className="text-button"
+                              disabled={a.busy || documentsPending}
+                              onClick={() => a.openVisit(row.visit!.id)}
+                            >
+                              فتح الكشف الحالي
+                            </button>
+                          ) : (
+                            <button
+                              className="text-button"
+                              disabled={a.busy || documentsPending || !!queue.current}
+                              onClick={() =>
+                                void a.run(async () => {
+                                  await save();
+                                  const visit = await nextPatient(a.api, formAccess, {
+                                    queueId: row.id,
+                                    serviceName,
+                                    formAssignmentId,
+                                  });
+                                  a.openVisit(visit.id);
+                                })
+                              }
+                            >
+                              بدء الكشف
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
                   ))}
                 {!queue?.rows.some((r) => ['arrived', 'in_progress'].includes(r.status)) && (
                   <Empty />
                 )}
-                <button className="text-button" onClick={() => a.go('queue')}>
-                  فتح جدول المراجعين
-                </button>
+                {a.can('queue.manage') && (
+                  <button className="text-button" onClick={() => a.go('queue')}>
+                    فتح جدول المراجعين
+                  </button>
+                )}
               </>
             )}
           </Panel>
@@ -262,10 +309,12 @@ export default function VisitEditor(
         <section>
           {!visit ? (
             <Panel title={id ? 'جارٍ فتح الزيارة…' : 'لا يوجد كشف مفتوح'}>
-              <p>اختر مريضاً حاضراً من جدول المراجعين لبدء الكشف، أو افتح مسودة من سجل الزيارات.</p>
-              <button className="button primary" onClick={() => a.go('queue')}>
-                فتح جدول المراجعين
-              </button>
+              <p>اختر مراجعاً حاضراً من قائمة الدور لبدء الكشف، أو افتح مسودة من سجل الزيارات.</p>
+              {a.can('queue.manage') && (
+                <button className="button primary" onClick={() => a.go('queue')}>
+                  فتح جدول المراجعين
+                </button>
+              )}
             </Panel>
           ) : (
             <Panel
@@ -320,6 +369,10 @@ export default function VisitEditor(
                       : 'الجنس غير مسجل'}
                 </span>
                 <span className={`allergy-banner ${visit.health.allergyStatus}`}>{allergy}</span>
+                <span>
+                  آخر زيارة:{' '}
+                  {visit.previous ? date(visit.previous.completedAt) : 'لا توجد زيارة سابقة'}
+                </span>
               </div>
               {visit.medicalForm &&
                 visit.medicalForm.template.builtInKey !== 'general-v1' &&
@@ -390,10 +443,10 @@ export default function VisitEditor(
                     disabled={a.busy || documentsPending}
                     onClick={() =>
                       void a.run(async () => {
-                        const v = await nextPatient(
-                          a.api,
-                          a.can('forms.view') && a.can('forms.use'),
-                        );
+                        const v = await nextPatient(a.api, formAccess, {
+                          serviceName,
+                          formAssignmentId,
+                        });
                         a.openVisit(v.id);
                       })
                     }

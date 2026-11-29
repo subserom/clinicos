@@ -218,6 +218,8 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
     comment: 'تعليق صناعي',
   });
   await openNotifications(page);
+  const bellCount = page.locator('.clinic-notification-count');
+  await expect(bellCount).toBeVisible();
   await page.getByLabel('نوع الإشعار', { exact: true }).selectOption('clinical');
   const notice = page.locator('.clinic-notification');
   await expect(notice).toHaveCount(1);
@@ -226,7 +228,12 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
   ).toBeVisible();
   await page.getByRole('button', { name: 'تحديث الإشعارات', exact: true }).click();
   await expect(notice).toHaveCount(1);
+  const unreadBefore = (
+    await (await page.request.get(x.root + '/notifications?status=unread&limit=1')).json()
+  ).unread;
   await notice.getByRole('button', { name: 'تحديد كمقروء', exact: true }).click();
+  if (unreadBefore === 1) await expect(bellCount).toHaveCount(0);
+  else await expect(bellCount).toHaveText(new Intl.NumberFormat('ar-IQ').format(unreadBefore - 1));
   await expect(notice.getByText('مقروء', { exact: true })).toBeVisible();
   await notice.getByRole('button', { name: 'أرشفة الإشعار', exact: true }).click();
   await expect(notice).toHaveCount(0);

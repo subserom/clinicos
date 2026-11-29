@@ -16,12 +16,16 @@ export function NotificationEntry({
   const { value } = useLoad<NotificationList>(api, 'notifications?status=unread&limit=1', tick);
   return (
     <button
-      className="button secondary clinic-notification-entry"
+      className="icon-button clinic-notification-entry"
       onClick={open}
       aria-label={'الإشعارات' + (value ? ' · ' + num(value.unread) + ' غير مقروء' : '')}
     >
       <Bell size={18} />
-      الإشعارات{value && <span className="clinic-tag">{num(value.unread)}</span>}
+      {!!value?.unread && (
+        <span className="clinic-notification-count" aria-hidden="true">
+          {num(value.unread)}
+        </span>
+      )}
     </button>
   );
 }

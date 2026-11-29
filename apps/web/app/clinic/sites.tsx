@@ -1,10 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, MapPin, Building2, X, ArrowLeft } from 'lucide-react';
+import { Plus, X } from 'lucide-react';
 import { type SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
 import { SystemIcon } from '../components/ui/system-icon';
 import './sites.css';
-import PortfolioPanel from './portfolio';
 type Org = SiteDirectory['organizations'][number];
 async function call<T>(path: string, body?: unknown, method?: string): Promise<T> {
   const res = await fetch('/api/clinic-sites' + path, {
@@ -56,6 +55,34 @@ function Modal({
   );
 }
 export default function ClinicSelector({ directory }: { directory: SiteDirectory }) {
+  return (
+    <main className="clinic-picker" dir="rtl">
+      <header>
+        <a href="/" className="picker-brand">
+          <SystemIcon system="ClinicOS" /> ClinicOS
+        </a>
+        <a href="/">العودة للأنظمة</a>
+      </header>
+      <section className="picker-intro">
+        <h1>عياداتك</h1>
+      </section>
+      <section className="picker-grid empty" aria-label="العيادات">
+        <AddClinic directory={directory} />
+      </section>
+      {!directory.organizations.some((org) => org.canManage) && (
+        <p>لا يوجد عيادات مصرّح لك بيها حالياً. تواصل مع مالك العيادة لتحديد صلاحياتك.</p>
+      )}
+    </main>
+  );
+}
+
+export function AddClinic({
+  directory,
+  t = (ar) => ar,
+}: {
+  directory: SiteDirectory;
+  t?: (ar: string, en: string) => string;
+}) {
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const [target, setTarget] = useState<Org | null>(null),
@@ -63,69 +90,34 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
   const pending = useRef(false);
-  const sites = directory.organizations.flatMap((org) => org.sites.map((site) => ({ org, site }))),
-    owners = directory.organizations.filter((o) => o.canManage);
+  const owners = directory.organizations.filter(
+    (org) =>
+      org.canManage && org.sites.length < 20 && (!org.sites.length || org.mode === 'separate'),
+  );
+  if (!owners.length) return null;
   return (
-    <main inert={!ready} className="clinic-picker" dir="rtl">
-      <header>
-        <a href="/" className="picker-brand">
-          <SystemIcon system="ClinicOS" />
-          ClinicOS
-        </a>
-        <a href="/">العودة للأنظمة</a>
-      </header>
-      <section className="picker-intro">
-        <h1>{sites.length ? 'اختيار العيادة' : 'عياداتك'}</h1>
-        {sites.length > 0 && <p>اختار العيادة اللي تريد تشتغل بيها اليوم</p>}
-      </section>
-      <div className={sites.length > 1 ? 'picker-with-portfolio' : undefined}>
-        <section className={'picker-grid' + (!sites.length ? ' empty' : '')} aria-label="العيادات">
-          {sites.map(({ org, site }) => (
-            <article className="ui-card picker-site" key={site.id}>
-              <Building2 aria-hidden="true" />
-              <h2>{site.name}</h2>
-              <p>
-                <MapPin size={17} />
-                {site.address || 'الموقع غير محدد'}
-              </p>
-              <p>
-                {(site.visitors === undefined ? site.waiting : site.visitors) === null
-                  ? 'العدد غير متاح'
-                  : (site.visitors === undefined ? site.waiting : site.visitors) === 0
-                    ? 'لا يوجد مراجعين'
-                    : new Intl.NumberFormat('ar-IQ').format(
-                        (site.visitors === undefined ? site.waiting : site.visitors) || 0,
-                      ) + ' مراجع'}
-              </p>
-              <a className="ui-button" href={'/clinic?org=' + org.id + '&branch=' + site.id}>
-                فتح العيادة <ArrowLeft size={17} />
-              </a>
-            </article>
-          ))}
-          {owners.length > 0 && (
-            <button
-              disabled={!ready}
-              className="ui-card add-clinic"
-              type="button"
-              onClick={() => {
-                setTarget(owners[0]);
-                setMode(owners[0].sites.length ? 'separate' : 'comprehensive');
-                setError('');
-              }}
-            >
-              <Plus size={42} />
-              <span>إضافة عيادة</span>
-            </button>
-          )}
-        </section>
-        {sites.length > 1 && owners.length > 0 && <PortfolioPanel />}
-      </div>
-      {!sites.length && !owners.length && (
-        <p>لا يوجد عيادات مصرّح لك بيها حالياً. تواصل مع مالك العيادة لتحديد صلاحياتك.</p>
-      )}
+    <>
+      <button
+        disabled={!ready}
+        className="ui-card add-clinic"
+        type="button"
+        onClick={() => {
+          setTarget(owners[0]);
+          setMode(owners[0].sites.length ? 'separate' : 'comprehensive');
+          setError('');
+        }}
+      >
+        <Plus size={32} />
+        <span>{t('إضافة عيادة', 'Add clinic')}</span>
+      </button>
       {target && (
-        <Modal title="إضافة عيادة" close={() => !busy && setTarget(null)}>
-          <p>تگدر تستخدم نفس اسم العيادة لموقع مختلف؛ الاسم والموقع معاً يميّزان كل عيادة.</p>
+        <Modal title={t('إضافة عيادة', 'Add clinic')} close={() => !busy && setTarget(null)}>
+          <p>
+            {t(
+              'تگدر تستخدم نفس اسم العيادة لموقع مختلف؛ الاسم والموقع معاً يميّزان كل عيادة.',
+              'Clinics at different addresses can share a name.',
+            )}
+          </p>
           <form
             className="ui-form"
             onSubmit={async (e) => {
@@ -156,9 +148,9 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
           >
             {owners.length > 1 && (
               <label>
-                حساب العيادة
+                {t('حساب العيادة', 'Clinic organization')}
                 <select
-                  aria-label="حساب العيادة"
+                  aria-label={t('حساب العيادة', 'Clinic organization')}
                   value={target.id}
                   onChange={(e) => {
                     const next = owners.find((o) => o.id === e.target.value)!;
@@ -175,15 +167,15 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
               </label>
             )}
             <label>
-              اسم العيادة
+              {t('اسم العيادة', 'Clinic name')}
               <input name="name" minLength={2} maxLength={120} required disabled={busy} />
             </label>
             <label>
-              الموقع
+              {t('الموقع', 'Address')}
               <input name="address" minLength={2} maxLength={300} required disabled={busy} />
             </label>
             <fieldset className="clinic-mode">
-              <legend>طريقة إدارة العيادة</legend>
+              <legend>{t('طريقة إدارة العيادة', 'Clinic setup')}</legend>
               <label>
                 <input
                   type="radio"
@@ -194,8 +186,13 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
                   onChange={() => setMode('comprehensive')}
                 />
                 <span>
-                  <b>عيادة شاملة</b>
-                  <small>تدير كل شغلك بمكان واحد، وتگدر تفصل المواقع لاحقاً من الإعدادات</small>
+                  <b>{t('عيادة شاملة', 'Single clinic')}</b>
+                  <small>
+                    {t(
+                      'تدير كل شغلك بمكان واحد، وتگدر تفصل المواقع لاحقاً من الإعدادات',
+                      'Manage one clinic and split locations later from Settings.',
+                    )}
+                  </small>
                 </span>
               </label>
               <label>
@@ -208,8 +205,13 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
                   onChange={() => setMode('separate')}
                 />
                 <span>
-                  <b>عيادات منفصلة</b>
-                  <small>مساحة عمل خاصة لكل موقع، وتختار العيادة بعد تسجيل الدخول</small>
+                  <b>{t('عيادات منفصلة', 'Separate clinics')}</b>
+                  <small>
+                    {t(
+                      'مساحة عمل خاصة لكل موقع، وتختار العيادة بعد تسجيل الدخول',
+                      'Each location has its own workspace.',
+                    )}
+                  </small>
                 </span>
               </label>
             </fieldset>
@@ -219,12 +221,12 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
               </p>
             )}
             <button className="ui-button" disabled={busy}>
-              حفظ العيادة
+              {t('حفظ العيادة', 'Save clinic')}
             </button>
           </form>
         </Modal>
       )}
-    </main>
+    </>
   );
 }
 export function SiteManagement({ organizationId }: { organizationId: string }) {

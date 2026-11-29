@@ -12,6 +12,8 @@ type DisplayData = {
     number: number;
     name: string;
     current: boolean;
+    called?: boolean;
+    calledAt?: string | null;
     destination: string;
     room: string;
   }[];
@@ -100,10 +102,18 @@ export default function WaitingDisplay({
       </header>
       <section className="waiting-grid" aria-label="تسلسل المراجعين">
         {items.map((r) => (
-          <article className={'waiting-person' + (r.current ? ' current' : '')} key={r.id}>
+          <article
+            className={'waiting-person' + (r.current ? ' current' : r.called ? ' called' : '')}
+            key={r.id}
+          >
             <strong>{n(r.number)}</strong>
             <div>
               <h2>{r.name}</h2>
+              {r.called && (
+                <p className="waiting-called" key={r.calledAt}>
+                  تم النداء
+                </p>
+              )}
               {combined && (
                 <p>
                   {r.destination}

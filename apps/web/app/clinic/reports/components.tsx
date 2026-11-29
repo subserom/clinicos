@@ -9,6 +9,7 @@ import {
   type ClinicalReport,
   type ReportOptions,
 } from '../../../../../packages/contracts/src/clinic-reports';
+import ReportBarChart from './bar-chart';
 export const defaultFilter = (): ReportFilter =>
   reportQuery.parse({
     from: addDays(baghdadDay(), -6),
@@ -316,36 +317,24 @@ export function ReportTable({
 export function ReportDaily({ report }: { report: ClinicalReport }) {
   const chartValue = (d: ClinicalReport['daily'][number]) =>
     report.activity ? d.visits || 0 : d.received || 0;
-  const max = Math.max(1, ...report.daily.map(chartValue));
   return (
     <Panel title="أداء العيادة خلال الفترة">
-      <figure className="clinic-chart">
-        <svg
-          role="img"
-          aria-label={report.activity ? 'الزيارات المكتملة خلال الفترة' : 'المقبوض خلال الفترة'}
-          viewBox="0 0 500 150"
-        >
-          {report.daily.map((d, i) => (
-            <g key={d.day}>
-              <title>
-                {date(d.day)}:{' '}
-                {report.activity ? num(d.visits || 0) + ' زيارة' : money(d.received || 0)}
-              </title>
-              <rect
-                x={(i * 500) / report.daily.length + 1}
-                y={125 - (chartValue(d) * 110) / max}
-                height={(chartValue(d) * 110) / max}
-                width={Math.max(0.5, 500 / report.daily.length - 2)}
-                rx={3}
-                fill="var(--mint)"
-              />
-            </g>
-          ))}
-        </svg>
-        <figcaption>
-          {date(report.filters.from)} — {date(report.filters.to)}
-        </figcaption>
-      </figure>
+      <ReportBarChart
+        label={report.activity ? 'الزيارات المكتملة خلال الفترة' : 'المقبوض خلال الفترة'}
+        bars={report.daily.map((d) => ({
+          id: d.day,
+          label:
+            date(d.day) +
+            ': ' +
+            (report.activity ? num(chartValue(d)) + ' زيارة' : money(chartValue(d))),
+          value: chartValue(d),
+        }))}
+        caption={
+          <>
+            {date(report.filters.from)} — {date(report.filters.to)}
+          </>
+        }
+      />
       <details>
         <summary>عرض الأرقام اليومية</summary>
         <div className="table-wrap">

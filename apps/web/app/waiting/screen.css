@@ -162,3 +162,24 @@
     font-size: 21px;
   }
 }
+
+.waiting-person.called {
+  border-color: var(--mint);
+}
+.waiting-person .waiting-called {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .waiting-called {
+    animation: waiting-call 850ms ease-out;
+  }
+  @keyframes waiting-call {
+    from {
+      opacity: 0.35;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}

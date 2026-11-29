@@ -1287,3 +1287,48 @@ body .clinic-content:has(.reception-workspace) .clinic-title {
     grid-template-columns: 1fr;
   }
 }
+
+.reception-scroll {
+  max-block-size: min(55vh, 36rem);
+  overflow: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--muted) var(--surface);
+}
+.reception-scroll thead th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+  background: var(--surface);
+}
+.clinic-visit-start-options {
+  margin-block: var(--space-8);
+}
+.clinic-visit-start-options summary {
+  cursor: pointer;
+}
+.work-queue-patient .clinic-actions {
+  margin-block-start: var(--space-4);
+}
+.clinic-notification-entry {
+  position: relative;
+}
+.clinic-notification-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  min-height: 17px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: #a33f3f;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
+.queue-status.status-called {
+  color: var(--ink);
+  background: var(--surface-strong);
+  border: 1px solid var(--green);
+}

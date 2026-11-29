@@ -307,3 +307,15 @@ body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
 body .sidebar {
   height: calc(100svh - 20px);
 }
+
+.workspace-bell-slot:empty {
+  display: none;
+}
+.workspace-bell-slot .clinic-notification-entry,
+body .appearance-circle {
+  width: 34px;
+  height: 34px;
+}
+.workspace-bell-slot .clinic-notification-entry {
+  border-radius: 50%;
+}

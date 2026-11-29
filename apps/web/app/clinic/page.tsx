@@ -1,9 +1,15 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Identity } from '../../../../packages/contracts/src';
-import type { SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
+import {
+  clinicWorkspacePermissions,
+  type SiteDirectory,
+} from '../../../../packages/contracts/src/clinic-sites';
 import ClinicWorkspace from './workspace';
 import ClinicSelector from './sites';
+import ClinicPortfolio from './portfolio';
+import { daySchema } from '../../../../packages/contracts/src/clinic';
+import { z } from 'zod';
 import { identity as getIdentity } from '../components/ui/server-identity';
 export default async function ClinicPage({
   searchParams,
@@ -23,9 +29,7 @@ export default async function ClinicPage({
   const allowed = me.workspaces.filter(
     (w) =>
       (w.system || 'ClinicOS') === system &&
-      w.permissions.some((p) =>
-        ['clinical.manage', 'patients.manage', 'queue.manage', 'finance.manage'].includes(p),
-      ),
+      clinicWorkspacePermissions.some((p) => w.permissions.includes(p)),
   );
   if (!allowed.length)
     return (
@@ -43,8 +47,8 @@ export default async function ClinicPage({
       cache: 'no-store',
       signal: AbortSignal.timeout(10000),
     },
-  );
-  if (!result.ok)
+  ).catch(() => null);
+  if (!result?.ok)
     return (
       <main className="ui-card">
         <h1>تعذّر تحميل العيادات</h1>
@@ -56,6 +60,7 @@ export default async function ClinicPage({
     site = selected?.sites.find((b) => b.id === query.branch);
   if (
     !query.branch &&
+    !query.choose &&
     directory.organizations.length === 1 &&
     directory.organizations[0].mode === 'comprehensive' &&
     directory.organizations[0].sites.length === 1
@@ -72,12 +77,29 @@ export default async function ClinicPage({
         </a>
       </main>
     );
-  if (!selected || !site) return <ClinicSelector directory={directory} />;
+  if (!selected || !site)
+    return directory.organizations.some((org) => org.sites.length) ? (
+      <ClinicPortfolio directory={directory} user={me.user} />
+    ) : (
+      <ClinicSelector directory={directory} />
+    );
+  const entry = z.uuid().safeParse(query.entry);
+  const day = daySchema.safeParse(query.day);
+  const kind =
+    query.kind === 'receipt' || query.kind === 'expense_payment' ? query.kind : undefined;
   return (
     <ClinicWorkspace
       key={site.id}
       identity={{ ...me, workspaces: allowed.filter((w) => w.id === selected!.id) }}
       initialScreen={query.view}
+      initialDay={day.data}
+      initialEntry={entry.data}
+      initialKind={kind}
+      portfolioAvailable={
+        directory.organizations.length > 1 ||
+        selected.sites.length > 1 ||
+        selected.mode === 'separate'
+      }
       selectedSite={{
         organizationId: selected.id,
         branchId: site.id,

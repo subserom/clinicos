@@ -25,7 +25,13 @@ export const splitSitesSchema = z.strictObject({
 export const siteGrantsSchema = z.strictObject({
   version: z.number().int().min(0),
   grants: z
-    .array(z.strictObject({ memberId: z.uuid(), branchIds: z.array(z.uuid()).max(20) }))
+    .array(
+      z.strictObject({
+        memberId: z.uuid(),
+        branchIds: z.array(z.uuid()).max(20),
+        roleId: z.uuid().optional(),
+      }),
+    )
     .max(100),
 });
 export type SiteDirectory = {
@@ -35,6 +41,7 @@ export type SiteDirectory = {
     mode: 'comprehensive' | 'separate' | null;
     version: number;
     canManage: boolean;
+    permissions?: string[];
     sites: {
       id: string;
       name: string;
@@ -43,5 +50,74 @@ export type SiteDirectory = {
       visitors?: number | null;
     }[];
     staff: { id: string; name: string; username: string | null; branchIds: string[] }[];
+  }[];
+};
+
+export const clinicSections = ['sites', 'schedule', 'accounts', 'reports', 'team'] as const;
+export type ClinicSection = (typeof clinicSections)[number];
+export const clinicWorkspacePermissions = [
+  'clinical.manage',
+  'patients.manage',
+  'queue.manage',
+  'finance.manage',
+  'staff.manage',
+] as const;
+export const comparisonMetrics = [
+  'completed',
+  'bookings',
+  'cancelled',
+  'noShow',
+  'newPatients',
+  'returningPatients',
+  'received',
+  'paid',
+  'patientDebt',
+  'net',
+] as const;
+export type ComparisonMetric = (typeof comparisonMetrics)[number];
+export const comparisonPermission = (metric: ComparisonMetric) =>
+  metric === 'bookings' || metric === 'cancelled' || metric === 'noShow'
+    ? 'queue.manage'
+    : metric === 'completed' || metric === 'newPatients' || metric === 'returningPatients'
+      ? 'clinical.manage'
+      : 'finance.manage';
+
+export type ClinicDashboardSite = {
+  id: string;
+  org: string;
+  name: string;
+  organizationName: string;
+  address: string;
+};
+export type ClinicDashboard = {
+  sites: ClinicDashboardSite[];
+  today: (ClinicDashboardSite & {
+    waiting: number | null;
+    bookings: number | null;
+    completed: number | null;
+  })[];
+  schedules: (ClinicDashboardSite & {
+    current: number | null;
+    next: number | null;
+    waiting: number;
+    rows: { id: string; name: string; number: number; time: string | null; status: string }[];
+  })[];
+  accounts: (ClinicDashboardSite & {
+    received: number;
+    paid: number;
+    patientDebt: number;
+    net: number;
+    rows: import('./clinic-reports').CashRow[];
+  })[];
+  comparison: (ClinicDashboardSite & { value: number })[];
+  team: {
+    org: string;
+    id: string;
+    name: string;
+    roleId: string;
+    roleName: string;
+    active: boolean;
+    branchIds: string[];
+    editable: boolean;
   }[];
 };

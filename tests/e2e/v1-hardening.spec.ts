@@ -51,7 +51,7 @@ test('v1 complete synthetic clinic journey, scoped files, late result, receipts,
   await add.getByLabel('اسم العيادة', { exact: true }).fill('عيادة تثبيت صناعية');
   await add.getByLabel('الموقع', { exact: true }).fill('بغداد — موقع صناعي');
   await add.getByRole('button', { name: 'حفظ العيادة', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'مساحة العمل', exact: true })).toBeVisible();
   const me = await (await page.request.get('/api/auth/me')).json();
   const workspace = me.workspaces.find((w: any) => w.id === org!);
   const branch = workspace.branches.find((b: any) => b.clinicActive !== false).id;
@@ -120,10 +120,11 @@ test('v1 complete synthetic clinic journey, scoped files, late result, receipts,
       doctorId: me.user.id,
     });
     await reportGo(page, 'جدول المراجعين');
+    await page.getByText('اختيار خدمة أو قالب للكشف', { exact: true }).click();
     await page
       .getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })
       .selectOption(assignment.id);
-    await page.getByRole('button', { name: 'نداء التالي وبدء الكشف', exact: true }).click();
+    await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
     const form = page.locator('.dynamic-medical-form');
     await form.getByLabel('سبب الزيارة', { exact: true }).fill('مراجعة قلب صناعية');
     await form

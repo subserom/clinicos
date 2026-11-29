@@ -39,6 +39,7 @@ export type QueueRow = {
   visitType?: string;
   bookingNote?: string;
   arrivedAt: string | null;
+  calledAt?: string | null;
   visit: { id: string; completedAt: string | null } | null;
 };
 export type QueueData = {
@@ -205,6 +206,7 @@ export const date = (value: string) =>
 export const statuses: Record<string, string> = {
   booked: 'بانتظار الحضور',
   arrived: 'بانتظار الكشف',
+  called: 'تم النداء',
   in_progress: 'قيد الكشف',
   completed: 'مكتمل',
   cancelled: 'ملغي',
@@ -273,15 +275,15 @@ export function describeError(error: unknown): string {
     'تعذّر الاتصال أو حفظ العملية. لم يتم تأكيد الحفظ؛ حاول مجدداً.'
   );
 }
-export function useLoad<T>(api: Api, path: string, tick: number = 0) {
-  const [loaded, setLoaded] = useState<{ path: string; value: T }>();
+export function useLoad<T>(api: Api, path: string, tick: number = 0, keepKey = path) {
+  const [loaded, setLoaded] = useState<{ path: string; key: string; value: T }>();
   const [error, setError] = useState('');
   useEffect(() => {
     let alive = true;
     setError('');
     void api<T>(path)
       .then((value) => {
-        if (alive) setLoaded({ path, value });
+        if (alive) setLoaded({ path, key: keepKey, value });
       })
       .catch((e) => {
         if (alive) setError(describeError(e));
@@ -289,8 +291,12 @@ export function useLoad<T>(api: Api, path: string, tick: number = 0) {
     return () => {
       alive = false;
     };
-  }, [api, path, tick]);
-  return { value: loaded?.path === path ? loaded.value : undefined, error };
+  }, [api, path, tick, keepKey]);
+  return {
+    value: loaded?.key === keepKey ? loaded.value : undefined,
+    error,
+    loading: loaded?.path !== path && !error,
+  };
 }
 export function Field({
   label,

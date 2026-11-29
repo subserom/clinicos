@@ -95,6 +95,22 @@ export class ClinicalController {
   ) {
     return this.service.queue(r, o, b, d);
   }
+  @Get('work-queue') workQueue(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    return this.service.queue(r, o, b, undefined, true);
+  }
+  @Post('queue/:id/call') callPatient(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.service.callPatient(r, o, b, id, body);
+  }
   @Get('patient-search') patientSearch(
     @Req() r: Request,
     @Param('org') o: string,

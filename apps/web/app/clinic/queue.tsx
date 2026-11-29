@@ -2,7 +2,8 @@
 import { useState } from 'react';
 import { CalendarDays, Clock3, Stethoscope, CircleCheck } from 'lucide-react';
 import OrderAdministration from './order-administration';
-import MedicalFormPicker from './forms/picker';
+import VisitStartOptions from './visit-start-options';
+import { nextPatient } from './visit-actions';
 import BookingForm, { type BookingSelection } from './booking-form';
 import {
   type Actions,
@@ -28,37 +29,46 @@ type Schedule = QueueData & {
 };
 export default function QueuePanel({
   enableDocuments,
+  waitingUrl,
+  initialDay,
+  initialEntry,
   selection,
   clearSelection,
   ...a
 }: Actions & {
   enableDocuments?: boolean;
+  waitingUrl?: string;
+  initialDay?: string;
+  initialEntry?: string;
   selection?: BookingSelection | null;
   clearSelection: () => void;
 }) {
   const [administration, setAdministration] = useState('');
-  const [day, setDay] = useState(baghdadDay()),
+  const [day, setDay] = useState(initialDay || baghdadDay()),
+    [entry, setEntry] = useState(initialEntry),
     [q, setQ] = useState(''),
     [status, setStatus] = useState(''),
     [page, setPage] = useState(1),
     [serviceName, setServiceName] = useState(''),
-    [formAssignmentId, setFormAssignmentId] = useState('');
-  const { value: data, error } = useLoad<Schedule>(
-    a.api,
-    `schedule?day=${day}&q=${encodeURIComponent(q)}${status ? '&status=' + status : ''}&page=${page}`,
-    a.tick,
-  );
+    [formAssignmentId, setFormAssignmentId] = useState<string>();
+  const filters = `schedule?day=${day}&q=${encodeURIComponent(q)}${status ? '&status=' + status : ''}${entry ? `&entry=${entry}` : ''}`;
+  const {
+    value: data,
+    error,
+    loading,
+  } = useLoad<Schedule>(a.api, `${filters}&page=${page}&throughPage=1`, a.tick, filters);
   const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
   const start = (id?: string) =>
     void a.run(async () => {
-      const v = await a.api<Visit>(id ? `queue/${id}/start` : 'call-next', {
-        ...(serviceName ? { serviceName } : {}),
-        ...(formAssignmentId ? { formAssignmentId } : {}),
+      const visit = await nextPatient(a.api, a.can('forms.view') && a.can('forms.use'), {
+        queueId: id,
+        serviceName,
+        formAssignmentId,
       });
-      a.openVisit(v.id);
+      a.openVisit(visit.id);
     });
   const metrics = [
-    ['حجوزات اليوم', data?.summary.bookings, CalendarDays],
+    ['الحجوزات المطابقة', data?.summary.bookings, CalendarDays],
     ['بانتظار الكشف', data?.summary.waiting, Clock3],
     ['قيد الكشف', data?.summary.current, Stethoscope],
     ['زيارات مكتملة', data?.summary.completed, CircleCheck],
@@ -96,7 +106,32 @@ export default function QueuePanel({
           />
         </div>
         <div className="reception-list">
-          <Panel title="قائمة المراجعين" action={<CalendarDays size={22} />}>
+          <Panel
+            title="قائمة المراجعين"
+            action={
+              waitingUrl && (
+                <a
+                  className="button secondary"
+                  href={waitingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  شاشة الانتظار
+                </a>
+              )
+            }
+          >
+            {entry && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  setEntry(undefined);
+                  setPage(1);
+                }}
+              >
+                عرض كل مواعيد اليوم المحدد
+              </button>
+            )}
             <div className="reception-filters">
               <Field
                 label="يوم جدول المراجعين"
@@ -104,6 +139,7 @@ export default function QueuePanel({
                 value={day}
                 onChange={(e) => {
                   setDay(e.target.value || baghdadDay());
+                  setEntry(undefined);
                   setPage(1);
                 }}
               />
@@ -129,6 +165,7 @@ export default function QueuePanel({
                   <option value="">كل الحالات</option>
                   <option value="booked">بانتظار الحضور</option>
                   <option value="arrived">بانتظار الكشف</option>
+                  <option value="called">تم النداء</option>
                   <option value="in_progress">قيد الكشف</option>
                   <option value="completed">مكتمل</option>
                   <option value="cancelled">ملغي</option>
@@ -136,7 +173,37 @@ export default function QueuePanel({
                 </select>
               </label>
             </div>
-            <div className="table-wrap">
+            {a.can('clinical.manage') && (
+              <VisitStartOptions
+                actions={a}
+                serviceName={serviceName}
+                setServiceName={setServiceName}
+                formAssignmentId={formAssignmentId}
+                setFormAssignmentId={setFormAssignmentId}
+              />
+            )}
+            {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
+              <div className="clinic-actions">
+                {data.current?.visit ? (
+                  <button
+                    className="button secondary"
+                    onClick={() => a.openVisit(data.current!.visit!.id)}
+                  >
+                    فتح الكشف الحالي
+                  </button>
+                ) : (
+                  <button className="button secondary" disabled={a.busy} onClick={() => start()}>
+                    بدء كشف التالي
+                  </button>
+                )}
+              </div>
+            )}
+            <div
+              className="table-wrap reception-scroll"
+              role="region"
+              tabIndex={0}
+              aria-label="قائمة المراجعين"
+            >
               <table className="reception-table">
                 <thead>
                   <tr>
@@ -163,7 +230,9 @@ export default function QueuePanel({
                       </td>
                       <td>{row.appointmentTime || 'بالتسلسل'}</td>
                       <td>
-                        <Status value={row.status} />
+                        <Status
+                          value={row.status === 'arrived' && row.calledAt ? 'called' : row.status}
+                        />
                       </td>
                       <td>
                         <div className="clinic-actions">
@@ -187,7 +256,7 @@ export default function QueuePanel({
                                     )
                                   }
                                 >
-                                  تسجيل الحضور
+                                  تسجيل الوصول
                                 </button>
                               )}
                               <details className="reception-more">
@@ -221,6 +290,21 @@ export default function QueuePanel({
                           )}
                           {row.status === 'arrived' && (
                             <>
+                              {day === baghdadDay() && (
+                                <button
+                                  className="button secondary"
+                                  disabled={a.busy}
+                                  onClick={() =>
+                                    void a.run(() =>
+                                      a.api(`queue/${row.id}/call`, {
+                                        previousCalledAt: row.calledAt ?? undefined,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  {row.calledAt ? 'إعادة النداء' : 'نداء'}
+                                </button>
+                              )}
                               <button
                                 className="text-button"
                                 disabled={a.busy}
@@ -266,67 +350,28 @@ export default function QueuePanel({
                 </tbody>
               </table>
             </div>
-            {!data?.rows.length && <Empty />}
+            {data && !data.rows.length && <Empty />}
             <div className="reception-pagination">
-              <span>
+              <span role="status">
                 {data
                   ? `عرض ${num(data.rows.length)} من ${num(data.total)} مراجعاً`
-                  : 'جارٍ تحميل القائمة…'}
+                  : error
+                    ? ''
+                    : 'جارٍ تحميل القائمة…'}
               </span>
-              <div className="pagination">
+              {data && data.page < data.pages && (
                 <button
-                  disabled={!data || data.page <= 1}
-                  onClick={() => setPage((data?.page || 1) - 1)}
+                  className="button secondary"
+                  disabled={loading}
+                  onClick={() => setPage(data.page + 1)}
                 >
-                  السابق
+                  تحميل المزيد
                 </button>
-                <span>
-                  الصفحة {num(data?.page || 1)} من {num(data?.pages || 1)}
-                </span>
-                <button
-                  disabled={!data || data.page >= data.pages}
-                  onClick={() => setPage((data?.page || 1) + 1)}
-                >
-                  التالي
-                </button>
-              </div>
+              )}
             </div>
           </Panel>
         </div>
       </div>
-      {a.can('clinical.manage') && (
-        <Panel title="إدارة الكشف">
-          <p>
-            الحالي: {data?.current?.patient.name || 'لا يوجد كشف جارٍ'} · التالي:{' '}
-            {data?.next?.patient.name || 'لا يوجد مراجع حاضر'}
-          </p>
-          <ServiceChoice actions={a} value={serviceName} setValue={setServiceName} />
-          {a.can('forms.use') && a.can('forms.view') && (
-            <MedicalFormPicker
-              api={a.api}
-              value={formAssignmentId}
-              onChange={setFormAssignmentId}
-            />
-          )}
-          <div className="clinic-actions">
-            <button
-              className="button primary"
-              disabled={a.busy || !!data?.current || !data?.next || day !== baghdadDay()}
-              onClick={() => start()}
-            >
-              نداء التالي وبدء الكشف
-            </button>
-            {data?.current?.visit && (
-              <button
-                className="button secondary"
-                onClick={() => a.openVisit(data.current!.visit!.id)}
-              >
-                فتح الكشف الحالي
-              </button>
-            )}
-          </div>
-        </Panel>
-      )}
       <Panel title="متابعات تنتظر الحجز">
         <p>تصل فترة المتابعة وهوية المريض فقط؛ تفاصيل الكشف تبقى للطبيب.</p>
         {followUps?.map((f) => (
@@ -346,42 +391,5 @@ export default function QueuePanel({
         {!followUps?.length && <Empty />}
       </Panel>
     </div>
-  );
-}
-
-function ServiceChoice({
-  actions: a,
-  value,
-  setValue,
-}: {
-  actions: Actions;
-  value: string;
-  setValue: (v: string) => void;
-}) {
-  const { value: services, error } = useLoad<{ name: string; price?: number }[]>(
-    a.api,
-    'services',
-    a.tick,
-  );
-  return (
-    <>
-      <ErrorBox message={error} />
-      <label className="field clinic-service-choice">
-        <span>الخدمة للزيارة الجديدة</span>
-        <select
-          aria-label="الخدمة للزيارة الجديدة"
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-        >
-          <option value="">الكشف بالأجرة الافتراضية</option>
-          {services?.map((s) => (
-            <option key={s.name} value={s.name}>
-              {s.name}
-              {s.price !== undefined ? ' · ' + s.price + ' د.ع' : ''}
-            </option>
-          ))}
-        </select>
-      </label>
-    </>
   );
 }

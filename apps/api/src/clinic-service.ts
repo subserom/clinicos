@@ -478,7 +478,11 @@ export class ClinicalService {
     const needle = q.q.toLocaleLowerCase();
     const matches = data.rows.filter(
       (row) =>
-        (!q.status || row.status === q.status) &&
+        (!q.entry || row.id === q.entry) &&
+        (!q.status ||
+          (q.status === 'called'
+            ? row.status === 'arrived' && !!row.calledAt
+            : row.status === q.status && (q.status !== 'arrived' || !row.calledAt))) &&
         (!needle ||
           row.patient.name.toLocaleLowerCase().includes(needle) ||
           row.patient.phone.includes(needle) ||
@@ -487,33 +491,31 @@ export class ClinicalService {
     const total = matches.length,
       pages = Math.max(1, Math.ceil(total / 10)),
       page = Math.min(q.page, pages);
-    const todayCounts = await this.db.queueEntry.groupBy({
-      by: ['status'],
-      where: { branchId: branch, day: baghdadDay() },
-      _count: true,
-    });
-    const counts = Object.fromEntries(todayCounts.map((row) => [row.status, row._count]));
+    const metrics = q.throughPage ? matches : data.rows;
     const profile = await this.config(branch);
     return {
       ...data,
-      rows: matches.slice((page - 1) * 10, page * 10),
+      rows: matches.slice(q.throughPage ? 0 : (page - 1) * 10, page * 10),
       total,
       page,
       pages,
       summary: {
-        bookings: todayCounts.reduce((n, r) => n + r._count, 0),
-        waiting: counts.arrived || 0,
-        current: counts.in_progress || 0,
-        completed: counts.completed || 0,
+        bookings: metrics.length,
+        waiting: metrics.filter((r) => r.status === 'arrived').length,
+        current: metrics.filter((r) => r.status === 'in_progress').length,
+        completed: metrics.filter((r) => r.status === 'completed').length,
       },
       hours: { opensAt: profile.opensAt, closesAt: profile.closesAt },
     };
   }
-  async queue(req: Request, org: string, branch: string, day: unknown) {
-    await this.scope(req, org, branch, 'queue.manage');
+  async queue(req: Request, org: string, branch: string, day: unknown, work = false) {
+    await this.scope(req, org, branch, work ? 'clinical.manage' : 'queue.manage');
     const selected = parse(c.daySchema, day || baghdadDay());
     const rows = await this.db.queueEntry.findMany({
-      where: { branchId: branch, day: selected },
+      where: {
+        branchId: branch,
+        ...(work ? { OR: [{ day: selected }, { status: 'in_progress' }] } : { day: selected }),
+      },
       include: { patient: { select: contact }, visit: { select: { id: true, completedAt: true } } },
       orderBy: { number: 'asc' },
     });
@@ -529,9 +531,27 @@ export class ClinicalService {
       rows,
       current: rows.find((r) => r.status === 'in_progress') || null,
       next: waiting[0] || null,
-      nextNumber: (rows.at(-1)?.number || 0) + 1,
+      nextNumber: (rows.filter((row) => row.day === selected).at(-1)?.number || 0) + 1,
       capacity: profile.capacity,
     };
+  }
+  async callPatient(req: Request, org: string, branch: string, id: string, body: unknown) {
+    const actor = await this.scope(req, org, branch, ['queue.manage', 'clinical.manage']);
+    const { previousCalledAt } = parse(c.queueCallSchema, body);
+    parse(z.uuid(), id);
+    return this.locked(branch, async (tx) => {
+      const row = await tx.queueEntry.findFirst({
+        where: { id, branchId: branch, organizationId: org },
+      });
+      if (!row) throw new NotFoundException();
+      if (row.day !== baghdadDay() || row.status !== 'arrived')
+        throw new ConflictException('Patient has not arrived today');
+      if (row.calledAt?.toISOString() !== previousCalledAt) return row;
+      const calledAt = new Date(Math.max(Date.now(), (row.calledAt?.getTime() ?? 0) + 1));
+      const updated = await tx.queueEntry.update({ where: { id }, data: { calledAt } });
+      await audit(tx, org, actor.user.id, 'queue.called', id, { branchId: branch });
+      return updated;
+    });
   }
   async queueStatus(req: Request, org: string, branch: string, id: string, body: unknown) {
     const actor = await this.scope(req, org, branch, 'queue.manage');

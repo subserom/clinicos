@@ -21,17 +21,32 @@ import {
 } from './shared';
 import PrintSheet from './print-sheet';
 import { methods } from '../../../../packages/contracts/src/clinic-reports';
-export default function AccountsPanel(a: Actions & { clinicOS?: boolean }) {
+export default function AccountsPanel({
+  initialEntry,
+  initialKind,
+  initialDay,
+  ...a
+}: Actions & {
+  clinicOS?: boolean;
+  initialEntry?: string;
+  initialKind?: 'receipt' | 'expense_payment';
+  initialDay?: string;
+}) {
+  const [entry, setEntry] = useState(initialEntry);
   const [method, setMethod] = useState('all');
   const [page, setPage] = useState(1);
-  const [tab, setTab] = useState('revenue'),
-    [from, setFrom] = useState(baghdadDay().slice(0, 7) + '-01'),
-    [to, setTo] = useState(baghdadDay()),
+  const [tab, setTab] = useState(initialKind === 'expense_payment' ? 'expenses' : 'revenue'),
+    [from, setFrom] = useState(initialDay || baghdadDay().slice(0, 7) + '-01'),
+    [to, setTo] = useState(initialDay || baghdadDay()),
     [target, setTarget] = useState(''),
     [receipt, setReceipt] = useState<Payment | null>(null);
   const { value: data, error } = useLoad<Finance>(
     a.api,
-    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}${a.clinicOS ? '&method=' + method : ''}`,
+    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}${a.clinicOS ? '&method=' + method : ''}${
+      entry && initialKind
+        ? '&' + (initialKind === 'receipt' ? 'receiptId' : 'expenseId') + '=' + entry
+        : ''
+    }`,
     a.tick,
   );
   const visit = data?.visits.find((v) => v.id === target),
@@ -74,6 +89,11 @@ export default function AccountsPanel(a: Actions & { clinicOS?: boolean }) {
         )}
         <small>التدفق النقدي حسب تاريخ القبض والدفع، والأرصدة إجمالية مستقلة.</small>
       </div>
+      {entry && (
+        <button className="button secondary" onClick={() => setEntry(undefined)}>
+          عرض كل الحركات
+        </button>
+      )}
       <ErrorBox message={error} />
       <div className="clinic-stat-grid">
         {[
@@ -104,6 +124,7 @@ export default function AccountsPanel(a: Actions & { clinicOS?: boolean }) {
               setTab(value);
               setPage(1);
               setTarget('');
+              setEntry(undefined);
             }}
           >
             {label}
@@ -281,6 +302,7 @@ export default function AccountsPanel(a: Actions & { clinicOS?: boolean }) {
                             </button>
                             {e.payments.map((p) => (
                               <small key={p.id}>
+                                {p.id === entry ? 'الحركة المختارة · ' : ''}
                                 {date(p.paidOn)} · {money(p.amount)}
                               </small>
                             ))}

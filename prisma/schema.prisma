@@ -217,6 +217,7 @@ model QueueEntry {
   number Int
   status String @default("booked")
   arrivedAt DateTime?
+  calledAt DateTime?
   appointmentTime String?
   visitType String @default("initial")
   bookingNote String @default("")

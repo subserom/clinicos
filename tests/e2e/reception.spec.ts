@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { provisionTestClient } from './client-fixture';
 import { setTheme } from './theme-helper';
-import { baghdadDay } from '../../packages/config/src/clinic-time';
+import { addDays, baghdadDay } from '../../packages/config/src/clinic-time';
 
 test('reception registers, books, pages ten patients and retains privacy in every theme', async ({
   page,
@@ -57,6 +57,13 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     await page.getByRole('button', { name: 'إغلاق القائمة', exact: true }).click();
   await expect(page.getByRole('button', { name: 'حجز دور', exact: true })).toHaveCount(0);
   await expect(page.locator('.global-theme')).toContainText('موقع بغداد التجريبي');
+  const bell = page.locator('.clinic-notification-entry');
+  await expect(bell).toHaveAccessibleName(/^الإشعارات/);
+  await expect(bell.locator('.clinic-notification-count')).toHaveCount(0);
+  await expect(page.locator('.global-clock span').last()).not.toHaveText('توقيت بغداد');
+  await expect(page.locator('.global-clock span').last()).not.toContainText(/[0-9٠-٩]{4}/);
+  const theme = page.locator('.appearance-toggles');
+  expect((await bell.boundingBox())!.x).toBeLessThan((await theme.boundingBox())!.x);
   const form = page.locator('.reception-booking');
   await form.getByRole('button', { name: 'مريض جديد', exact: true }).click();
   await expect(form.getByLabel('تاريخ الميلاد', { exact: true })).toHaveCount(0);
@@ -107,28 +114,21 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await page.reload();
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(10);
   await expect(page.locator('.reception-pagination')).toContainText('١٢');
-  await page
-    .locator('.reception-pagination')
-    .getByRole('button', { name: 'التالي', exact: true })
-    .click();
-  await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
-  await page
-    .locator('.reception-pagination')
-    .getByRole('button', { name: 'السابق', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'تحميل المزيد', exact: true }).click();
+  await expect(page.locator('.reception-table tbody tr')).toHaveCount(12);
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('arrived');
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
-  await expect(page.locator('.reception-stats')).toContainText('حجوزات اليوم');
+  await expect(page.locator('.reception-stats')).toContainText('الحجوزات المطابقة');
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('');
   await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع جديد اصطناعي');
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(1);
   await page
     .locator('.reception-table')
-    .getByRole('button', { name: 'تسجيل الحضور', exact: true })
+    .getByRole('button', { name: 'تسجيل الوصول', exact: true })
     .click();
   await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الكشف');
   await expect(
-    page.locator('.reception-table').getByRole('button', { name: 'تسجيل الحضور', exact: true }),
+    page.locator('.reception-table').getByRole('button', { name: 'تسجيل الوصول', exact: true }),
   ).toHaveCount(0);
   await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('');
   const booking = page.locator('.reception-booking');
@@ -187,7 +187,14 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     ).status(),
   ).toBe(201);
   const secretary = await reception.newPage();
-  await secretary.goto('/clinic?view=queue');
+  await secretary.goto('/clinic?view=work');
+  await expect(
+    secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
+  ).toBeVisible();
+  await secretary.goto('/clinic');
+  await expect(
+    secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
+  ).toBeVisible();
   await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(10);
   await expect(
     secretary.locator('.clinic-sidebar').getByRole('button', { name: 'التقارير', exact: true }),
@@ -199,6 +206,35 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     ).status(),
   ).toBe(403);
   expect((await reception.request.get(root + '/visits')).status()).toBe(403);
+  const dayFilter = secretary.getByLabel('يوم جدول المراجعين', { exact: true });
+  await dayFilter.fill(addDays(baghdadDay(), 1));
+  await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(0);
+  await expect(secretary.locator('.reception-stats strong').first()).toHaveText('٠');
+  await dayFilter.fill(baghdadDay());
+  for (const name of ['مراجع اصطناعي 0', 'مراجع اصطناعي 1']) {
+    const row = secretary.getByRole('row').filter({ hasText: new RegExp(name + '(?![0-9])') });
+    await row.getByRole('button', { name: 'نداء', exact: true }).click();
+    await expect(row).toContainText('تم النداء');
+  }
+  const popup = secretary.waitForEvent('popup');
+  await secretary.getByRole('link', { name: 'شاشة الانتظار', exact: true }).click();
+  const screen = await popup;
+  await expect(screen.locator('.waiting-person.called')).toHaveCount(2);
+  await page.goto('/clinic');
+  await expect(
+    page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
+  ).toBeVisible();
+  await page
+    .locator('.work-queue-patient')
+    .filter({ hasText: 'مراجع اصطناعي 0' })
+    .getByRole('button', { name: 'بدء الكشف', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'الزيارة الحالية', exact: true })).toBeVisible();
+  await expect(screen.locator('.waiting-person.current')).toContainText('مراجع اصطناعي 0', {
+    timeout: 15000,
+  });
+  await expect(screen.locator('.waiting-person.called')).toContainText('مراجع اصطناعي 1');
+  await screen.close();
   await secretary.screenshot({ path: info.outputPath('secretary-schedule.png'), fullPage: true });
   await reception.close();
 });

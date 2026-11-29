@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { createApp } from '../apps/api/src/app';
 import { ClinicService } from '../apps/api/src/service';
 import { hashPassword } from '../apps/api/src/security';
-import { baghdadDay } from '../packages/config/src/clinic-time';
+import { addDays, baghdadDay } from '../packages/config/src/clinic-time';
 let app: INestApplication, s: ClinicService, admin: string;
 const today = baghdadDay();
 const post = (path: string, cookie: string, body: unknown, method = 'post') =>
@@ -327,4 +327,180 @@ it('adding a separate site preserves old staff grants without implicitly grantin
     cookie = 'clinicos_session=' + (await s.newSession(user.id));
   await get(`organizations/${d.org}/clinic/${first.body.id}/queue`, cookie).expect(200);
   await get(`organizations/${d.org}/clinic/${second.body.id}/queue`, cookie).expect(403);
+});
+
+it('scopes portfolio summaries, schedule, cash export and staff assignments by permission and clinic', async () => {
+  const d = await doctor();
+  const branchIds: string[] = [];
+  for (const [index, name] of ['الناصرية', 'الشطرة', 'عيادة خاصة'].entries()) {
+    const { body } = await post('clinic-sites/' + d.org, d.cookie, {
+      name,
+      address: name,
+      mode: 'separate',
+      version: index,
+    }).expect(201);
+    branchIds.push(body.id);
+    const scope = { organizationId: d.org, branchId: body.id };
+    const patient = await s.db.patient.create({
+      data: { ...scope, fileNumber: 1, name: 'Synthetic ' + name },
+    });
+    const booking = await s.db.queueEntry.create({
+      data: { ...scope, patientId: patient.id, day: today, number: 1, status: 'completed' },
+    });
+    await s.db.queueEntry.create({
+      data: { ...scope, patientId: patient.id, day: today, number: 2, status: 'arrived' },
+    });
+    const visit = await s.db.visit.create({
+      data: {
+        ...scope,
+        patientId: patient.id,
+        queueId: booking.id,
+        doctorId: d.id,
+        doctorName: 'Synthetic',
+        completedAt: new Date(),
+        completedDay: today,
+        fee: 1000,
+      },
+    });
+    await s.db.clinicPayment.create({
+      data: {
+        ...scope,
+        visitId: visit.id,
+        amount: 500 + index,
+        method: 'cash',
+        receivedOn: today,
+        requestKey: randomUUID(),
+      },
+    });
+    const expense = await s.db.clinicExpense.create({
+      data: {
+        ...scope,
+        category: 'other',
+        description: 'Synthetic expense',
+        amount: 100,
+        dueOn: today,
+        requestKey: randomUUID(),
+      },
+    });
+    await s.db.expensePayment.create({
+      data: {
+        ...scope,
+        expenseId: expense.id,
+        amount: 75,
+        paidOn: today,
+        requestKey: randomUUID(),
+      },
+    });
+  }
+
+  const receptionist = await s.db.role.findFirstOrThrow({
+    where: { organizationId: d.org, systemKey: 'receptionist' },
+  });
+  const finance = await s.db.role.create({
+    data: { organizationId: d.org, name: 'Synthetic accountant', permissions: ['finance.manage'] },
+  });
+  const ownerRole = await s.db.role.findFirstOrThrow({
+    where: { organizationId: d.org, systemKey: 'owner' },
+  });
+  async function staff(roleId: string, name: string) {
+    const user = await s.db.user.create({
+      data: { name, passwordHash: await hashPassword('testpass') },
+    });
+    const member = await s.db.membership.create({
+      data: { organizationId: d.org, roleId, userId: user.id },
+    });
+    return { member, cookie: 'clinicos_session=' + (await s.newSession(user.id)) };
+  }
+  const secretary = await staff(receptionist.id, 'Synthetic branch secretary');
+  const accountant = await staff(receptionist.id, 'Synthetic clinic accountant');
+  const grants = 'clinic-sites/' + d.org + '/grants';
+  const assignments = [
+    { memberId: secretary.member.id, branchIds: branchIds.slice(0, 1) },
+    { memberId: accountant.member.id, roleId: finance.id, branchIds: branchIds.slice(0, 2) },
+  ];
+  await post(grants, secretary.cookie, { version: 3, grants: assignments }, 'patch').expect(403);
+  await post(
+    grants,
+    d.cookie,
+    {
+      version: 3,
+      grants: [{ ...assignments[1], roleId: ownerRole.id }],
+    },
+    'patch',
+  ).expect(403);
+  await post(grants, d.cookie, { version: 3, grants: assignments }, 'patch').expect(200);
+
+  const dashboard = 'clinic-sites/dashboard?section=';
+  const period = `&from=${today}&to=${today}`;
+  const [first, second, hidden] = branchIds;
+  const { body: sites } = await get(dashboard + 'sites', secretary.cookie).expect(200);
+  expect(sites.today).toMatchObject([{ id: first, waiting: 1, bookings: 2, completed: 1 }]);
+  const { body: schedule } = await get(dashboard + 'schedule', secretary.cookie).expect(200);
+  expect(schedule.schedules).toMatchObject([{ id: first, waiting: 1, current: null, next: 2 }]);
+  expect(schedule.schedules[0].rows).toHaveLength(2);
+  await get(dashboard + 'schedule&branches=' + second, secretary.cookie).expect(403);
+  await get(dashboard + 'accounts&branches=' + first, secretary.cookie).expect(403);
+  await get(dashboard + 'reports&metric=bookings&branches=' + hidden, secretary.cookie).expect(403);
+  await get(
+    dashboard + 'reports&metric=net&format=csv&branches=' + hidden,
+    accountant.cookie,
+  ).expect(403);
+  await get(dashboard + 'accounts&format=csv&branches=' + hidden, accountant.cookie).expect(403);
+  await get(dashboard + 'schedule&branches=' + first, accountant.cookie).expect(403);
+
+  const independent = await Promise.all(
+    [first, second].map(
+      async (id) =>
+        (
+          await get(
+            `organizations/${d.org}/clinic/${id}/finance?${period.slice(1)}`,
+            accountant.cookie,
+          ).expect(200)
+        ).body,
+    ),
+  );
+  const { body: accounts } = await get(dashboard + 'accounts' + period, accountant.cookie).expect(
+    200,
+  );
+  expect(accounts.accounts.map((row: { id: string }) => row.id)).toEqual([first, second]);
+  for (const [i, summary] of independent.entries()) {
+    const { received, paid, patientDebt, net } = summary;
+    expect(accounts.accounts[i]).toMatchObject({ received, paid, patientDebt, net });
+  }
+  const yesterday = addDays(today, -1);
+  const { body: priorAccounts } = await get(
+    dashboard + `accounts&from=${yesterday}&to=${yesterday}`,
+    accountant.cookie,
+  ).expect(200);
+  expect(priorAccounts.accounts).toMatchObject(
+    independent.map(({ patientDebt }) => ({ received: 0, paid: 0, net: 0, patientDebt, rows: [] })),
+  );
+
+  const { text: csv } = await get(
+    dashboard + 'accounts&format=csv&kind=expense_payment&branches=' + second + period,
+    accountant.cookie,
+  )
+    .expect(200)
+    .expect('Content-Type', /text\/csv/);
+  expect(csv).toContain('الشطرة');
+  expect(csv).toContain('دفع مصروف');
+  expect(csv).not.toMatch(/الناصرية|عيادة خاصة|,قبض,/);
+  const { body: comparison } = await get(
+    dashboard + 'reports&metric=newPatients' + period,
+    d.cookie,
+  ).expect(200);
+  expect(comparison.comparison.map((row: { value: number }) => row.value)).toEqual([1, 1, 1]);
+  const { body: team } = await get(dashboard + 'team', d.cookie).expect(200);
+  expect(team.team).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ id: secretary.member.id, branchIds: [first], active: true }),
+      expect.objectContaining({
+        id: accountant.member.id,
+        branchIds: [first, second],
+        roleId: finance.id,
+      }),
+    ]),
+  );
+  const { body: blockedTeam } = await get(dashboard + 'team', secretary.cookie).expect(200);
+  expect(blockedTeam.team).toEqual([]);
 });

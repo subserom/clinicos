@@ -56,10 +56,18 @@ export default function ClinicWorkspace({
   selectedSite,
   complexReturn,
   initialScreen,
+  initialDay,
+  initialEntry,
+  initialKind,
+  portfolioAvailable,
 }: {
   identity: Identity;
   complexReturn?: string;
   initialScreen?: string;
+  initialDay?: string;
+  initialEntry?: string;
+  initialKind?: 'receipt' | 'expense_payment';
+  portfolioAvailable?: boolean;
   selectedSite?: {
     organizationId: string;
     branchId: string;
@@ -93,9 +101,13 @@ export default function ClinicWorkspace({
     [workspace],
   );
   const [screen, setScreen] = useState<Screen>(
-      (initialScreen === 'visits' && can('clinical.manage')
-        ? 'visits'
-        : sections.find((s) => s.id === initialScreen && can(s.permission))?.id) ||
+      (initialScreen === 'notifications' && can('notifications.access')
+        ? 'notifications'
+        : initialScreen === 'visits' && can('clinical.manage')
+          ? 'visits'
+          : sections.find((s) => s.id === initialScreen && can(s.permission))?.id) ||
+        (workspace.system === 'ClinicOS' && can('clinical.manage') ? 'work' : undefined) ||
+        (workspace.system === 'ClinicOS' && can('queue.manage') ? 'queue' : undefined) ||
         sections.find((s) => can(s.permission))!.id,
     ),
     [tick, setTick] = useState(0),
@@ -119,6 +131,10 @@ export default function ClinicWorkspace({
       clearInterval(poll);
     };
   }, []);
+  useEffect(() => {
+    if (selectedSite && workspace.system === 'ClinicOS')
+      localStorage.setItem('clinicos:last-site:' + identity.user.id, selectedSite.branchId);
+  }, [selectedSite, workspace.system, identity.user.id]);
   const prefix = `/api/organizations/${org}/clinic/${branch}`;
   const api = useCallback<Api>(
     async (path, body, method) => {
@@ -194,11 +210,21 @@ export default function ClinicWorkspace({
       {mobile && (
         <button
           className="clinic-scrim"
-          aria-label="إغلاق القائمة"
+          aria-hidden="true"
+          tabIndex={-1}
           onClick={() => setMobile(false)}
         />
       )}
       <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
+        {mobile && (
+          <button
+            className="icon-button clinic-menu"
+            aria-label="إغلاق القائمة"
+            onClick={() => setMobile(false)}
+          >
+            <X />
+          </button>
+        )}
         <a className="clinic-brand" href="/">
           <SystemIcon system={workspace.system || 'ClinicOS'} />
           {workspace.system || 'ClinicOS'}
@@ -222,7 +248,7 @@ export default function ClinicWorkspace({
               </button>
             ))}
         </nav>
-        {can('queue.manage') && (
+        {can('queue.manage') && screen !== 'queue' && (
           <a
             className="clinic-back"
             target="_blank"
@@ -232,7 +258,7 @@ export default function ClinicWorkspace({
             <Monitor size={20} /> شاشة الانتظار
           </a>
         )}
-        {selectedSite?.mode === 'separate' && (
+        {(portfolioAvailable || selectedSite?.mode === 'separate') && (
           <a
             className="clinic-back"
             aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
@@ -253,7 +279,7 @@ export default function ClinicWorkspace({
             ) : (
               <>
                 <ArrowRight size={20} />
-                <span className="sr-only">اختيار عيادة أخرى</span>
+                <span>اختيار عيادة أخرى</span>
               </>
             )}
           </a>
@@ -278,14 +304,17 @@ export default function ClinicWorkspace({
         </button>
       </aside>
       <div className="clinic-main">
-        <WorkspaceHeading>
-          {branch && can('notifications.access') && (
+        {branch && can('notifications.access') && (
+          <WorkspaceHeading bell>
             <NotificationEntry api={api} tick={tick} open={() => navigate('notifications')} />
-          )}
+          </WorkspaceHeading>
+        )}
+        <WorkspaceHeading>
           <button
             disabled={!ready}
             className="icon-button clinic-menu"
             aria-label="فتح القائمة"
+            aria-expanded={mobile}
             onClick={() => setMobile((v) => !v)}
           >
             {mobile ? <X /> : <Menu />}
@@ -386,6 +415,9 @@ export default function ClinicWorkspace({
                 <QueuePanel
                   {...actions}
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
+                  initialDay={initialScreen === 'queue' ? initialDay : undefined}
+                  initialEntry={initialScreen === 'queue' ? initialEntry : undefined}
+                  waitingUrl={`/waiting?org=${org}&branch=${branch}`}
                   selection={booking}
                   clearSelection={() => setBooking(null)}
                 />
@@ -411,7 +443,13 @@ export default function ClinicWorkspace({
               )}
               {screen === 'visits' && can('clinical.manage') && <VisitsPanel {...actions} />}
               {screen === 'accounts' && can('finance.manage') && (
-                <AccountsPanel {...actions} clinicOS={workspace.system === 'ClinicOS'} />
+                <AccountsPanel
+                  {...actions}
+                  clinicOS={workspace.system === 'ClinicOS'}
+                  initialEntry={initialScreen === 'accounts' ? initialEntry : undefined}
+                  initialKind={initialScreen === 'accounts' ? initialKind : undefined}
+                  initialDay={initialScreen === 'accounts' ? initialDay : undefined}
+                />
               )}
               {screen === 'reports' && can('reports.access') && <ReportsPanel {...actions} />}
               {screen === 'notifications' && can('notifications.access') && (

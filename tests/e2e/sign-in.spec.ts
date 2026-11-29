@@ -89,7 +89,7 @@ test('a provisioned account signs in through the actual reference form and recei
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'مساحة العمل', exact: true })).toBeVisible();
   const cookies = await page.context().cookies();
   expect(cookies.find((c) => c.name === 'clinicos_session')?.httpOnly).toBe(true);
   const me = await (await page.request.get('/api/auth/me')).json();

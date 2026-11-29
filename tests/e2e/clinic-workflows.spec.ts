@@ -103,6 +103,10 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await expect(
     secretary.locator('.clinic-sidebar').getByRole('button', { name: 'مساحة العمل', exact: true }),
   ).toHaveCount(0);
+  await expect(
+    secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
+  ).toBeVisible();
+  await go(secretary, 'المرضى');
   await secretary.getByRole('button', { name: 'تسجيل مريض', exact: true }).click();
   await secretary.getByLabel('اسم المريض', { exact: true }).fill('مريض الدليل التجريبي');
   await secretary.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');

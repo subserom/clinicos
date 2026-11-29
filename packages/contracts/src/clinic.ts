@@ -88,12 +88,17 @@ export const receptionBookingSchema = z
     message: 'Choose an existing patient or register one',
   });
 export const scheduleQuerySchema = z.object({
+  entry: z.uuid().optional(),
   day: daySchema.optional(),
   q: z.string().trim().max(120).default(''),
   status: z
-    .enum(['booked', 'arrived', 'in_progress', 'completed', 'cancelled', 'no_show'])
+    .enum(['booked', 'arrived', 'called', 'in_progress', 'completed', 'cancelled', 'no_show'])
     .optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
+  throughPage: z.literal('1').optional(),
+});
+export const queueCallSchema = z.strictObject({
+  previousCalledAt: z.iso.datetime().optional(),
 });
 export const queueStatusSchema = z.strictObject({
   status: z.enum(['arrived', 'cancelled', 'no_show']),

@@ -106,7 +106,12 @@ for (const system of systems) {
 
     await signIn(page, username, replacement);
     await expect(page).toHaveURL(baseURL + destinations[system]);
-    await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('heading', {
+        name: system === 'ClinicOS' ? 'مساحة العمل' : 'نظرة عامة',
+        exact: true,
+      }),
+    ).toBeVisible();
 
     if (system === 'LabOS') {
       for (const denied of ['/systems/PharmaOS', '/systems/LabOS?specialty=pathology']) {

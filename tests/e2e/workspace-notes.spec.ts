@@ -63,9 +63,13 @@ test('owner compares same-name clinics, exports linked data and opens a private 
     await db.$disconnect();
   }
   await page.goto('/clinic?choose=1');
-  await expect(page.locator('.clinic-portfolio')).toContainText('متابعة العيادات');
-  await expect(page.getByText('١٤ مراجع', { exact: true })).toBeVisible();
-  await expect(page.getByText('لا يوجد مراجعين', { exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'ملخص اليوم', exact: true })).toBeVisible();
+  await expect(
+    page.locator('.portfolio-sites .clinic-card').filter({ hasText: 'المنصور' }),
+  ).toContainText('١٤');
+  await expect(
+    page.locator('.portfolio-sites .clinic-card').filter({ hasText: 'الكرادة' }),
+  ).toContainText('٠');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
@@ -75,15 +79,21 @@ test('owner compares same-name clinics, exports linked data and opens a private 
       fullPage: true,
     });
   }
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  await page.getByRole('button', { name: 'التقارير', exact: true }).click();
+  await page.getByRole('combobox', { name: 'المؤشر', exact: true }).selectOption('bookings');
+  await expect(page.getByRole('img', { name: 'المواعيد المحجوزة', exact: true })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'المنصور' })).toContainText('١٤');
+  await page.goto('/clinic?choose=1');
   await page
-    .locator('.clinic-portfolio')
-    .getByRole('button', { name: 'المراجعون', exact: true })
-    .click();
-  await page
-    .locator('.clinic-portfolio article')
+    .locator('.portfolio-sites .clinic-card')
     .filter({ hasText: 'المنصور' })
-    .getByRole('link', { name: 'فتح التفاصيل في العيادة', exact: true })
+    .getByRole('link', { name: 'فتح العيادة', exact: true })
     .click();
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  await page.getByRole('button', { name: 'المرضى', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'المرضى', level: 1, exact: true })).toBeVisible();
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();

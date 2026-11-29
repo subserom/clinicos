@@ -1,138 +1,196 @@
 'use client';
+
 import { useEffect, useState } from 'react';
-import { baghdadDay } from '../../../../packages/config/src/clinic-time';
-type Row = {
-  id: string;
-  organizationId: string;
-  name: string;
-  address: string;
-  patients: number;
-  bookings: number;
-  completed: number;
-  received: number;
-  expenses: number;
-  completionRate: number;
-  staff: { name: string; username: string; role: string }[];
-};
-const n = (v: number) => new Intl.NumberFormat('ar-IQ').format(v);
-export default function PortfolioPanel() {
-  const [data, setData] = useState<Row[]>([]),
-    [selected, setSelected] = useState<string[] | null>(null),
-    [tab, setTab] = useState('المقارنة'),
-    [error, setError] = useState(''),
-    [from, setFrom] = useState(baghdadDay().slice(0, 7) + '-01'),
-    [to, setTo] = useState(baghdadDay());
+import {
+  Building2,
+  CalendarDays,
+  ChartNoAxesCombined,
+  Users,
+  Wallet,
+  Menu,
+  X,
+  Bell,
+  CircleUser,
+} from 'lucide-react';
+import { SystemIcon } from '../components/ui/system-icon';
+import WorkspaceHeading from '../components/ui/workspace-heading';
+import PasswordChange from '../components/ui/password-change';
+import type { Identity } from '../../../../packages/contracts/src';
+import type { ClinicSection, SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
+import { ErrorBox } from './shared';
+import PortfolioSection from './portfolio-section';
+import { clinicApi, clinicLink, siteLabel, type Translate } from './portfolio-api';
+import './clinic.css';
+import './portfolio.css';
+
+const menu = [
+  { id: 'sites', ar: 'اختيار العيادة', en: 'Choose a clinic', icon: Building2 },
+  { id: 'schedule', ar: 'المواعيد والتسلسل', en: 'Appointments and queue', icon: CalendarDays },
+  { id: 'accounts', ar: 'الحسابات', en: 'Accounts', icon: Wallet },
+  { id: 'reports', ar: 'التقارير', en: 'Reports', icon: ChartNoAxesCombined },
+  { id: 'team', ar: 'الفريق والصلاحيات', en: 'Team and permissions', icon: Users },
+] as const;
+
+export default function ClinicPortfolio({
+  directory,
+  user,
+}: {
+  directory: SiteDirectory;
+  user: Identity['user'];
+}) {
+  const [language, setLanguage] = useState<'ar' | 'en'>('ar');
+  const [ready, setReady] = useState(false);
+  const [mobile, setMobile] = useState(false);
+  const [section, setSection] = useState<ClinicSection | 'security'>('sites');
+  const [last, setLast] = useState('');
+  const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
-    const controller = new AbortController();
-    setError('');
-    fetch(`/api/clinic-portfolio?from=${from}&to=${to}`, {
-      signal: controller.signal,
-      cache: 'no-store',
-    })
-      .then(async (r) => {
-        if (!r.ok) throw Error();
-        setData((await r.json()).rows);
-      })
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError('تعذّر تحميل ملخص العيادات.');
-      });
-    return () => controller.abort();
-  }, [from, to]);
-  const rows = data.filter((r) => selected === null || selected.includes(r.id));
+    setLanguage(localStorage.getItem('clinicos_language') === 'en' ? 'en' : 'ar');
+    setLast(localStorage.getItem('clinicos:last-site:' + user.id) || '');
+    setReady(true);
+  }, [user.id]);
+  useEffect(() => {
+    if (ready) {
+      document.documentElement.lang = language;
+      document.documentElement.dir = language === 'ar' ? 'rtl' : 'ltr';
+      localStorage.setItem('clinicos_language', language);
+    }
+  }, [language, ready]);
+  const t: Translate = (ar, en) => (language === 'ar' ? ar : en);
+  const titles = menu.find((item) => item.id === section);
+  const notificationSites = directory.organizations.flatMap((org) =>
+    org.permissions?.some((p) => ['clinical.manage', 'queue.manage', 'finance.manage'].includes(p))
+      ? org.sites.map((site) => ({ ...site, org: org.id, organizationName: org.name }))
+      : [],
+  );
   return (
-    <aside className="ui-card clinic-portfolio">
-      <h2>متابعة العيادات</h2>
-      <p>ملخص عياداتك المصرّح بها. اختر العيادات والفترة للمقارنة.</p>
-      <div className="portfolio-period">
-        <label>
-          من
-          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
-        </label>
-        <label>
-          إلى
-          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
-        </label>
-      </div>
-      <fieldset>
-        <legend>عيادات المقارنة</legend>
-        {data.map((r) => (
-          <label key={r.id}>
-            <input
-              type="checkbox"
-              checked={selected === null || selected.includes(r.id)}
-              onChange={(e) =>
-                setSelected(
-                  e.target.checked
-                    ? [...(selected ?? data.map((r) => r.id)), r.id]
-                    : (selected ?? data.map((r) => r.id)).filter((id) => id !== r.id),
-                )
-              }
-            />
-            {r.name} — {r.address}
-          </label>
-        ))}
-      </fieldset>
-      <div className="tabs">
-        {['المقارنة', 'الحسابات', 'الموظفون', 'المراجعون'].map((t) => (
-          <button key={t} aria-selected={t === tab} onClick={() => setTab(t)}>
-            {t}
-          </button>
-        ))}
-      </div>
-      {error && <p role="alert">{error}</p>}
-      {!data.length && !error && <p>لا يوجد ملخص متاح حالياً.</p>}
-      {data.length > 0 && !rows.length && <p>اختر عيادة لعرض التفاصيل.</p>}
-      {rows.map((r) => (
-        <article key={r.id}>
-          <h3>{r.name}</h3>
-          <small>{r.address}</small>
-          {tab === 'الحسابات' ? (
-            <p>
-              المقبوض {n(r.received)} د.ع · المصروف {n(r.expenses)} د.ع · الصافي النقدي{' '}
-              {n(r.received - r.expenses)} د.ع
-            </p>
-          ) : tab === 'الموظفون' ? (
-            r.staff.map((s, i) => (
-              <p key={i}>
-                {s.name} —{' '}
-                {(
-                  {
-                    Owner: 'مالك العيادة',
-                    Doctor: 'الطبيب',
-                    Receptionist: 'السكرتير',
-                    Administrator: 'المسؤول',
-                    Auditor: 'مدقق',
-                  } as Record<string, string>
-                )[s.role] || s.role}
-              </p>
-            ))
-          ) : tab === 'المراجعون' ? (
-            <p>
-              {n(r.patients)} ملف مراجع · {n(r.bookings)} حجز ضمن الفترة
-            </p>
-          ) : (
-            <p>
-              {n(r.completed)} زيارة مكتملة · {n(r.completionRate)}٪ من حجوزات الفترة مكتملة ·{' '}
-              {n(r.staff.length)} عضو فريق
-            </p>
-          )}
-          {tab !== 'المقارنة' && (
-            <a
-              className="text-button"
-              href={
-                '/clinic?org=' +
-                r.organizationId +
-                '&branch=' +
-                r.id +
-                '&view=' +
-                (tab === 'الحسابات' ? 'accounts' : tab === 'المراجعون' ? 'patients' : 'settings')
-              }
+    <div
+      inert={!ready}
+      className="clinic-shell clinic-portfolio"
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
+    >
+      {mobile && (
+        <button
+          className="clinic-scrim"
+          aria-label={t('إغلاق القائمة', 'Close menu')}
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
+        <a className="clinic-brand" href="/">
+          <SystemIcon system="ClinicOS" />
+          ClinicOS
+        </a>
+        <nav aria-label={t('العيادات', 'Clinics')}>
+          {menu.map(({ id, ar, en, icon: Icon }) => (
+            <button
+              key={id}
+              className={section === id ? 'active' : ''}
+              aria-current={section === id ? 'page' : undefined}
+              onClick={() => {
+                setSection(id);
+                setMobile(false);
+                window.scrollTo(0, 0);
+              }}
             >
-              {tab === 'الموظفون' ? 'إدارة موظفي العيادة' : 'فتح التفاصيل في العيادة'}
-            </a>
+              <Icon size={19} />
+              {t(ar, en)}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <div className="clinic-main">
+        <WorkspaceHeading>
+          <button
+            className="icon-button clinic-menu"
+            aria-label={t('فتح القائمة', 'Open menu')}
+            aria-expanded={mobile}
+            onClick={() => setMobile((value) => !value)}
+          >
+            {mobile ? <X /> : <Menu />}
+          </button>
+          {notificationSites.length > 0 && (
+            <details className="portfolio-menu">
+              <summary className="button secondary">
+                <Bell size={18} />
+                {t('الإشعارات', 'Notifications')}
+              </summary>
+              <div className="clinic-card">
+                {notificationSites.map((site) => (
+                  <a
+                    className="text-button"
+                    key={site.id}
+                    href={clinicLink(site, { view: 'notifications' })}
+                  >
+                    {siteLabel(site)}
+                  </a>
+                ))}
+              </div>
+            </details>
           )}
-        </article>
-      ))}
-    </aside>
+          <details className="portfolio-menu">
+            <summary className="button secondary">
+              <CircleUser size={18} />
+              {user.name}
+            </summary>
+            <div className="clinic-card">
+              <button
+                className="text-button"
+                onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  setSection('security');
+                }}
+              >
+                {t('إعدادات الحساب', 'Account settings')}
+              </button>
+              <button
+                className="text-button"
+                onClick={(event) => {
+                  event.currentTarget.closest('details')?.removeAttribute('open');
+                  setLanguage(language === 'ar' ? 'en' : 'ar');
+                }}
+              >
+                {t('English', 'العربية')}
+              </button>
+              <button
+                className="text-button"
+                onClick={async () => {
+                  try {
+                    await clinicApi('auth/logout', {});
+                    location.assign('/login');
+                  } catch {
+                    setLogoutError(true);
+                  }
+                }}
+              >
+                {t('تسجيل الخروج', 'Sign out')}
+              </button>
+            </div>
+          </details>
+        </WorkspaceHeading>
+        <main className="clinic-content">
+          <div className="clinic-title">
+            <div>
+              <h1>{titles ? t(titles.ar, titles.en) : t('إعدادات الحساب', 'Account settings')}</h1>
+            </div>
+          </div>
+          <ErrorBox
+            message={logoutError ? t('تعذّر تسجيل الخروج.', 'Sign-out failed.') : undefined}
+          />
+          {section === 'security' ? (
+            <PasswordChange locale={language} />
+          ) : (
+            <PortfolioSection
+              key={section}
+              section={section}
+              directory={directory}
+              last={last}
+              t={t}
+              language={language}
+            />
+          )}
+        </main>
+      </div>
+    </div>
   );
 }

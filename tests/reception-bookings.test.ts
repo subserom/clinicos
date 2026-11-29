@@ -271,4 +271,65 @@ describe('reception bookings', () => {
     const byName = await get(root + '/schedule?q=' + encodeURIComponent('طفل اصطناعي')).expect(200);
     expect(byName.body.total).toBe(1);
   });
+  it('calls multiple arrived patients without creating visits and serializes concurrent starts', async () => {
+    const make = (name: string, day = today, walkIn = true) =>
+      send(root + '/reception-bookings', {
+        ...input(name),
+        booking: { day, walkIn },
+      }).expect(201);
+    const first = (await make('نداء اصطناعي أول')).body;
+    const second = (await make('نداء اصطناعي ثان')).body;
+    const tomorrow = addDays(today, 1);
+    const future = (await make('نداء اصطناعي مستقبلي', tomorrow, false)).body;
+    await send(root + '/queue/' + first.id + '/call', {}, other).expect(403);
+    await send(root + '/queue/' + future.id + '/call', {}).expect(409);
+    const called = await Promise.all([
+      send(root + '/queue/' + first.id + '/call', {}).expect(201),
+      send(root + '/queue/' + first.id + '/call', {}).expect(201),
+      send(root + '/queue/' + second.id + '/call', {}).expect(201),
+    ]);
+    expect(called[0].body.calledAt).toBe(called[1].body.calledAt);
+    expect(called.map((r) => r.body.status)).toEqual(['arrived', 'arrived', 'arrived']);
+    const repeat = { previousCalledAt: called[0].body.calledAt };
+    const recalled = await Promise.all([
+      send(root + '/queue/' + first.id + '/call', repeat).expect(201),
+      send(root + '/queue/' + first.id + '/call', repeat).expect(201),
+    ]);
+    expect(recalled[0].body.calledAt).not.toBe(repeat.previousCalledAt);
+    expect(recalled[1].body.calledAt).toBe(recalled[0].body.calledAt);
+
+    expect(
+      await service.db.visit.count({ where: { queueId: { in: [first.id, second.id] } } }),
+    ).toBe(0);
+    const list = await get(root + '/schedule?status=called&throughPage=1').expect(200);
+    expect(list.body.rows.map((r: { id: string }) => r.id)).toEqual([first.id, second.id]);
+    expect(list.body.summary).toMatchObject({ bookings: 2, waiting: 2, current: 0 });
+    const futureSchedule = await get(root + '/schedule?throughPage=1&day=' + tomorrow).expect(200);
+    expect(futureSchedule.body.summary).toEqual({
+      bookings: 1,
+      waiting: 0,
+      current: 0,
+      completed: 0,
+    });
+    await send(root + '/queue/' + first.id + '/start', {}).expect(403);
+    const starts = await Promise.all([
+      send(root + '/queue/' + first.id + '/start', {}, owner),
+      send(root + '/queue/' + second.id + '/start', {}, owner),
+    ]);
+    expect(starts.map((r) => r.status).sort()).toEqual([201, 409]);
+    expect(
+      await service.db.visit.count({ where: { queueId: { in: [first.id, second.id] } } }),
+    ).toBe(1);
+    const display = await get(
+      '/api/organizations/' + org + '/waiting-display?branch=' + branch,
+    ).expect(200);
+    expect(
+      display.body.rows.filter((r: { id: string }) => [first.id, second.id].includes(r.id)),
+    ).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ current: true, called: false }),
+        expect.objectContaining({ current: false, called: true }),
+      ]),
+    );
+  });
 });

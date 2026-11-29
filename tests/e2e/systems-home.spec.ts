@@ -111,7 +111,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
     }
     await expect(
       page.getByRole('heading', {
-        name: 'نظرة عامة',
+        name: system === 'ClinicOS' ? 'مساحة العمل' : 'نظرة عامة',
         exact: true,
       }),
     ).toBeVisible();

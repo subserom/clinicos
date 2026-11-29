@@ -1,6 +1,8 @@
 import {
   Controller,
   Get,
+  Query,
+  Res,
   Post,
   Patch,
   Req,
@@ -11,7 +13,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
 import { authenticate } from './security';
@@ -19,14 +21,20 @@ import { tenantAccess } from './system-access';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import {
   addSiteSchema,
+  clinicWorkspacePermissions,
   splitSitesSchema,
   siteGrantsSchema,
   type SiteDirectory,
 } from '../../../packages/contracts/src/clinic-sites';
 import type { Prisma } from '@prisma/client';
+import { ClinicalService } from './clinic-service';
+import { clinicDashboard } from './clinic-site-dashboard';
 @Controller('api/clinic-sites')
 export class ClinicSitesController {
-  constructor(@Inject(ClinicService) readonly foundation: ClinicService) {}
+  constructor(
+    @Inject(ClinicService) readonly foundation: ClinicService,
+    @Inject(ClinicalService) readonly clinical: ClinicalService,
+  ) {}
   get db() {
     return this.foundation.db;
   }
@@ -46,7 +54,7 @@ export class ClinicSitesController {
       throw new ForbiddenException();
     return user;
   }
-  @Get() async directory(@Req() req: Request): Promise<SiteDirectory> {
+  private async memberships(req: Request) {
     const user = await authenticate(this.db, req),
       members = await this.db.membership.findMany({
         where: { userId: user.id, active: true, organization: { system: 'ClinicOS' } },
@@ -59,19 +67,33 @@ export class ClinicSitesController {
         },
         orderBy: { createdAt: 'asc' },
       });
-    const organizations: SiteDirectory['organizations'] = [];
+    const allowed = [];
     for (const m of members) {
       try {
         await tenantAccess(this.db, m.organizationId);
-      } catch {
-        continue;
+      } catch (error) {
+        if (error instanceof ForbiddenException) continue;
+        throw error;
       }
-      if (
-        !m.role.permissions.some((p) =>
-          ['clinical.manage', 'patients.manage', 'queue.manage', 'finance.manage'].includes(p),
-        )
-      )
-        continue;
+      if (clinicWorkspacePermissions.some((p) => m.role.permissions.includes(p))) allowed.push(m);
+    }
+    return allowed;
+  }
+  @Get('dashboard') async dashboard(
+    @Req() req: Request,
+    @Query() query: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const data = await clinicDashboard(this.clinical, req, await this.memberships(req), query);
+    if (typeof data === 'string') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', 'attachment; filename="clinicos-clinics.csv"');
+    }
+    return data;
+  }
+  @Get() async directory(@Req() req: Request): Promise<SiteDirectory> {
+    const organizations: SiteDirectory['organizations'] = [];
+    for (const m of await this.memberships(req)) {
       const canManage = m.role.systemKey === 'owner';
       const sites = await Promise.all(
         m.organization.branches
@@ -79,26 +101,28 @@ export class ClinicSitesController {
           .map(async (b) => {
             let waiting: number | null = null,
               visitors: number | null = null;
-            try {
-              waiting = await this.db.queueEntry.count({
-                where: {
-                  branchId: b.id,
-                  organizationId: m.organizationId,
-                  day: baghdadDay(),
-                  status: 'arrived',
-                },
-              });
-            } catch {}
-            try {
-              visitors = await this.db.queueEntry.count({
-                where: {
-                  branchId: b.id,
-                  organizationId: m.organizationId,
-                  day: baghdadDay(),
-                  status: { notIn: ['cancelled', 'no_show'] },
-                },
-              });
-            } catch {}
+            if (m.role.permissions.includes('queue.manage'))
+              try {
+                waiting = await this.db.queueEntry.count({
+                  where: {
+                    branchId: b.id,
+                    organizationId: m.organizationId,
+                    day: baghdadDay(),
+                    status: 'arrived',
+                  },
+                });
+              } catch {}
+            if (m.role.permissions.includes('queue.manage'))
+              try {
+                visitors = await this.db.queueEntry.count({
+                  where: {
+                    branchId: b.id,
+                    organizationId: m.organizationId,
+                    day: baghdadDay(),
+                    status: { notIn: ['cancelled', 'no_show'] },
+                  },
+                });
+              } catch {}
             return { id: b.id, name: b.name, address: b.address, waiting, visitors };
           }),
       );
@@ -117,6 +141,7 @@ export class ClinicSitesController {
         mode: m.organization.clinicMode as 'comprehensive' | 'separate' | null,
         version: m.organization.clinicVersion,
         canManage,
+        permissions: m.role.permissions,
         sites,
         staff: staff.map((s) => ({
           id: s.id,
@@ -269,7 +294,14 @@ export class ClinicSitesController {
           grant.branchIds.some((b) => !branches.some((s) => s.id === b))
         )
           throw new ForbiddenException();
-        await tx.membership.update({ where: { id: m.id }, data: { organizationWide: false } });
+        const role = grant.roleId
+          ? await tx.role.findFirst({ where: { id: grant.roleId, organizationId: id } })
+          : m.role;
+        if (!role || role.systemKey === 'owner') throw new ForbiddenException();
+        await tx.membership.update({
+          where: { id: m.id },
+          data: { organizationWide: false, roleId: role.id },
+        });
         await tx.membershipBranch.deleteMany({ where: { membershipId: m.id } });
         await tx.membershipBranch.createMany({
           data: [...new Set(grant.branchIds)].map((branchId) => ({
