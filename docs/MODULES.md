@@ -1,5 +1,7 @@
 # Module registry and dependencies
 
+The historical first-increment table below records the original foundation scope. The [clinic workflow increment](CLINIC_WORKFLOWS.md) now implements operational patients, day/number bookings and queue, medical visits/prescriptions, receipts/expenses/payroll, consumable inventory, clinic dashboard and basic private attachments in the existing application. Lab, imaging, retail pharmacy, subscriptions, notifications and the patient portal remain planned.
+
 | #   | Module                     | Dependencies                                                                            | First increment status |
 | --- | -------------------------- | --------------------------------------------------------------------------------------- | ---------------------- |
 | 01  | Dashboard                  | Identity, tenancy, authorization                                                        | Foundation only        |

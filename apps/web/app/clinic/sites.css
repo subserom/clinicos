@@ -1,0 +1,130 @@
+.clinic-picker {
+  min-height: 100svh;
+  background: var(--bg);
+  padding: 32px 5vw 70px;
+  color: var(--ink);
+}
+.clinic-picker header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  max-width: 1300px;
+  margin: auto;
+}
+.clinic-picker a:not(.ui-button) {
+  color: inherit;
+}
+.picker-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  font-size: var(--type-h1);
+  font-weight: 750;
+  text-decoration: none;
+  direction: ltr;
+}
+.picker-intro {
+  text-align: center;
+  margin: 60px auto 40px;
+}
+.picker-intro h1 {
+  font-size: var(--type-h1);
+}
+.picker-intro p {
+  font-size: var(--type-body);
+}
+.picker-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  max-width: 1200px;
+  margin: auto;
+}
+.picker-grid.empty {
+  grid-template-columns: minmax(0, 340px);
+  justify-content: center;
+  padding-top: 6vh;
+}
+.add-clinic {
+  min-height: 270px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+}
+.add-clinic {
+  background: var(--surface);
+  border: 2px dashed var(--border);
+  color: var(--ink);
+  font-size: var(--type-h2);
+  font-weight: 700;
+}
+.clinic-mode {
+  display: grid !important;
+  gap: 14px;
+}
+.clinic-mode label {
+  display: flex !important;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 15px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.clinic-mode label:has(input:checked) {
+  background: var(--surface);
+  border-color: var(--green);
+}
+.clinic-mode small {
+  display: block;
+  font-size: var(--type-small);
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.9;
+  margin-top: 7px;
+}
+.site-management {
+  margin-block: 24px;
+}
+.site-management p {
+  margin-bottom: 16px;
+  line-height: 1.9;
+}
+.site-management h3 {
+  margin-block: 18px;
+}
+@media (max-width: 900px) {
+  .picker-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .clinic-picker {
+    padding: 24px 20px 65px;
+  }
+  .picker-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .picker-intro {
+    margin-top: 40px;
+  }
+  .picker-brand {
+    font-size: var(--type-h2);
+  }
+}
+.clinic-site-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: var(--type-body);
+  min-width: 0;
+}
+.clinic-site-heading small {
+  color: var(--muted);
+  font-size: var(--type-small);
+  overflow-wrap: anywhere;
+}

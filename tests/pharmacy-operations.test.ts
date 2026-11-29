@@ -1,0 +1,398 @@
+import { beforeAll, afterAll, it, expect, vi } from 'vitest';
+import request from 'supertest';
+import { randomUUID } from 'node:crypto';
+import type { INestApplication } from '@nestjs/common';
+import { createApp } from '../apps/api/src/app';
+import { ClinicService, createOrganization } from '../apps/api/src/service';
+import { hashPassword } from '../apps/api/src/security';
+import { requireTestDatabaseURL } from './test-database';
+import { baghdadDay, addDays } from '../packages/config/src/clinic-time';
+let app: INestApplication, s: ClinicService;
+const today = baghdadDay();
+beforeAll(async () => {
+  vi.stubEnv('DATABASE_URL', requireTestDatabaseURL());
+  vi.stubEnv('APP_ORIGIN', 'http://localhost:3000');
+  vi.stubEnv('COOKIE_SECURE', 'false');
+  vi.stubEnv('NODE_ENV', 'test');
+  app = await createApp();
+  s = app.get(ClinicService);
+});
+afterAll(async () => {
+  await app?.close();
+  vi.unstubAllEnvs();
+});
+async function fixture() {
+  const user = await s.db.user.create({
+      data: {
+        name: 'Synthetic pharmacy operator',
+        username: 'ph-ops-' + randomUUID(),
+        passwordHash: await hashPassword('testpass'),
+      },
+    }),
+    org = await s.db.$transaction((tx) =>
+      createOrganization(tx, user.id, 'Synthetic pharmacy', 'Synthetic branch'),
+    );
+  await s.db.organization.update({ where: { id: org.id }, data: { system: 'PharmaOS' } });
+  const branch = await s.db.branch.findFirstOrThrow({ where: { organizationId: org.id } }),
+    cookie = 'clinicos_session=' + (await s.newSession(user.id));
+  const call = (method: string, path: string, body?: unknown, targetBranch = branch.id) =>
+    (request(app.getHttpServer()) as any)
+      [method]('/api/specialist/PharmaOS/' + targetBranch + path)
+      .set('Cookie', cookie)
+      .set('Origin', 'http://localhost:3000')
+      .set('X-Clinicos-CSRF', '1')
+      .send(body);
+  const p = (
+    await call('post', '/products', {
+      name: 'Synthetic medicine',
+      barcode: randomUUID(),
+      unit: 'حبة',
+      price: 100,
+      units: [{ label: 'شريط', factor: 10, price: 900 }],
+      lowThreshold: 5,
+    }).expect(201)
+  ).body;
+  const supplier = (
+      await call('post', '/contacts', { name: 'Synthetic supplier', kind: 'supplier' }).expect(201)
+    ).body,
+    customer = (
+      await call('post', '/contacts', { name: 'Synthetic customer', kind: 'customer' }).expect(201)
+    ).body;
+  const buying = {
+    contactId: supplier.id,
+    day: today,
+    paid: 0,
+    method: 'cash',
+    requestKey: randomUUID(),
+    lines: [
+      {
+        productId: p.id,
+        unit: 'شريط',
+        version: 0,
+        batch: 'SYNTHETIC-01',
+        expiresOn: addDays(today, 40),
+        quantity: 10,
+        unitCost: 50,
+      },
+    ],
+  };
+  const purchased = (await call('post', '/purchases', buying).expect(201)).body;
+  const sale = async (quantity = 2, paid = 1800) =>
+    (
+      await call('post', '/sales', {
+        contactId: customer.id,
+        requestKey: randomUUID(),
+        paid,
+        method: 'cash',
+        lines: [{ productId: p.id, version: 0, unit: 'شريط', quantity }],
+      }).expect(201)
+    ).body;
+  const ops = async () =>
+    (
+      await call(
+        'get',
+        '/operations?' + new URLSearchParams({ from: today, to: today, method: 'all' }),
+      ).expect(200)
+    ).body;
+  return { user, org, branch, call, p, buying, purchased, sale, ops };
+}
+it('converts explicit units, snapshots actual FEFO cost, and refuses changed configurations', async () => {
+  const f = await fixture();
+  const sold = await f.sale();
+  expect(sold.total).toBe(1800);
+  expect(sold.lines[0]).toMatchObject({ factor: 10, baseQuantity: 20, unit: 'شريط' });
+  expect(JSON.stringify(sold)).not.toContain('allocations');
+  const line = await s.db.pharmacyInvoiceLine.findFirstOrThrow({ where: { invoiceId: sold.id } });
+  expect(line.cost).toBe(1000);
+  expect(
+    (await s.db.pharmacyBatch.findFirstOrThrow({ where: { branchId: f.branch.id } })).quantity,
+  ).toBe(80);
+  await f
+    .call('patch', '/operations/products/' + f.p.id, {
+      name: f.p.name,
+      barcode: f.p.barcode,
+      unit: 'حبة',
+      price: 120,
+      units: [],
+      lowThreshold: 5,
+      version: 0,
+      active: true,
+    })
+    .expect(200);
+  await f
+    .call('post', '/sales', {
+      requestKey: randomUUID(),
+      paid: 120,
+      lines: [{ productId: f.p.id, version: 0, quantity: 1 }],
+    })
+    .expect(409);
+  const summary = (await f.ops()).summary;
+  expect(summary.profit).toBe(800);
+  expect(summary.costOfGoods).toBe(1000);
+});
+it('keeps originals immutable and serializes partial returns and cash refunds without duplicate effects', async () => {
+  const f = await fixture(),
+    sold = await f.sale(),
+    line = (await f.ops()).lines.find((l: any) => l.invoiceId === sold.id);
+  const body = {
+    invoiceId: sold.id,
+    requestKey: randomUUID(),
+    reason: 'Synthetic partial return',
+    day: today,
+    method: 'cash',
+    refunded: 900,
+    disposition: 'restock',
+    lines: [{ lineId: line.id, quantity: 1 }],
+  };
+  await f.call('post', '/operations/returns', { ...body, refunded: 0 }).expect(400);
+  const responses = await Promise.all([
+    f.call('post', '/operations/returns', body),
+    f.call('post', '/operations/returns', body),
+  ]);
+  expect(responses.map((r) => r.status)).toEqual([201, 201]);
+  expect(responses[0].body.id).toBe(responses[1].body.id);
+  expect(
+    (await s.db.pharmacyBatch.findFirstOrThrow({ where: { branchId: f.branch.id } })).quantity,
+  ).toBe(90);
+  expect((await s.db.systemInvoice.findUniqueOrThrow({ where: { id: sold.id } })).total).toBe(1800);
+  const result = await f.ops();
+  expect(result.summary).toMatchObject({
+    netSales: 900,
+    costOfGoods: 500,
+    profit: 400,
+    refundOut: 900,
+  });
+  await f
+    .call('post', '/operations/returns', {
+      ...body,
+      requestKey: randomUUID(),
+      lines: [{ lineId: line.id, quantity: 2 }],
+    })
+    .expect(409);
+  await expect(
+    s.db.pharmacyReturn.update({ where: { id: responses[0].body.id }, data: { total: 1 } }),
+  ).rejects.toThrow();
+});
+it('reduces credit balances and supports supplier returns while rejecting unavailable batches atomically', async () => {
+  const f = await fixture(),
+    sold = await f.sale(2, 0),
+    ops = await f.ops(),
+    line = ops.lines.find((l: any) => l.invoiceId === sold.id),
+    buyLine = ops.lines.find((l: any) => l.invoiceId === f.purchased.id);
+  const returning = {
+    invoiceId: sold.id,
+    requestKey: randomUUID(),
+    reason: 'Synthetic credit return',
+    day: today,
+    method: 'cash',
+    refunded: 0,
+    lines: [{ lineId: line.id, quantity: 1 }],
+  };
+  await f.call('post', '/operations/returns', returning).expect(201);
+  await f
+    .call('post', '/invoices/' + sold.id + '/receipts', {
+      amount: 901,
+      day: today,
+      requestKey: randomUUID(),
+    })
+    .expect(400);
+  await f
+    .call('post', '/invoices/' + sold.id + '/receipts', {
+      amount: 900,
+      day: today,
+      method: 'card',
+      requestKey: randomUUID(),
+    })
+    .expect(201);
+  const refund = {
+    ...returning,
+    requestKey: randomUUID(),
+    invoiceId: f.purchased.id,
+    lines: [{ lineId: buyLine.id, quantity: 10 }],
+  };
+  await f.call('post', '/operations/returns', refund).expect(409);
+  refund.lines[0].quantity = 1;
+  await f.call('post', '/operations/returns', refund).expect(201);
+  expect(
+    (await s.db.pharmacyBatch.findFirstOrThrow({ where: { branchId: f.branch.id } })).quantity,
+  ).toBe(80);
+});
+it('applies stocktakes atomically, refuses stale counts, and archives products without erasing history', async () => {
+  const f = await fixture(),
+    batch = await s.db.pharmacyBatch.findFirstOrThrow({ where: { branchId: f.branch.id } });
+  const count = {
+    requestKey: randomUUID(),
+    reason: 'Synthetic counted inventory',
+    lines: [{ batchId: batch.id, expected: 100, counted: 95 }],
+  };
+  await f.call('post', '/operations/counts', count).expect(201);
+  await f.call('post', '/operations/counts', count).expect(201);
+  await f
+    .call('post', '/operations/counts', {
+      ...count,
+      requestKey: randomUUID(),
+      lines: [{ batchId: batch.id, expected: 100, counted: 80 }],
+    })
+    .expect(409);
+  expect((await s.db.pharmacyBatch.findUniqueOrThrow({ where: { id: batch.id } })).quantity).toBe(
+    95,
+  );
+  await f
+    .call('patch', '/operations/products/' + f.p.id, {
+      name: f.p.name,
+      barcode: f.p.barcode,
+      unit: 'حبة',
+      price: 100,
+      units: [],
+      lowThreshold: 5,
+      version: 0,
+      active: false,
+    })
+    .expect(200);
+  await f
+    .call('post', '/sales', {
+      requestKey: randomUUID(),
+      paid: 100,
+      lines: [{ productId: f.p.id, quantity: 1 }],
+    })
+    .expect(409);
+  expect(
+    await s.db.pharmacyMovement.count({ where: { branchId: f.branch.id, kind: 'count' } }),
+  ).toBe(1);
+});
+it('records actual partial expense payments and freezes cash-shift reconciliations', async () => {
+  const f = await fixture(),
+    shift = (
+      await f
+        .call('post', '/operations/shifts', { requestKey: randomUUID(), openingCash: 1000 })
+        .expect(201)
+    ).body;
+  await f.sale();
+  const expense = (
+    await f
+      .call('post', '/operations/expenses', {
+        requestKey: randomUUID(),
+        description: 'Synthetic rent expense',
+        category: 'rent',
+        amount: 500,
+        dueOn: today,
+      })
+      .expect(201)
+  ).body;
+  const payment = { requestKey: randomUUID(), amount: 200, paidOn: today, method: 'cash' };
+  await f.call('post', '/operations/expenses/' + expense.id + '/payments', payment).expect(201);
+  await f.call('post', '/operations/expenses/' + expense.id + '/payments', payment).expect(201);
+  await f
+    .call('post', '/operations/expenses/' + expense.id + '/payments', {
+      ...payment,
+      requestKey: randomUUID(),
+      amount: 301,
+    })
+    .expect(409);
+  expect((await f.ops()).summary).toMatchObject({
+    expenses: 500,
+    expensesPaid: 200,
+    profit: 300,
+    netCash: 1600,
+  });
+  await f
+    .call('post', '/operations/shifts/' + shift.id + '/close', { countedCash: 2500, note: '' })
+    .expect(400);
+  const close = { countedCash: 2600, note: '' };
+  await f.call('post', '/operations/shifts/' + shift.id + '/close', close).expect(201);
+  await f.call('post', '/operations/shifts/' + shift.id + '/close', close).expect(201);
+  await f
+    .call('post', '/operations/shifts/' + shift.id + '/close', { ...close, countedCash: 2601 })
+    .expect(409);
+  expect((await f.ops()).shifts[0]).toMatchObject({
+    expectedCash: 2600,
+    countedCash: 2600,
+    difference: 0,
+  });
+  const card = (
+    await f
+      .call('get', '/operations?' + new URLSearchParams({ from: today, to: today, method: 'card' }))
+      .expect(200)
+  ).body;
+  expect(card.summary).toMatchObject({ expensesPaid: 0, received: 0, profit: 300 });
+});
+it('does not invent historical cost or allow tenant/branch/cashier access to costs and adjustments', async () => {
+  const f = await fixture(),
+    other = await fixture();
+  await s.db.systemInvoice.create({
+    data: {
+      organizationId: f.org.id,
+      branchId: f.branch.id,
+      kind: 'sale',
+      reference: 'SYNTHETIC-LEGACY',
+      total: 100,
+      day: today,
+      lines: [{ name: 'Legacy item', quantity: 1, price: 100 }],
+      requestKey: randomUUID(),
+      requestHash: 'synthetic',
+    },
+  });
+  expect((await f.ops()).summary).toMatchObject({ profit: null, unvaluedInvoices: 1 });
+  await other
+    .call('get', '/operations?from=' + today + '&to=' + today, undefined, f.branch.id)
+    .expect(403);
+  const role = await s.db.role.create({
+    data: {
+      organizationId: f.org.id,
+      name: 'Synthetic cashier',
+      permissions: ['workspace.view', 'pharmacy.sell'],
+    },
+  });
+  await s.db.membership.update({
+    where: { organizationId_userId: { organizationId: f.org.id, userId: f.user.id } },
+    data: { roleId: role.id },
+  });
+  const data = await f.ops();
+  expect(data.summary).toBeNull();
+  expect(data.lines).toEqual([]);
+  expect(data.movements).toEqual([]);
+  expect(data.expenses).toEqual([]);
+  await f.call('post', '/operations/counts', {}).expect(403);
+  await f.call('post', '/operations/returns', {}).expect(403);
+  const sibling = await s.db.branch.create({
+    data: { organizationId: f.org.id, name: 'Synthetic unauthorized sibling' },
+  });
+  await s.db.membership.update({
+    where: { organizationId_userId: { organizationId: f.org.id, userId: f.user.id } },
+    data: { organizationWide: false },
+  });
+  await f
+    .call('get', '/operations?from=' + today + '&to=' + today, undefined, sibling.id)
+    .expect(403);
+});
+
+it('retains every authorized open cash shift beyond the bounded closed history', async () => {
+  const f = await fixture(),
+    opened = (
+      await f
+        .call('post', '/operations/shifts', { requestKey: randomUUID(), openingCash: 50 })
+        .expect(201)
+    ).body;
+  await s.db.pharmacyShift.createMany({
+    data: Array.from({ length: 101 }, () => ({
+      organizationId: f.org.id,
+      branchId: f.branch.id,
+      userId: f.user.id,
+      openingCash: 0,
+      expectedCash: 0,
+      countedCash: 0,
+      difference: 0,
+      closedAt: new Date(),
+      requestKey: randomUUID(),
+    })),
+  });
+  const ops = await f.ops();
+  expect(ops.shifts.filter((v: any) => v.closedAt)).toHaveLength(100);
+  expect(ops.shifts.find((v: any) => v.id === opened.id)).toMatchObject({
+    closedAt: null,
+    expectedCash: 50,
+  });
+  await f
+    .call('post', '/operations/shifts/' + opened.id + '/close', { countedCash: 50, note: '' })
+    .expect(201);
+});

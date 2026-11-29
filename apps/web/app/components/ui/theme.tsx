@@ -1,0 +1,72 @@
+'use client';
+import { useEffect, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { Sun, Moon, Layers } from 'lucide-react';
+type Theme = 'light' | 'dark' | 'glass' | 'glass-dark' | 'system';
+export default function ThemeSwitch({ label = 'اختيار مظهر الواجهة' }: { label?: string } = {}) {
+  const complex = usePathname()?.startsWith('/complex');
+  const [theme, setTheme] = useState<Theme>('system'),
+    [ready, setReady] = useState(false),
+    [deviceDark, setDeviceDark] = useState(false);
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const sync = () => {
+      let value: Theme = complex ? 'glass' : 'system';
+      try {
+        const saved = localStorage.getItem('clinicos-theme');
+        if (['light', 'dark', 'glass', 'glass-dark', 'system'].includes(saved || ''))
+          value = saved as Theme;
+      } catch {}
+      setTheme(value);
+      setDeviceDark(media.matches);
+      document.documentElement.dataset.theme =
+        value === 'system' ? (media.matches ? 'dark' : 'light') : value;
+    };
+    sync();
+    setReady(true);
+    media.addEventListener('change', sync);
+    window.addEventListener('storage', sync);
+    window.addEventListener('clinicos-theme-change', sync);
+    return () => {
+      media.removeEventListener('change', sync);
+      window.removeEventListener('storage', sync);
+      window.removeEventListener('clinicos-theme-change', sync);
+    };
+  }, [complex]);
+  const dark = theme === 'dark' || theme === 'glass-dark' || (theme === 'system' && deviceDark),
+    glass = theme === 'glass' || theme === 'glass-dark';
+  const choose = (value: Theme) => {
+    setTheme(value);
+    document.documentElement.dataset.theme = value;
+    try {
+      localStorage.setItem('clinicos-theme', value);
+    } catch {}
+    window.dispatchEvent(new Event('clinicos-theme-change'));
+  };
+  return (
+    <div className="theme-control appearance-toggles" role="group" aria-label={label}>
+      <button
+        type="button"
+        className="appearance-circle"
+        aria-label="الوضع الداكن"
+        aria-pressed={dark}
+        title={dark ? 'تفعيل المظهر الفاتح' : 'تفعيل المظهر الداكن'}
+        disabled={!ready}
+        onClick={() => choose(glass ? (dark ? 'glass' : 'glass-dark') : dark ? 'light' : 'dark')}
+      >
+        {dark ? <Sun size={21} /> : <Moon size={21} />}
+      </button>
+      <button
+        type="button"
+        className="appearance-circle"
+        aria-label="التأثير الزجاجي"
+        aria-pressed={glass}
+        title={glass ? 'إيقاف التأثير الزجاجي' : 'تفعيل التأثير الزجاجي'}
+        disabled={!ready}
+        onClick={() => choose(glass ? (dark ? 'dark' : 'light') : dark ? 'glass-dark' : 'glass')}
+      >
+        <Layers size={21} />
+      </button>
+    </div>
+  );
+}

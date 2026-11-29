@@ -1,0 +1,16 @@
+export const contact = {
+  id: true,
+  fileNumber: true,
+  name: true,
+  phone: true,
+  birthDate: true,
+  ageValue: true,
+  ageUnit: true,
+  ageRecordedOn: true,
+  maritalStatus: true,
+  occupation: true,
+  registrationNotes: true,
+  sex: true,
+  address: true,
+  createdAt: true,
+} as const;

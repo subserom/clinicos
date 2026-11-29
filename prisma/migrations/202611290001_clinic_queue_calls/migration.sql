@@ -1,0 +1,1 @@
+ALTER TABLE "QueueEntry" ADD COLUMN "calledAt" TIMESTAMP(3);

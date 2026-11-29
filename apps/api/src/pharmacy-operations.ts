@@ -1,0 +1,486 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Patch,
+  Req,
+  Param,
+  Query,
+  Body,
+  Inject,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { SpecialistController } from './specialist-controller';
+import { ClinicService, parse, audit } from './service';
+import { digest } from './security';
+import { activeShift, bounded, checkUnits, invoiceReturns, stockMovement } from './pharmacy-core';
+import { expectedShiftCash, pharmacySummary } from './pharmacy-finance';
+import * as c from '../../../packages/contracts/src/pharmacy-operations';
+import { baghdadDay } from '../../../packages/config/src/clinic-time';
+const allocations = z.array(
+  z.strictObject({
+    batchId: z.uuid(),
+    quantity: z.number().int().positive(),
+    unitCost: z.number().int().nonnegative(),
+  }),
+);
+@Controller('api/specialist/PharmaOS/:branch/operations')
+export class PharmacyOperationsController {
+  private access: SpecialistController;
+  constructor(@Inject(ClinicService) foundation: ClinicService) {
+    this.access = new SpecialistController(foundation);
+  }
+  private async actor(r: Request, b: string, permission?: string) {
+    const s = await this.access.scope(r, 'PharmaOS', b, undefined);
+    if (permission) this.access.require(s, permission);
+    return s;
+  }
+  @Get() async data(@Req() r: Request, @Param('branch') b: string, @Query() query: unknown) {
+    const s = await this.actor(r, b),
+      q = parse(c.operationsQuery, query),
+      manage = s.can('pharmacy.manage'),
+      finance = s.can('finance.manage');
+    if (!manage && !finance && !s.can('pharmacy.sell')) throw new ForbiddenException();
+    return this.access.db.$transaction(
+      async (tx) => {
+        const scope = { organizationId: s.organizationId, branchId: b },
+          invoices = await tx.systemInvoice.findMany({
+            where: {
+              ...scope,
+              ...(!finance && !s.can('pharmacy.sell') ? { kind: 'purchase' } : {}),
+            },
+            select: { id: true },
+          }),
+          invoiceId = { in: invoices.map((i) => i.id) },
+          lines = manage
+            ? await tx.pharmacyInvoiceLine.findMany({ where: { ...scope, invoiceId } })
+            : [],
+          returns =
+            manage || finance
+              ? await tx.pharmacyReturn.findMany({
+                  where: { ...scope, invoiceId },
+                  orderBy: { createdAt: 'desc' },
+                })
+              : [];
+        const shiftScope = { ...scope, ...(finance ? {} : { userId: s.user.id }) };
+        const openShifts = await tx.pharmacyShift.findMany({
+          where: { ...shiftScope, closedAt: null },
+          orderBy: { openedAt: 'desc' },
+        });
+        const closedShifts = await tx.pharmacyShift.findMany({
+          where: { ...shiftScope, closedAt: { not: null } },
+          orderBy: { closedAt: 'desc' },
+          take: 100,
+        });
+        const shifts = [...openShifts, ...closedShifts];
+        const expenses = finance
+            ? await tx.systemExpense.findMany({
+                where: { ...scope, specialty: null },
+                orderBy: { createdAt: 'desc' },
+              })
+            : [],
+          payments = finance
+            ? await tx.systemExpensePayment.findMany({
+                where: { ...scope, expenseId: { in: expenses.map((e) => e.id) } },
+              })
+            : [];
+        return {
+          lines: lines.map((l) => ({
+            id: l.id,
+            invoiceId: l.invoiceId,
+            productId: l.productId,
+            quantity: l.quantity,
+            unitLabel: l.unitLabel,
+            factor: l.factor,
+            unitPrice: l.unitPrice,
+            returned: returns
+              .filter((v) => v.invoiceId === l.invoiceId)
+              .flatMap((v) => v.lines as { lineId: string; quantity: number }[])
+              .filter((v) => v.lineId === l.id)
+              .reduce((n, v) => n + v.quantity, 0),
+          })),
+          returns: returns.map(({ id, invoiceId, total, refunded, day, reason }) => ({
+            id,
+            invoiceId,
+            total,
+            refunded,
+            day,
+            reason,
+          })),
+          movements: manage
+            ? await tx.pharmacyMovement.findMany({
+                where: scope,
+                orderBy: { createdAt: 'desc' },
+                take: 500,
+              })
+            : [],
+          shifts: await Promise.all(
+            shifts.map(async (v) => ({ ...v, expectedCash: await expectedShiftCash(tx, s, v.id) })),
+          ),
+          expenses: expenses.map((e) => ({
+            ...e,
+            payments: payments.filter((p) => p.expenseId === e.id),
+          })),
+          summary: finance ? await pharmacySummary(tx, s, q) : null,
+        };
+      },
+      { isolationLevel: 'RepeatableRead', timeout: 30000 },
+    );
+  }
+  @Patch('products/:id') async product(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage'),
+      v = parse(c.productUpdate, body);
+    parse(z.uuid(), id);
+    checkUnits(v);
+    return this.access.locked(b, async (tx) => {
+      const old = await tx.pharmacyProduct.findFirst({
+        where: { id, organizationId: s.organizationId, branchId: b },
+      });
+      if (!old) throw new NotFoundException();
+      if (old.version !== v.version) throw new ConflictException('STALE_VERSION');
+      if (old.unit !== v.unit)
+        throw new ConflictException(
+          'لا يمكن تغيير وحدة المخزون الأساسية؛ أضف وحدات أكبر بمعامل تحويل واضح.',
+        );
+      const { version, ...data } = v;
+      const saved = await tx.pharmacyProduct.update({
+        where: { id },
+        data: { ...data, version: { increment: 1 } },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.product.updated', id, { branchId: b });
+      return saved;
+    });
+  }
+  @Post('counts') async count(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage'),
+      v = parse(c.inventoryCount, body),
+      hash = digest(JSON.stringify(v));
+    return this.access.locked(b, async (tx) => {
+      const prior = await tx.pharmacyCount.findUnique({
+        where: { branchId_requestKey: { branchId: b, requestKey: v.requestKey } },
+      });
+      if (prior) {
+        if (prior.requestHash !== hash) throw new ConflictException();
+        return { id: prior.id };
+      }
+      const id = randomUUID();
+      for (const l of v.lines) {
+        const batch = await tx.pharmacyBatch.findFirst({
+          where: { id: l.batchId, organizationId: s.organizationId, branchId: b },
+        });
+        if (!batch) throw new NotFoundException();
+        if (batch.quantity !== l.expected)
+          throw new ConflictException('تغيّر رصيد التشغيلة؛ أعد التحميل قبل التسوية.');
+        if (l.counted !== l.expected)
+          await stockMovement(tx, s, batch, l.counted - l.expected, 'count', v.reason, id);
+      }
+      await tx.pharmacyCount.create({
+        data: {
+          id,
+          organizationId: s.organizationId,
+          branchId: b,
+          reason: v.reason,
+          lines: v.lines,
+          actorId: s.user.id,
+          requestKey: v.requestKey,
+          requestHash: hash,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.inventory.counted', id, {
+        branchId: b,
+      });
+      return { id };
+    });
+  }
+  @Post('returns') async refund(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage'),
+      v = parse(c.returnSchema, body),
+      hash = digest(JSON.stringify(v));
+    return this.access.locked(b, async (tx) => {
+      const prior = await tx.pharmacyReturn.findUnique({
+        where: { branchId_requestKey: { branchId: b, requestKey: v.requestKey } },
+      });
+      if (prior) {
+        if (prior.kind === 'sale' && !s.can('pharmacy.sell') && !s.can('finance.manage'))
+          throw new ForbiddenException();
+        if (prior.requestHash !== hash) throw new ConflictException();
+        return { id: prior.id, total: prior.total, refunded: prior.refunded };
+      }
+      const invoice = await tx.systemInvoice.findFirst({
+        where: {
+          id: v.invoiceId,
+          organizationId: s.organizationId,
+          branchId: b,
+          kind: { in: ['sale', 'purchase'] },
+        },
+        include: { receipts: true },
+      });
+      if (!invoice) throw new NotFoundException();
+      if (invoice.kind === 'sale' && !s.can('pharmacy.sell') && !s.can('finance.manage'))
+        throw new ForbiddenException();
+      if (v.day > baghdadDay() || v.day < invoice.day)
+        throw new BadRequestException('Invalid return date');
+      const existing = await tx.pharmacyReturn.findMany({
+          where: { organizationId: s.organizationId, branchId: b, invoiceId: invoice.id },
+        }),
+        recorded = existing.flatMap((v) => v.lines as { lineId: string; quantity: number }[]),
+        id = randomUUID();
+      let total = 0,
+        recoveredCost = 0;
+      for (const l of v.lines) {
+        const line = await tx.pharmacyInvoiceLine.findFirst({
+          where: {
+            id: l.lineId,
+            invoiceId: invoice.id,
+            organizationId: s.organizationId,
+            branchId: b,
+          },
+        });
+        if (!line)
+          throw new BadRequestException(
+            'الفاتورة القديمة لا تحتوي تخصيص تشغيلات موثقاً؛ لا يمكن تخمين مرتجعها.',
+          );
+        const returned = recorded
+          .filter((v) => v.lineId === l.lineId)
+          .reduce((n, v) => n + v.quantity, 0);
+        if (returned + l.quantity > line.quantity)
+          throw new ConflictException('Return exceeds original quantity');
+        total = bounded(total + bounded(l.quantity * line.unitPrice));
+        let skip = returned * line.factor,
+          remaining = l.quantity * line.factor;
+        for (const allocation of parse(allocations, line.allocations)) {
+          const offset = Math.min(skip, allocation.quantity);
+          skip -= offset;
+          const quantity = Math.min(remaining, allocation.quantity - offset);
+          if (!quantity) continue;
+          const batch = await tx.pharmacyBatch.findFirst({
+            where: {
+              id: allocation.batchId,
+              productId: line.productId,
+              organizationId: s.organizationId,
+              branchId: b,
+            },
+          });
+          if (!batch) throw new NotFoundException();
+          const delta =
+            invoice.kind === 'purchase' ? -quantity : v.disposition === 'restock' ? quantity : 0;
+          await stockMovement(
+            tx,
+            s,
+            batch,
+            delta,
+            invoice.kind === 'purchase' ? 'purchase_return' : 'sale_return',
+            v.reason,
+            id,
+          );
+          if (invoice.kind === 'sale' && v.disposition === 'restock')
+            recoveredCost = bounded(recoveredCost + quantity * allocation.unitCost);
+          remaining -= quantity;
+        }
+        if (remaining) throw new ConflictException('Stored batch allocation is incomplete');
+      }
+      const oldTotal = existing.reduce((n, v) => n + v.total, 0),
+        oldRefunded = existing.reduce((n, v) => n + v.refunded, 0),
+        paid = invoice.receipts.reduce((n, v) => n + v.amount, 0) - oldRefunded,
+        newTotal = invoice.total - oldTotal - total,
+        minRefund = Math.max(0, paid - newTotal),
+        maxRefund = Math.min(total, paid);
+      if (newTotal < 0 || v.refunded < minRefund || v.refunded > maxRefund)
+        throw new BadRequestException(
+          'المبلغ المسترد لا يطابق الرصيد: يجب تسوية الزيادة المقبوضة مع عدم رد أكثر من المدفوع.',
+        );
+      const saved = await tx.pharmacyReturn.create({
+        data: {
+          id,
+          organizationId: s.organizationId,
+          branchId: b,
+          invoiceId: invoice.id,
+          kind: invoice.kind,
+          total,
+          refunded: v.refunded,
+          recoveredCost,
+          disposition: v.disposition,
+          day: v.day,
+          method: v.method,
+          reason: v.reason,
+          lines: v.lines,
+          actorId: s.user.id,
+          shiftId: await activeShift(tx, s, v.method, v.day),
+          requestKey: v.requestKey,
+          requestHash: hash,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.return.recorded', id, { branchId: b });
+      return { id: saved.id, total: saved.total, refunded: saved.refunded };
+    });
+  }
+  @Post('shifts') async open(@Req() r: Request, @Param('branch') b: string, @Body() body: unknown) {
+    const s = await this.actor(r, b, 'pharmacy.sell'),
+      v = parse(c.shiftOpen, body);
+    return this.access.locked(b, async (tx) => {
+      const old = await tx.pharmacyShift.findUnique({
+        where: { branchId_requestKey: { branchId: b, requestKey: v.requestKey } },
+      });
+      if (old) {
+        if (old.userId !== s.user.id || old.openingCash !== v.openingCash)
+          throw new ConflictException();
+        return old;
+      }
+      if (
+        await tx.pharmacyShift.findFirst({
+          where: { branchId: b, userId: s.user.id, closedAt: null },
+        })
+      )
+        throw new ConflictException('لديك وردية مفتوحة.');
+      const row = await tx.pharmacyShift.create({
+        data: {
+          organizationId: s.organizationId,
+          branchId: b,
+          userId: s.user.id,
+          openingCash: v.openingCash,
+          requestKey: v.requestKey,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.shift.opened', row.id, {
+        branchId: b,
+      });
+      return row;
+    });
+  }
+  @Post('shifts/:id/close') async close(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b),
+      v = parse(c.shiftClose, body);
+    parse(z.uuid(), id);
+    if (!s.can('pharmacy.sell') && !s.can('finance.manage')) throw new ForbiddenException();
+    return this.access.locked(b, async (tx) => {
+      const row = await tx.pharmacyShift.findFirst({
+        where: { id, organizationId: s.organizationId, branchId: b },
+      });
+      if (!row) throw new NotFoundException();
+      if (row.userId !== s.user.id && !s.can('finance.manage')) throw new ForbiddenException();
+      if (row.closedAt) {
+        if (row.countedCash !== v.countedCash || row.note !== v.note) throw new ConflictException();
+        return row;
+      }
+      const expectedCash = await expectedShiftCash(tx, s, id),
+        difference = v.countedCash - expectedCash;
+      if (!Number.isSafeInteger(expectedCash) || Math.abs(expectedCash) > 1000000000)
+        throw new BadRequestException('Shift amount exceeds supported limit');
+      if (difference !== 0 && v.note.length < 3)
+        throw new BadRequestException('اكتب سبب فرق الصندوق.');
+      const saved = await tx.pharmacyShift.update({
+        where: { id },
+        data: {
+          closedAt: new Date(),
+          expectedCash,
+          countedCash: v.countedCash,
+          difference,
+          note: v.note,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.shift.closed', id, { branchId: b });
+      return saved;
+    });
+  }
+  @Post('expenses') async expense(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'finance.manage'),
+      v = parse(c.systemExpense, body),
+      hash = digest(JSON.stringify(v));
+    return this.access.locked(b, async (tx) => {
+      const old = await tx.systemExpense.findUnique({
+        where: { branchId_requestKey: { branchId: b, requestKey: v.requestKey } },
+      });
+      if (old) {
+        if (old.requestHash !== hash) throw new ConflictException();
+        return old;
+      }
+      const row = await tx.systemExpense.create({
+        data: {
+          ...v,
+          organizationId: s.organizationId,
+          branchId: b,
+          actorId: s.user.id,
+          requestHash: hash,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.expense.created', row.id, {
+        branchId: b,
+      });
+      return row;
+    });
+  }
+  @Post('expenses/:id/payments') async expensePayment(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'finance.manage'),
+      v = parse(c.expensePayment, body),
+      hash = digest(JSON.stringify({ id, ...v }));
+    parse(z.uuid(), id);
+    if (v.paidOn > baghdadDay()) throw new BadRequestException('Future payment date');
+    return this.access.locked(b, async (tx) => {
+      const old = await tx.systemExpensePayment.findUnique({
+        where: { branchId_requestKey: { branchId: b, requestKey: v.requestKey } },
+      });
+      if (old) {
+        if (old.requestHash !== hash) throw new ConflictException();
+        return old;
+      }
+      const expense = await tx.systemExpense.findFirst({
+        where: { id, organizationId: s.organizationId, branchId: b, specialty: null },
+      });
+      if (!expense) throw new NotFoundException();
+      const paid = await tx.systemExpensePayment.aggregate({
+        where: { expenseId: id, branchId: b },
+        _sum: { amount: true },
+      });
+      if (v.amount > expense.amount - (paid._sum.amount || 0))
+        throw new ConflictException('Payment exceeds balance');
+      const row = await tx.systemExpensePayment.create({
+        data: {
+          ...v,
+          organizationId: s.organizationId,
+          branchId: b,
+          expenseId: id,
+          actorId: s.user.id,
+          shiftId: await activeShift(tx, s, v.method, v.paidOn),
+          requestHash: hash,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.expense.paid', row.id, {
+        branchId: b,
+      });
+      return row;
+    });
+  }
+}

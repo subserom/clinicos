@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { Request } from 'express';
+import { systemAccess } from './system-access';
+import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { z } from 'zod';
 import * as contract from '../../../packages/contracts/src';
 import { authenticate, authorize, digest, hashPassword, token, verifyPassword } from './security';
@@ -30,14 +32,25 @@ export function audit(
   actorId: string,
   action: string,
   targetId: string,
+  context: { branchId?: string; outcome?: 'success' | 'failure' | 'denied' } = {},
 ) {
-  return tx.auditLog.create({ data: { organizationId, actorId, action, targetId } });
+  return tx.auditLog.create({
+    data: {
+      organizationId,
+      actorId,
+      action,
+      targetId,
+      branchId: context.branchId,
+      outcome: context.outcome || 'success',
+    },
+  });
 }
 export async function createOrganization(
   tx: Prisma.TransactionClient,
   userId: string,
   name: string,
   branchName: string,
+  actorId: string = userId,
 ) {
   const organization = await tx.organization.create({ data: { name } });
   const organizationId = organization.id;
@@ -46,9 +59,37 @@ export async function createOrganization(
     {
       name: 'Administrator',
       systemKey: 'admin',
-      permissions: contract.permissions.filter((p) => p !== 'roles.manage'),
+      permissions: contract.permissions.filter(
+        (p) =>
+          !p.startsWith('forms.') &&
+          !p.startsWith('prescriptions.') &&
+          !p.startsWith('orders.') &&
+          !p.startsWith('clinical.mental.') &&
+          !['roles.manage', 'clinical.manage', 'finance.manage'].includes(p),
+      ),
     },
-    { name: 'Receptionist', systemKey: 'receptionist', permissions: ['workspace.view'] },
+    {
+      name: 'Receptionist',
+      systemKey: 'receptionist',
+      permissions: ['workspace.view', 'patients.manage', 'queue.manage', 'orders.dispatch'],
+    },
+    {
+      name: 'Doctor',
+      systemKey: 'doctor',
+      permissions: [
+        'workspace.view',
+        'patients.manage',
+        'queue.manage',
+        'clinical.manage',
+        'forms.view',
+        'forms.use',
+        'prescriptions.manage',
+        'orders.manage',
+        'orders.dispatch',
+        'finance.manage',
+        'settings.manage',
+      ],
+    },
     { name: 'Auditor', systemKey: 'auditor', permissions: ['workspace.view', 'audit.view'] },
   ];
   for (const role of roles) await tx.role.create({ data: { ...role, organizationId } });
@@ -59,7 +100,7 @@ export async function createOrganization(
     data: { organizationId, userId, roleId: owner.id, organizationWide: true },
   });
   await tx.branch.create({ data: { organizationId, name: branchName } });
-  await audit(tx, organizationId, userId, 'organization.created', organizationId);
+  await audit(tx, organizationId, actorId, 'organization.created', organizationId);
   return organization;
 }
 
@@ -84,12 +125,46 @@ export class ClinicService {
     });
     return raw;
   }
+  async changePassword(req: Request, body: unknown) {
+    const user = await authenticate(this.db, req);
+    if (user.developerDemoKey) throw new ForbiddenException();
+    const input = parse(
+      z.strictObject({
+        currentPassword: contract.passwordSchema,
+        newPassword: contract.passwordSchema,
+      }),
+      body,
+    );
+    if (!(await verifyPassword(input.currentPassword, user.passwordHash)))
+      throw new UnauthorizedException();
+    if (input.currentPassword === input.newPassword)
+      throw new BadRequestException('Choose a different password');
+    const passwordHash = await hashPassword(input.newPassword);
+    await this.db.$transaction(async (tx) => {
+      const changed = await tx.user.updateMany({
+        where: { id: user.id, passwordHash: user.passwordHash },
+        data: { passwordHash, mustChangePassword: false },
+      });
+      if (changed.count !== 1) throw new ConflictException();
+      await tx.session.deleteMany({ where: { userId: user.id } });
+      await tx.platformEvent.create({
+        data: {
+          actorId: user.id,
+          actorName: user.name,
+          action: 'password.changed',
+          before: Prisma.JsonNull,
+          after: { sessionsRevoked: true },
+        },
+      });
+    });
+    return { ok: true };
+  }
   async register(body: unknown) {
     const input = parse(contract.registerSchema, body);
     const passwordHash = await hashPassword(input.password);
     const user = await this.db.$transaction(async (tx) => {
       const user = await tx.user.create({
-        data: { name: input.name, email: input.email, passwordHash },
+        data: { name: input.name, username: input.username, passwordHash },
       });
       await createOrganization(tx, user.id, input.organizationName, input.branchName);
       return user;
@@ -108,6 +183,7 @@ export class ClinicService {
         update: {},
         create: {
           email,
+          username: 'developer_demo',
           name: 'مطوّر تجريبي',
           passwordHash,
           platformAdmin: true,
@@ -129,15 +205,24 @@ export class ClinicService {
     });
   }
   async login(body: unknown) {
-    const input = parse(contract.loginSchema, body);
-    const user = await this.db.user.findUnique({ where: { email: input.email } });
+    const input = parse(
+      contract.loginSchema.extend({
+        system: systemSchema.optional(),
+        specialty: z.enum(labSpecialties).optional(),
+      }),
+      body,
+    );
+    const user = await this.db.user.findUnique({ where: { username: input.username } });
     // Equal-cost dummy scrypt for unknown accounts.
     const valid = await verifyPassword(
       input.password,
       user?.passwordHash || `scrypt$00000000000000000000000000000000$${'00'.repeat(64)}`,
     );
-    if (!user || !valid || user.developerDemoKey)
+    if (!user || !user.active || !valid || user.developerDemoKey)
       throw new UnauthorizedException('Invalid credentials');
+    if (input.system && !user.platformAdmin && !user.mustChangePassword)
+      await systemAccess(this.db, user.id, input.system, input.specialty);
+    await this.db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
     return this.newSession(user.id);
   }
   async signup(body: unknown) {
@@ -145,7 +230,7 @@ export class ClinicService {
     const user = await this.db.user.create({
       data: {
         name: input.name,
-        email: input.email,
+        username: input.username,
         passwordHash: await hashPassword(input.password),
       },
     });
@@ -168,10 +253,20 @@ export class ClinicService {
       orderBy: { createdAt: 'asc' },
     });
     return {
-      user: { id: user.id, name: user.name, email: user.email, platformAdmin: user.platformAdmin },
+      user: {
+        id: user.id,
+        name: user.name,
+        username: user.username || '',
+        email: user.email,
+        platformAdmin: user.platformAdmin,
+        mustChangePassword: user.mustChangePassword,
+      },
       workspaces: memberships.map((m) => ({
         id: m.organizationId,
         name: m.organization.name,
+        system: m.organization.system,
+        clinicMode: m.organization.clinicMode as 'comprehensive' | 'separate' | null,
+        roleKey: m.role.systemKey,
         timezone: m.organization.timezone,
         currency: m.organization.currency,
         locale: m.organization.locale,
@@ -179,13 +274,17 @@ export class ClinicService {
         permissions: m.role.permissions,
         organizationWide: m.organizationWide,
         branches: m.organization.branches
-          .filter((b) => m.organizationWide || m.branches.some((g) => g.branchId === b.id))
+          .filter(
+            (b) =>
+              b.clinicActive && (m.organizationWide || m.branches.some((g) => g.branchId === b.id)),
+          )
           .map((b) => ({ id: b.id, name: b.name, address: b.address })),
       })),
     };
   }
   async organization(req: Request, body: unknown) {
     const user = await authenticate(this.db, req);
+    if (!user.platformAdmin) throw new ForbiddenException();
     const input = parse(contract.organizationSchema, body);
     return this.db.$transaction((tx) =>
       createOrganization(tx, user.id, input.name, input.branchName),
@@ -208,9 +307,28 @@ export class ClinicService {
         },
         orderBy: { createdAt: 'asc' },
       });
+    const organization = await this.db.organization.findUniqueOrThrow({ where: { id } });
+    if (organization.system === 'ClinicOS')
+      throw new ForbiddenException({
+        code: 'USE_CLINIC_SITES',
+        message: 'Use clinic location management',
+      });
     const input = parse(contract.branchSchema, body);
     return this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Organization" WHERE id=${id}::uuid FOR UPDATE`;
+      if (await tx.branch.findFirst({ where: { organizationId: id, name: input.name } }))
+        throw new ConflictException();
       const branch = await tx.branch.create({ data: { ...input, organizationId: id } });
+      if ((await tx.organization.findUniqueOrThrow({ where: { id } })).system === 'ClinicOS+')
+        await tx.complexDestination.create({
+          data: {
+            organizationId: id,
+            branchId: branch.id,
+            name: branch.name,
+            kind: 'doctor',
+            room: branch.address,
+          },
+        });
       await audit(tx, id, user.id, 'branch.created', branch.id);
       return branch;
     });
@@ -278,7 +396,7 @@ export class ClinicService {
         active: true,
         organizationWide: true,
         role: { select: { name: true, systemKey: true } },
-        user: { select: { name: true, email: true } },
+        user: { select: { name: true, username: true } },
         branches: { select: { branchId: true } },
       },
       skip: (pagination.page - 1) * 50,
@@ -344,7 +462,9 @@ export class ClinicService {
       const invitation = await tx.invitation.findUnique({ where: { tokenHash: digest(raw) } });
       if (
         !invitation ||
-        invitation.email !== user.email ||
+        !(invitation.username
+          ? invitation.username === user.username
+          : invitation.email && user.email && invitation.email === user.email) ||
         invitation.acceptedAt ||
         invitation.expiresAt <= new Date()
       )
@@ -403,6 +523,65 @@ export class ClinicService {
       orderBy: { createdAt: 'desc' },
       skip: (pagination.page - 1) * 50,
       take: 50,
+    });
+  }
+  async platformClients(req: Request, page: unknown) {
+    const actor = await authenticate(this.db, req);
+    if (!actor.platformAdmin) throw new ForbiddenException();
+    const pagination = parse(contract.pageSchema, { page });
+    return this.db.organization.findMany({
+      select: {
+        id: true,
+        name: true,
+        clientType: true,
+        specialty: true,
+        createdAt: true,
+        ownerAccount: { select: { name: true, username: true } },
+        _count: { select: { branches: true, memberships: true } },
+      },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 50,
+      skip: (pagination.page - 1) * 50,
+    });
+  }
+  async provisionClient(req: Request, body: unknown) {
+    const actor = await authenticate(this.db, req);
+    if (!actor.platformAdmin) throw new ForbiddenException();
+    const input = parse(contract.provisionClientSchema, body);
+    const passwordHash = await hashPassword(input.password);
+    return this.db.$transaction(async (tx) => {
+      const owner = await tx.user.create({
+        data: {
+          name: input.accountName,
+          username: input.username,
+          passwordHash,
+          platformAdmin: false,
+        },
+      });
+      const organization = await createOrganization(
+        tx,
+        owner.id,
+        input.organizationName,
+        input.branchName,
+        actor.id,
+      );
+      await tx.organization.update({
+        where: { id: organization.id },
+        data: {
+          system: input.clientType === 'medical_complex' ? 'ClinicOS+' : 'ClinicOS',
+          clientType: input.clientType,
+          specialty: input.clientType === 'doctor' ? input.specialty : null,
+          ownerAccountId: owner.id,
+        },
+      });
+      await audit(tx, organization.id, actor.id, 'client.provisioned', owner.id);
+      return {
+        id: organization.id,
+        name: organization.name,
+        clientType: input.clientType,
+        specialty: input.clientType === 'doctor' ? input.specialty : null,
+        username: owner.username,
+      };
     });
   }
 }

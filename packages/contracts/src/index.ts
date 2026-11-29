@@ -1,28 +1,80 @@
 import { z } from 'zod';
 export const permissions = [
   'workspace.view',
+  'pharmacy.sell',
+  'pharmacy.manage',
+  'lab.requests',
+  'lab.results',
+  'lab.approve',
   'branches.manage',
   'staff.manage',
   'roles.manage',
   'settings.manage',
   'audit.view',
+  'patients.manage',
+  'queue.manage',
+  'clinical.manage',
+  'clinical.mental.read',
+  'clinical.mental.write',
+  'forms.view',
+  'forms.edit',
+  'forms.publish',
+  'forms.use',
+  'prescriptions.manage',
+  'orders.manage',
+  'orders.dispatch',
+  'finance.manage',
 ] as const;
 export type Permission = (typeof permissions)[number];
 const name = z.string().trim().min(2).max(120);
-const email = z
-  .email()
-  .max(254)
-  .transform((v) => v.toLowerCase());
-const password = z.string().min(12).max(128);
+export const usernameSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(3)
+  .max(64)
+  .regex(/^[a-z0-9][a-z0-9_.-]*$/);
+const username = usernameSchema;
+export const passwordSchema = z.string().min(4).max(12);
+const password = passwordSchema;
 export const registerSchema = z.strictObject({
   name,
-  email,
+  username,
   password,
   organizationName: name,
   branchName: name,
 });
-export const loginSchema = z.strictObject({ email, password: z.string().min(1).max(128) });
-export const signupSchema = z.strictObject({ name, email, password });
+export const loginSchema = z.strictObject({ username, password });
+export const signupSchema = z.strictObject({ name, username, password });
+export const provisionClientSchema = z
+  .strictObject({
+    clientType: z.enum(['doctor', 'medical_complex']),
+    organizationName: name,
+    accountName: name,
+    username,
+    password,
+    branchName: name,
+    specialty: z.string().trim().max(120).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.clientType === 'doctor' && (!value.specialty || value.specialty.length < 2))
+      ctx.addIssue({ code: 'custom', path: ['specialty'], message: 'Choose or enter a specialty' });
+    if (value.clientType === 'medical_complex' && value.specialty)
+      ctx.addIssue({
+        code: 'custom',
+        path: ['specialty'],
+        message: 'Specialty belongs to individual doctor accounts',
+      });
+  });
+export type PlatformClientView = {
+  id: string;
+  name: string;
+  clientType: string | null;
+  specialty: string | null;
+  createdAt: string;
+  ownerAccount: { name: string; username: string | null } | null;
+  _count: { branches: number; memberships: number };
+};
 export const organizationSchema = z.strictObject({ name, branchName: name });
 export const branchSchema = z.strictObject({
   name,
@@ -38,7 +90,7 @@ export const roleSchema = z.strictObject({
 });
 export const inviteSchema = z
   .strictObject({
-    email,
+    username,
     roleId: z.uuid(),
     organizationWide: z.boolean(),
     branchIds: z.array(z.uuid()).max(100).default([]),
@@ -65,6 +117,9 @@ export const settingsSchema = z.strictObject({
 export const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) });
 export type BranchView = { id: string; name: string; address: string };
 export type Workspace = {
+  system?: string;
+  clinicMode?: 'comprehensive' | 'separate' | null;
+  roleKey?: string | null;
   id: string;
   name: string;
   timezone: string;
@@ -76,6 +131,13 @@ export type Workspace = {
   branches: BranchView[];
 };
 export type Identity = {
-  user: { id: string; name: string; email: string; platformAdmin: boolean };
+  user: {
+    id: string;
+    name: string;
+    username: string;
+    email: string | null;
+    platformAdmin: boolean;
+    mustChangePassword?: boolean;
+  };
   workspaces: Workspace[];
 };

@@ -1,0 +1,26 @@
+Running 16 tests using 1 worker
+
+(node:115772) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   1 [desktop] › tests/e2e/clinical-documents.spec.ts:12:5 › structured prescription, offline/conflicting drafts, late result and original legacy print (12.0s)
+  ✓   2 [desktop] › tests/e2e/clinical-documents.spec.ts:226:5 › psychiatric prescriptions/orders remain protected; secretary sees only manual dispatch status (6.0s)
+  ✓   3 [desktop] › tests/e2e/system-operations.spec.ts:53:5 › PharmaOS verifies unit checkout, returns, counts, expense payments and a frozen cash shift in the actual interface (10.2s)
+  ✓   4 [desktop] › tests/e2e/system-operations.spec.ts:157:5 › LabOS publishes a versioned manual report, books a capacity-limited appointment, approves and prints its original snapshot (12.5s)
+  ✓   5 [desktop] › tests/e2e/system-operations.spec.ts:231:5 › ClinicOS advanced reports and personal waiting alerts remain scoped and match CSV (4.8s)
+  ✓   6 [desktop] › tests/e2e/system-operations.spec.ts:303:5 › ClinicOS+ configures capacity and books a future shared-reception queue with the same doctor space (4.6s)
+(node:117060) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   7 [mobile] › tests/e2e/clinical-documents.spec.ts:12:5 › structured prescription, offline/conflicting drafts, late result and original legacy print (35.3s)
+  ✓   8 [mobile] › tests/e2e/clinical-documents.spec.ts:226:5 › psychiatric prescriptions/orders remain protected; secretary sees only manual dispatch status (8.0s)
+  ✓   9 [mobile] › tests/e2e/system-operations.spec.ts:53:5 › PharmaOS verifies unit checkout, returns, counts, expense payments and a frozen cash shift in the actual interface (19.0s)
+  ✓  10 [mobile] › tests/e2e/system-operations.spec.ts:157:5 › LabOS publishes a versioned manual report, books a capacity-limited appointment, approves and prints its original snapshot (23.7s)
+  ✓  11 [mobile] › tests/e2e/system-operations.spec.ts:231:5 › ClinicOS advanced reports and personal waiting alerts remain scoped and match CSV (8.0s)
+  ✓  12 [mobile] › tests/e2e/system-operations.spec.ts:303:5 › ClinicOS+ configures capacity and books a future shared-reception queue with the same doctor space (5.9s)
+(node:118562) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  13 [tablet] › tests/e2e/system-operations.spec.ts:53:5 › PharmaOS verifies unit checkout, returns, counts, expense payments and a frozen cash shift in the actual interface (15.3s)
+  ✓  14 [tablet] › tests/e2e/system-operations.spec.ts:157:5 › LabOS publishes a versioned manual report, books a capacity-limited appointment, approves and prints its original snapshot (18.0s)
+  ✓  15 [tablet] › tests/e2e/system-operations.spec.ts:231:5 › ClinicOS advanced reports and personal waiting alerts remain scoped and match CSV (6.8s)
+  ✓  16 [tablet] › tests/e2e/system-operations.spec.ts:303:5 › ClinicOS+ configures capacity and books a future shared-reception queue with the same doctor space (5.1s)
+
+  16 passed (3.3m)

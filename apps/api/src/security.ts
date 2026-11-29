@@ -3,6 +3,7 @@ import { promisify } from 'node:util';
 import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { PrismaClient } from '@prisma/client';
 import type { Request } from 'express';
+import { tenantAccess } from './system-access';
 import type { Permission } from '../../../packages/contracts/src';
 import { DEVELOPER_DEMO_KEY, developerDemoEmail } from './developer-config';
 const scrypt = promisify(scryptCallback);
@@ -27,7 +28,8 @@ export async function authenticate(db: PrismaClient, req: Request) {
     where: { tokenHash: digest(raw) },
     include: { user: true },
   });
-  if (!session || session.expiresAt <= new Date()) throw new UnauthorizedException();
+  if (!session || !session.user.active || session.expiresAt <= new Date())
+    throw new UnauthorizedException();
   if (session.developerDemo || session.user.developerDemoKey) {
     const configuredEmail = developerDemoEmail();
     if (
@@ -41,6 +43,12 @@ export async function authenticate(db: PrismaClient, req: Request) {
       throw new UnauthorizedException();
     }
   }
+  const path = req.path || req.url || '';
+  if (session.user.mustChangePassword && !/\/auth\/(me|change-password|logout)$/.test(path))
+    throw new ForbiddenException({
+      code: 'PASSWORD_CHANGE_REQUIRED',
+      message: 'Change temporary password first',
+    });
   return session.user;
 }
 export async function authorize(
@@ -54,6 +62,7 @@ export async function authorize(
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(organizationId))
     throw new BadRequestException();
   const user = await authenticate(db, req);
+  await tenantAccess(db, organizationId);
   const membership = await db.membership.findUnique({
     where: { organizationId_userId: { organizationId, userId: user.id } },
     include: { role: true, branches: true },

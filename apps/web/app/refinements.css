@@ -1,0 +1,321 @@
+body .global-theme {
+  position: sticky;
+  top: 8px;
+  z-index: 80;
+  margin: 8px 12px 18px;
+  min-height: 58px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  gap: 18px;
+}
+body .appearance-toggles {
+  display: flex;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.appearance-circle {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.appearance-circle[aria-pressed='true'] {
+  background: var(--surface-strong);
+  border-color: var(--green);
+}
+.global-clock {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 650;
+  direction: rtl;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.global-clock span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.global-clock i {
+  height: 22px;
+  width: 1px;
+  background: var(--border);
+}
+body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
+  top: 86px;
+  bottom: 14px;
+  inset-block-start: 86px;
+  inset-block-end: 14px;
+  right: 14px;
+  inset-inline-start: 14px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  max-height: calc(100svh - 100px);
+}
+body .admin-side {
+  top: 86px;
+  margin: 0 12px 14px;
+  height: calc(100svh - 100px);
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  box-shadow: var(--shadow);
+  overflow: auto;
+}
+html[data-theme^='glass']
+  body
+  :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .admin-side, .sidebar, .global-theme) {
+  background: var(--glass-material);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(18px) saturate(130%);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+}
+@media (min-width: 1000px) {
+  body .clinic-main {
+    margin-inline-start: 248px;
+  }
+  body .special-main {
+    margin-right: 272px;
+  }
+  body .cx-main {
+    margin-right: calc(var(--cx-side) + 28px);
+  }
+}
+.data-export p {
+  max-width: 900px;
+  line-height: 1.9;
+  margin: 12px 0 20px;
+}
+body .clinic-back {
+  width: max-content;
+  max-width: 100%;
+}
+@media (max-width: 650px) {
+  body .global-theme {
+    margin: 6px 8px 12px;
+    padding: 7px 10px;
+    gap: 12px;
+  }
+  .global-clock {
+    font-size: 11px;
+    gap: 7px;
+    max-width: calc(100vw - 135px);
+  }
+  .global-clock span {
+    gap: 4px;
+  }
+  .global-clock svg {
+    display: none;
+  }
+  .appearance-circle {
+    width: 35px;
+    height: 35px;
+  }
+  .global-clock i {
+    height: 17px;
+  }
+  body .cx-topbrand {
+    display: none;
+  }
+}
+@media (max-width: 800px) {
+  body .clinic-sidebar:not(.is-open) {
+    visibility: hidden;
+  }
+  body .clinic-sidebar.is-open {
+    visibility: visible;
+  }
+}
+@media (max-width: 900px) {
+  body .special-sidebar:not(.open) {
+    visibility: hidden;
+  }
+  body .special-sidebar.open {
+    visibility: visible;
+  }
+}
+@media (max-width: 850px) {
+  body .sidebar:not(.open) {
+    visibility: hidden;
+  }
+  body .sidebar.open {
+    visibility: visible;
+  }
+}
+@media (min-width: 851px) {
+  body .main-column {
+    margin-inline-start: calc(var(--sidebar) + 28px);
+    width: calc(100% - var(--sidebar) - 28px);
+  }
+}
+
+/* A single shared masthead; workspace names and location live alongside the clock. */
+.workspace-heading-slot {
+  margin-left: auto;
+  min-width: 0;
+}
+.workspace-heading {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  direction: rtl;
+  min-width: 0;
+}
+.workspace-heading > svg {
+  flex-shrink: 0;
+  width: 25px;
+  height: 25px;
+}
+.workspace-heading strong,
+.workspace-heading small {
+  display: block;
+}
+.workspace-heading strong {
+  font-size: 16px;
+}
+.workspace-heading small {
+  color: var(--muted);
+  font-size: 12px;
+}
+.workspace-heading .clinic-site-heading {
+  min-width: 0;
+}
+body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
+  top: 10px;
+  bottom: 10px;
+  inset-block-start: 10px;
+  inset-block-end: 10px;
+  max-height: calc(100svh - 20px);
+}
+@media (min-width: 801px) {
+  body:has(.clinic-sidebar) .global-theme {
+    margin-right: 248px;
+  }
+}
+@media (min-width: 901px) {
+  body:has(.special-sidebar) .global-theme {
+    margin-right: 272px;
+  }
+}
+@media (min-width: 1001px) {
+  body:has(.cx-sidebar) .global-theme {
+    margin-right: 278px;
+  }
+}
+@media (min-width: 851px) {
+  body:has(.sidebar) .global-theme {
+    margin-inline-start: calc(var(--sidebar) + 28px);
+  }
+}
+@media (min-width: 901px) {
+  body .admin-side {
+    position: fixed;
+    top: 10px;
+    bottom: 10px;
+    right: 12px;
+    width: 236px;
+    height: calc(100svh - 20px);
+    margin: 0;
+  }
+  body .admin-main {
+    grid-column: 2;
+  }
+  body:has(.admin-side) .global-theme {
+    margin-right: 272px;
+  }
+}
+@media (max-width: 1000px) {
+  .workspace-heading {
+    gap: 7px;
+  }
+  .workspace-heading strong {
+    font-size: 13px;
+  }
+}
+@media (max-width: 650px) {
+  body .global-theme {
+    flex-wrap: wrap;
+    margin-right: 8px;
+  }
+  .workspace-heading-slot {
+    flex: 0 0 100%;
+  }
+  .workspace-heading {
+    justify-content: space-between;
+    width: 100%;
+  }
+  .workspace-heading .clinic-selectors {
+    flex-wrap: wrap;
+  }
+  .workspace-heading .clinic-selectors select {
+    max-width: 140px;
+  }
+}
+.workspace-heading > div {
+  min-width: 0;
+}
+.workspace-heading strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(45vw, 480px);
+}
+@media (min-width: 701px) and (max-width: 900px) {
+  body .admin-side {
+    position: fixed;
+    top: 10px;
+    bottom: 10px;
+    right: 12px;
+    width: 236px;
+    height: calc(100svh - 20px);
+    margin: 0;
+  }
+  body .admin-main {
+    grid-column: 2;
+  }
+  body:has(.admin-side) .global-theme {
+    margin-right: 272px;
+    flex-wrap: wrap;
+  }
+}
+@media (min-width: 951px) and (max-width: 1000px) {
+  body:has(.cx-sidebar) .global-theme {
+    margin-right: 278px;
+    flex-wrap: wrap;
+  }
+}
+/* Keep the drawer controls in the same masthead rather than behind it. */
+.workspace-heading :is(.cx-menu-button, .special-mobile-toggle) {
+  position: static;
+  inset: auto;
+  z-index: auto;
+  flex-shrink: 0;
+}
+body .sidebar {
+  height: calc(100svh - 20px);
+}
+
+.workspace-bell-slot:empty {
+  display: none;
+}
+.workspace-bell-slot .clinic-notification-entry,
+body .appearance-circle {
+  width: 34px;
+  height: 34px;
+}
+.workspace-bell-slot .clinic-notification-entry {
+  border-radius: 50%;
+}

@@ -1,20 +1,23 @@
 import { test, expect } from '@playwright/test';
-test('register, persisted branch, RTL/LTR, responsive navigation and logout', async ({
+import { provisionTestClient } from './client-fixture';
+test('admin-provisioned account, persisted branch, RTL/LTR, responsive navigation and logout', async ({
   page,
+  baseURL,
 }, testInfo) => {
-  await page.goto('/');
+  const username = `e2e-${crypto.randomUUID()}`;
+  await provisionTestClient(page.context(), baseURL!, {
+    clientType: 'medical_complex',
+    workspaceSystem: 'PharmaOS',
+    name: 'فريق الاختبار',
+    username,
+    password: 'testpass',
+    organizationName: 'مؤسسة الاختبار',
+    branchName: 'الفرع الأول',
+  });
+  await page.goto('/workspace');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).first().click();
-  await page.getByLabel('الاسم الكامل', { exact: true }).fill('فريق الاختبار');
-  await page.getByLabel('البريد الإلكتروني').fill(`e2e-${crypto.randomUUID()}@example.test`);
-  await page.getByLabel('كلمة المرور').fill('e2e-password-2026-long');
-  await page.getByLabel('اسم المؤسسة', { exact: true }).fill('مؤسسة الاختبار');
-  await page.getByLabel('اسم الفرع الأول').fill('الفرع الأول');
-  await page.getByRole('button', { name: 'إنشاء مؤسسة', exact: true }).last().click();
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
-  await expect(
-    page.getByText('العمليات السريرية في المرحلة القادمة', { exact: true }),
-  ).toBeVisible();
+  await expect(page.getByText('مساحة العيادة متاحة الآن', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: /^إضافة فرع/ }).click();
   await page.getByLabel('اسم الفرع', { exact: true }).fill('فرع الاختبار الجديد');
   await page.getByLabel('العنوان').fill('عنوان افتراضي');

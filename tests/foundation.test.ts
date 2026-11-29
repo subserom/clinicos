@@ -5,9 +5,9 @@ import { createApp } from '../apps/api/src/app';
 import { ClinicService } from '../apps/api/src/service';
 import { digest } from '../apps/api/src/security';
 
-const password = 'test-password-long-2026';
+const password = 'testpass';
 const suffix = crypto.randomUUID();
-const email = (name: string) => `${name}-${suffix}@example.test`.toLowerCase();
+const username = (name: string) => `${name}-${suffix}`.toLowerCase();
 let app: INestApplication;
 let service: ClinicService;
 let cookieA: string, cookieB: string, staffCookie: string;
@@ -56,16 +56,24 @@ afterAll(async () => {
   await app?.close();
 });
 describe.sequential('persisted foundation and access boundaries', () => {
-  it('registers two isolated organizations with HttpOnly sessions', async () => {
+  it('signs into two isolated fixture organizations with HttpOnly sessions', async () => {
     for (const name of ['ownerA', 'ownerB']) {
-      const r = await mutation('auth/register')
-        .send({
-          name,
-          email: email(name),
-          password,
-          organizationName: `Organization ${name}`,
-          branchName: 'Main',
-        })
+      await service.register({
+        name,
+        username: username(name),
+        password,
+        organizationName: `Organization ${name}`,
+        branchName: 'Main',
+      });
+      const fixtureUser = await service.db.user.findUniqueOrThrow({
+        where: { username: username(name) },
+      });
+      await service.db.organization.updateMany({
+        where: { memberships: { some: { userId: fixtureUser.id } } },
+        data: { system: 'ClinicOS+' },
+      });
+      const r = await mutation('auth/login')
+        .send({ username: username(name), password })
         .expect(201);
       expect(r.headers['set-cookie'][0]).toContain('HttpOnly');
       expect(r.headers['set-cookie'][0]).toContain('SameSite=Lax');
@@ -87,13 +95,13 @@ describe.sequential('persisted foundation and access boundaries', () => {
     await get(`organizations/${orgA}/branches`).expect(401);
     await request(app.getHttpServer())
       .post('/api/auth/login')
-      .send({ email: email('ownerA'), password })
+      .send({ username: username('ownerA'), password })
       .expect(403);
     await request(app.getHttpServer())
       .post('/api/auth/login')
       .set('Origin', 'https://evil.example')
       .set('X-Clinicos-CSRF', '1')
-      .send({ email: email('ownerA'), password })
+      .send({ username: username('ownerA'), password })
       .expect(403);
   });
   it('rejects cross-tenant reads, writes, settings and role access', async () => {
@@ -130,7 +138,7 @@ describe.sequential('persisted foundation and access boundaries', () => {
     }[];
     const owner = roles.find((r) => r.systemKey === 'owner')!;
     await mutation(`organizations/${orgA}/invitations`, cookieA)
-      .send({ email: email('staff'), roleId: owner.id, organizationWide: true })
+      .send({ username: username('staff'), roleId: owner.id, organizationWide: true })
       .expect(403);
     roleId = (
       await mutation(`organizations/${orgA}/roles`, cookieA)
@@ -141,14 +149,19 @@ describe.sequential('persisted foundation and access boundaries', () => {
   it('rejects cross-tenant branch grants and leaves no invitation behind', async () => {
     const before = await service.db.invitation.count({ where: { organizationId: orgA } });
     await mutation(`organizations/${orgA}/invitations`, cookieA)
-      .send({ email: email('staff'), roleId, organizationWide: false, branchIds: [branchB] })
+      .send({ username: username('staff'), roleId, organizationWide: false, branchIds: [branchB] })
       .expect(403);
     expect(await service.db.invitation.count({ where: { organizationId: orgA } })).toBe(before);
   });
   it('creates a token invitation storing only the digest, then binds it to the intended account', async () => {
     invitationToken = (
       await mutation(`organizations/${orgA}/invitations`, cookieA)
-        .send({ email: email('staff'), roleId, organizationWide: false, branchIds: [branchA] })
+        .send({
+          username: username('staff'),
+          roleId,
+          organizationWide: false,
+          branchIds: [branchA],
+        })
         .expect(201)
     ).body.token;
     expect(
@@ -157,7 +170,7 @@ describe.sequential('persisted foundation and access boundaries', () => {
     await mutation('invitations/accept', cookieB).send({ token: invitationToken }).expect(400);
     staffCookie = cookieOf(
       await mutation('auth/signup')
-        .send({ name: 'Synthetic colleague', email: email('staff'), password })
+        .send({ name: 'Synthetic colleague', username: username('staff'), password })
         .expect(201),
     );
     await mutation('invitations/accept', staffCookie).send({ token: invitationToken }).expect(201);
@@ -249,7 +262,7 @@ describe.sequential('persisted foundation and access boundaries', () => {
   it('denies expired invitations and accepts only one concurrent consumption', async () => {
     const raw = (
       await mutation(`organizations/${orgA}/invitations`, cookieA)
-        .send({ email: email('ownerB'), roleId, organizationWide: true })
+        .send({ username: username('ownerB'), roleId, organizationWide: true })
         .expect(201)
     ).body.token;
     const results = await Promise.all([
@@ -259,12 +272,12 @@ describe.sequential('persisted foundation and access boundaries', () => {
     expect(results.map((r) => r.status).filter((s) => s === 201)).toHaveLength(1);
     expect(
       await service.db.membership.count({
-        where: { organizationId: orgA, user: { email: email('ownerB') } },
+        where: { organizationId: orgA, user: { username: username('ownerB') } },
       }),
     ).toBe(1);
     const expired = (
       await mutation(`organizations/${orgA}/invitations`, cookieA)
-        .send({ email: email('staff'), roleId, organizationWide: true })
+        .send({ username: username('staff'), roleId, organizationWide: true })
         .expect(201)
     ).body.token;
     await service.db.invitation.update({
@@ -275,10 +288,10 @@ describe.sequential('persisted foundation and access boundaries', () => {
   });
   it('validates login, password storage, revocation and session expiration', async () => {
     await mutation('auth/login')
-      .send({ email: email('ownerA'), password: 'invalid-password' })
+      .send({ username: username('ownerA'), password: 'wrongpass' })
       .expect(401);
     const login = await mutation('auth/login')
-      .send({ email: email('ownerA'), password })
+      .send({ username: username('ownerA'), password })
       .expect(201);
     const cookie = cookieOf(login);
     const user = await service.db.user.findUniqueOrThrow({ where: { id: userA } });

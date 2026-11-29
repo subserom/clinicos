@@ -12,22 +12,22 @@ async function main() {
       'Demo seeding requires DEMO_SEED=true and an isolated database ending in _demo',
     );
   const password = process.env.DEMO_PASSWORD;
-  if (!password || password.length < 12 || password.length > 128)
-    throw new Error('Set DEMO_PASSWORD securely (12-128 characters)');
+  if (!password || password.length < 4 || password.length > 12)
+    throw new Error('Set DEMO_PASSWORD securely (4-12 characters)');
   const db = database();
   try {
     for (const [key, name, doctor] of [
       ['solo', 'عيادة تجريبية لطبيب واحد', 'طبيب تجريبي'],
       ['center', 'مركز طبي تجريبي متعدد الاختصاصات', 'مدير تجريبي'],
     ]) {
-      const email = `${key}.owner@demo.clinicos.test`;
-      if (await db.user.findUnique({ where: { email } })) {
-        console.log(`Already seeded: ${email}`);
+      const username = `${key}.owner`;
+      if (await db.user.findUnique({ where: { username } })) {
+        console.log(`Already seeded: ${username}`);
         continue;
       }
       const passwordHash = await hashPassword(password);
       await db.$transaction(async (tx) => {
-        const owner = await tx.user.create({ data: { email, name: doctor, passwordHash } });
+        const owner = await tx.user.create({ data: { username, name: doctor, passwordHash } });
         const organization = await createOrganization(tx, owner.id, name, 'الفرع الرئيسي التجريبي');
         if (key === 'center') {
           const branch = await tx.branch.create({
@@ -43,7 +43,7 @@ async function main() {
           });
           const staff = await tx.user.create({
             data: {
-              email: 'receptionist@demo.clinicos.test',
+              username: 'receptionist',
               name: 'موظف استقبال تجريبي',
               passwordHash,
             },
@@ -61,7 +61,7 @@ async function main() {
           await audit(tx, organization.id, owner.id, 'demo.seeded', organization.id);
         }
       });
-      console.log(`Seeded synthetic foundation: ${email}`);
+      console.log(`Seeded synthetic foundation: ${username}`);
     }
   } finally {
     await db.$disconnect();

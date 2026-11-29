@@ -1,0 +1,115 @@
+.clinic-portfolio .portfolio-body {
+  display: grid;
+  gap: var(--space-20);
+  min-width: 0;
+}
+
+.clinic-portfolio .portfolio-sites {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  align-items: stretch;
+  width: 100%;
+}
+
+.portfolio-site-stats {
+  display: grid;
+  gap: var(--space-8);
+  margin-block: var(--space-16);
+}
+
+.portfolio-site-stats div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-12);
+}
+
+.portfolio-site-stats dd {
+  margin: 0;
+  font-weight: 700;
+}
+
+.portfolio-menu {
+  position: relative;
+}
+
+.portfolio-menu summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.portfolio-menu summary::-webkit-details-marker {
+  display: none;
+}
+
+.portfolio-menu > .clinic-card {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  inset-block-start: 100%;
+  width: max-content;
+  max-width: min(18rem, 85vw);
+  max-height: 60vh;
+  overflow: auto;
+  display: grid;
+  gap: var(--space-8);
+  text-align: start;
+}
+
+.portfolio-menu .text-button {
+  text-align: start;
+}
+
+.portfolio-clinics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-12);
+  margin-block: var(--space-12);
+}
+
+.portfolio-clinics label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+
+.portfolio-assignment {
+  border-block-start: 1px solid var(--border);
+  margin-block-start: var(--space-16);
+  padding-block-start: var(--space-16);
+}
+
+.portfolio-chart {
+  overflow-x: auto;
+}
+
+.portfolio-chart svg {
+  max-height: 16rem;
+  min-width: 16rem;
+}
+
+.portfolio-clinics {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-12);
+}
+
+body:has(.clinic-portfolio) .workspace-heading {
+  direction: inherit;
+  flex-wrap: wrap;
+}
+
+html[dir='ltr'] body .clinic-portfolio .clinic-sidebar {
+  right: auto;
+}
+
+@media (min-width: 801px) {
+  html[dir='ltr'] body:has(.clinic-portfolio) .global-theme {
+    margin-left: 248px;
+    margin-right: 12px;
+  }
+}
+
+@media (max-width: 800px) {
+  html[dir='ltr'] .clinic-portfolio .clinic-sidebar:not(.is-open) {
+    transform: translateX(-100%);
+  }
+}

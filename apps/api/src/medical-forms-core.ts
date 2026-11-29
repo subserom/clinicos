@@ -1,0 +1,171 @@
+import { mentalAccess } from './medical-privacy';
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { Prisma, type Visit } from '@prisma/client';
+import {
+  medicalFormSchema,
+  valuesSchema,
+  generalMedicalForm,
+  generalTemplateId,
+  generalVersionId,
+  legacyKeys,
+  type MedicalFormDefinition,
+  type MedicalValues,
+} from '../../../packages/contracts/src/medical-forms';
+type Tx = Prisma.TransactionClient;
+export const asJson = (v: unknown) => JSON.parse(JSON.stringify(v)) as Prisma.InputJsonValue;
+export function checkedValues(definition: unknown, values: unknown, complete = false) {
+  const schema = medicalFormSchema.safeParse(definition);
+  if (!schema.success) throw new BadRequestException('Invalid medical form schema');
+  const parsed = valuesSchema(schema.data, complete).safeParse(values);
+  if (!parsed.success)
+    throw new BadRequestException({
+      code: 'FORM_VALUES',
+      message: 'Invalid medical form answers',
+      fields: parsed.error.issues.map((i) => i.path.join('.')),
+    });
+  return { definition: schema.data, values: parsed.data as MedicalValues };
+}
+export function legacyValues(
+  visit: Pick<Visit, (typeof legacyKeys)[number]>,
+  definition: MedicalFormDefinition = generalMedicalForm,
+) {
+  return Object.fromEntries(
+    definition.fields.filter((f) => f.legacyKey).map((f) => [f.id, visit[f.legacyKey!]]),
+  );
+}
+export async function specialtyMatches(
+  tx: Tx,
+  org: string,
+  branch: string,
+  specialty: string | null,
+) {
+  if (!specialty) return true;
+  const [o, p] = await Promise.all([
+    tx.organization.findUnique({ where: { id: org }, select: { specialty: true } }),
+    tx.clinicProfile.findUnique({ where: { branchId: branch }, select: { specialty: true } }),
+  ]);
+  const configured = p?.specialty?.trim() || o?.specialty?.trim();
+  return configured?.toLowerCase() === specialty.trim().toLowerCase();
+}
+export async function usableAssignment(
+  tx: Tx,
+  org: string,
+  branch: string,
+  id: string,
+  userId: string,
+) {
+  const row = await tx.medicalFormAssignment.findFirst({
+    where: { id, organizationId: org, branchId: branch, active: true },
+    include: { version: { include: { template: true } } },
+  });
+  if (!row) throw new NotFoundException();
+  if (
+    (row.doctorId && row.doctorId !== userId) ||
+    !(await specialtyMatches(tx, org, branch, row.specialty))
+  )
+    throw new ForbiddenException('Medical form assignment is not available');
+  if (row.version.template.sensitivity === 'mental_health') {
+    const member = await tx.membership.findUnique({
+      where: { organizationId_userId: { organizationId: org, userId } },
+      include: { role: true },
+    });
+    mentalAccess(true, member?.role.permissions || [], true);
+  }
+  if (row.version.status !== 'published') throw new ForbiddenException();
+  return row;
+}
+export async function attachMedicalForm(
+  tx: Tx,
+  visit: Visit,
+  assignmentId?: string,
+  userId?: string,
+  permissions: string[] = [],
+) {
+  let templateId = generalTemplateId,
+    versionId = generalVersionId,
+    definition = generalMedicalForm;
+  if (assignmentId) {
+    if (!userId || !permissions.includes('forms.use')) throw new ForbiddenException();
+    const a = await usableAssignment(
+      tx,
+      visit.organizationId,
+      visit.branchId,
+      assignmentId,
+      userId,
+    );
+    templateId = a.templateId;
+    versionId = a.versionId;
+    definition = medicalFormSchema.parse(a.version.definition);
+  }
+  mentalAccess(definition.confidentiality === 'mental_health', permissions, true);
+  if (definition.confidentiality === 'mental_health')
+    await tx.visit.update({ where: { id: visit.id }, data: { mentalHealth: true } });
+  const values = legacyValues(visit, definition);
+  return tx.visitMedicalForm.create({
+    data: {
+      organizationId: visit.organizationId,
+      branchId: visit.branchId,
+      visitId: visit.id,
+      templateId,
+      versionId,
+      assignmentId: assignmentId || null,
+      definitionSnapshot: asJson(definition),
+      values: asJson(values),
+      updatedBy: userId,
+    },
+  });
+}
+export async function syncMedicalForm(
+  tx: Tx,
+  visit: Visit,
+  userId?: string,
+  permissions: string[] = [],
+) {
+  mentalAccess(visit.mentalHealth, permissions, true);
+  const current = await tx.visitMedicalForm.findUnique({ where: { visitId: visit.id } });
+  if (!current) return attachMedicalForm(tx, visit);
+  if (current.templateId !== generalTemplateId) {
+    if (!userId || !permissions.includes('forms.use')) throw new ForbiddenException();
+    if (current.assignmentId)
+      await usableAssignment(
+        tx,
+        visit.organizationId,
+        visit.branchId,
+        current.assignmentId,
+        userId,
+      );
+  }
+  const definition = medicalFormSchema.parse(current.definitionSnapshot);
+  const values = { ...(current.values as MedicalValues), ...legacyValues(visit, definition) };
+  checkedValues(definition, values);
+  if (JSON.stringify(values) !== JSON.stringify(current.values))
+    await tx.visitMedicalForm.update({
+      where: { id: current.id },
+      data: { values: asJson(values), revision: { increment: 1 } },
+    });
+  return current;
+}
+export async function validateMedicalCompletion(
+  tx: Tx,
+  visit: Visit,
+  userId: string,
+  permissions: string[],
+) {
+  mentalAccess(visit.mentalHealth, permissions, true);
+  const f = await tx.visitMedicalForm.findUnique({ where: { visitId: visit.id } });
+  if (!f) {
+    await attachMedicalForm(tx, visit);
+    return false;
+  }
+  const custom = f.templateId !== generalTemplateId;
+  if (custom) {
+    if (!permissions.includes('forms.use')) throw new ForbiddenException();
+    if (f.assignmentId)
+      await usableAssignment(tx, visit.organizationId, visit.branchId, f.assignmentId, userId);
+  }
+  const { values } = checkedValues(f.definitionSnapshot, f.values, true);
+  return (
+    custom &&
+    Object.values(values).some((v) => v != null && v !== '' && (!Array.isArray(v) || v.length > 0))
+  );
+}

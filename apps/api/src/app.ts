@@ -1,10 +1,34 @@
+import { ClinicReportsController } from './clinic-reports';
+import { ClinicNotificationsController } from './clinic-notifications';
+import { ClinicAlerts } from './clinic-alerts';
+import { ClinicalDocumentsController } from './clinical-documents';
+import { MedicalFormsController } from './medical-forms';
+import { WorkspaceToolsController } from './workspace-tools';
 import 'reflect-metadata';
+import { ComplexController } from './complex-controller';
+import { SpecialistController } from './specialist-controller';
+import { LabAttachmentsController } from './lab-attachments';
+import { LabOperationsController } from './lab-operations';
+import { PharmacyOperationsController } from './pharmacy-operations';
+import { PharmacyReconciliationController } from './pharmacy-reconciliation';
+import { SystemConnectionsController } from './system-connections';
+import { SystemTransferSourceController } from './system-transfer-source';
+import { SystemTransferTargetController } from './system-transfer-target';
+import { ClinicSitesController } from './clinic-sites';
+import { systemAccess } from './system-access';
+import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
+import { authenticate } from './security';
+import { parse } from './service';
+import { z } from 'zod';
+import { PlatformService } from './platform-service';
+import { PlatformController } from './platform-controller';
 import {
   ArgumentsHost,
   Body,
   Catch,
   Controller,
   ExceptionFilter,
+  ForbiddenException,
   Get,
   HttpException,
   Inject,
@@ -25,6 +49,8 @@ import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import { ClinicService } from './service';
+import { ClinicalService } from './clinic-service';
+import { ClinicalController } from './clinic-controller';
 import { resolveAppOrigin, secureCookies } from '../../../packages/config/src/origin';
 import { assertDeveloperConfiguration, developerDemoEmail } from './developer-config';
 
@@ -35,6 +61,16 @@ class SafeErrors implements ExceptionFilter {
     if (error instanceof HttpException) {
       res.status(error.getStatus()).json(error.getResponse());
       return;
+    }
+    if (typeof error === 'object' && error !== null && 'type' in error) {
+      if (error.type === 'entity.too.large') {
+        res.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'Request is too large' });
+        return;
+      }
+      if (error.type === 'entity.parse.failed') {
+        res.status(400).json({ code: 'VALIDATION', message: 'Invalid JSON' });
+        return;
+      }
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       res.status(409).json({ code: 'CONFLICT', message: 'Record already exists' });
@@ -64,27 +100,30 @@ export class ApiController {
       maxAge: 12 * 60 * 60 * 1000,
     });
   }
+  @Get('auth/access') async access(
+    @Req() req: Request,
+    @Query('system') system: unknown,
+    @Query('specialty') specialty: unknown,
+  ) {
+    const input = parse(
+      z.object({ system: systemSchema, specialty: z.enum(labSpecialties).optional() }),
+      { system, specialty },
+    );
+    const user = await authenticate(this.service.db, req);
+    if (user.platformAdmin) return { system: input.system, ready: false, owner: true };
+    return systemAccess(this.service.db, user.id, input.system, input.specialty);
+  }
   @Get('health') async health() {
     await this.service.db.$queryRaw`SELECT 1`;
     return { status: 'ok' };
   }
   @Post('auth/register')
   @Throttle({ default: { limit: 8, ttl: 60000 } })
-  @ApiBody({
-    schema: {
-      type: 'object',
-      required: ['name', 'email', 'password', 'organizationName', 'branchName'],
-      properties: Object.fromEntries(
-        ['name', 'email', 'password', 'organizationName', 'branchName'].map((k) => [
-          k,
-          { type: 'string' },
-        ]),
-      ),
-    },
-  })
-  async register(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
-    this.cookie(res, await this.service.register(body));
-    return { ok: true };
+  register() {
+    throw new ForbiddenException({
+      code: 'SELF_REGISTRATION_DISABLED',
+      message: 'Clinic accounts are created by the platform administrator',
+    });
   }
   @Post('auth/signup')
   @Throttle({ default: { limit: 8, ttl: 60000 } })
@@ -97,8 +136,8 @@ export class ApiController {
   @ApiBody({
     schema: {
       type: 'object',
-      required: ['email', 'password'],
-      properties: { email: { type: 'string' }, password: { type: 'string' } },
+      required: ['username', 'password'],
+      properties: { username: { type: 'string' }, password: { type: 'string' } },
     },
   })
   async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
@@ -120,6 +159,25 @@ export class ApiController {
   }
   @Get('auth/me') me(@Req() r: Request) {
     return this.service.me(r);
+  }
+  @Post('auth/change-password')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async changePassword(
+    @Req() r: Request,
+    @Body() body: unknown,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    const result = await this.service.changePassword(r, body);
+    res.clearCookie('clinicos_session', {
+      path: '/',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: secureCookies(),
+    });
+    return result;
+  }
+  @Get('auth/browser-origin') browserOrigin() {
+    return process.env.NODE_ENV === 'development' ? { configuredOrigin: resolveAppOrigin() } : {};
   }
   @Get('auth/developer-access') developerAccess() {
     const enabled = !!developerDemoEmail();
@@ -205,16 +263,52 @@ export class ApiController {
   @Get('platform/organizations') platform(@Req() r: Request, @Query('page') page?: string) {
     return this.service.platform(r, page);
   }
+  @Get('platform/clients') clients(@Req() r: Request, @Query('page') page?: string) {
+    return this.service.platformClients(r, page);
+  }
+  @Post('platform/clients')
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  provisionClient(@Req() r: Request, @Body() b: unknown) {
+    return this.service.provisionClient(r, b);
+  }
 }
 @Module({
   imports: [ThrottlerModule.forRoot([{ ttl: 60000, limit: 180 }])],
-  controllers: [ApiController],
-  providers: [ClinicService, { provide: APP_GUARD, useClass: ThrottlerGuard }],
+  controllers: [
+    MedicalFormsController,
+    ClinicalDocumentsController,
+    ClinicReportsController,
+    ClinicNotificationsController,
+    WorkspaceToolsController,
+    ComplexController,
+    SpecialistController,
+    PharmacyOperationsController,
+    PharmacyReconciliationController,
+    SystemConnectionsController,
+    SystemTransferSourceController,
+    SystemTransferTargetController,
+    LabOperationsController,
+    LabAttachmentsController,
+    ApiController,
+    ClinicalController,
+    PlatformController,
+    ClinicSitesController,
+  ],
+  providers: [
+    ClinicService,
+    ClinicalService,
+    ClinicAlerts,
+    PlatformService,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+  ],
 })
 class AppModule {}
 export async function createApp() {
   assertDeveloperConfiguration();
   const appOrigin = resolveAppOrigin();
+  // Private development may use different forwarded browser addresses. Keep JSON/custom-header
+  // CSRF enforcement; production and test continue to require the exact configured Origin.
+  const enforceExactOrigin = process.env.NODE_ENV !== 'development';
   if (
     process.env.NODE_ENV === 'production' &&
     (process.env.COOKIE_SECURE !== 'true' || !appOrigin.startsWith('https://'))
@@ -228,11 +322,30 @@ export async function createApp() {
   const express = await import('express');
   app.use(helmet());
   app.use(cookieParser());
+  // Larger bodies are accepted only by the two existing attachment POST routes.
+  for (const path of [
+    '/api/organizations/:org/clinic/:branch/patients/:id/attachments',
+    '/api/specialist/LabOS/:branch/requests/:requestId/files',
+  ]) {
+    app.use(path, (req: Request, res: Response, next: NextFunction) => {
+      if (req.method !== 'POST') return next();
+      if (
+        (enforceExactOrigin && req.headers.origin !== appOrigin) ||
+        req.headers['x-clinicos-csrf'] !== '1' ||
+        !req.is('application/json')
+      ) {
+        res.status(403).json({ code: 'CSRF' });
+        return;
+      }
+      return express.json({ limit: 7 * 1024 * 1024 })(req, res, next);
+    });
+  }
+  app.use('/api/organizations/:org/clinic/:branch', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '32kb' }));
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('Cache-Control', 'no-store');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-      if (req.headers.origin !== appOrigin) {
+      if (enforceExactOrigin && req.headers.origin !== appOrigin) {
         res.status(403).json({ code: 'CSRF_ORIGIN', message: 'Invalid request origin' });
         return;
       }

@@ -71,18 +71,14 @@ it('creates only the configured synthetic admin with a hashed, revocable normal 
   await post('auth/logout', cookie).send({}).expect(201);
   await get('auth/me', cookie).expect(401);
 });
-it('does not grant tenant access, or bypass CSRF/JSON/origin checks', async () => {
-  const normal = cookieOf(
-    await post('auth/register')
-      .send({
-        name: 'Synthetic owner',
-        email: `owner-${crypto.randomUUID()}@example.test`,
-        password: 'test-password-long',
-        organizationName: 'Synthetic tenant',
-        branchName: 'Main branch',
-      })
-      .expect(201),
-  );
+it('does not grant tenant access or bypass JSON/custom-header CSRF checks', async () => {
+  const normal = `clinicos_session=${await service.register({
+    name: 'Synthetic owner',
+    username: `owner-${crypto.randomUUID()}`,
+    password: 'testpass',
+    organizationName: 'Synthetic tenant',
+    branchName: 'Main branch',
+  })}`;
   const org = (await get('auth/me', normal)).body.workspaces[0].id;
   const developer = cookieOf(await post('auth/developer-login').send({}).expect(201));
   await get(`organizations/${org}/branches`, developer).expect(403);
@@ -94,10 +90,10 @@ it('does not grant tenant access, or bypass CSRF/JSON/origin checks', async () =
     .expect(403);
   await request(app.getHttpServer())
     .post('/api/auth/developer-login')
-    .set('Origin', 'https://evil.example')
+    .set('Origin', 'https://development-alias.example.test')
     .set('X-Clinicos-CSRF', '1')
     .send({})
-    .expect(403);
+    .expect(201);
   await request(app.getHttpServer())
     .post('/api/auth/developer-login')
     .set('Origin', origin)
@@ -107,17 +103,13 @@ it('does not grant tenant access, or bypass CSRF/JSON/origin checks', async () =
     .expect(403);
 });
 it('rejects requested accounts/privilege injection and never promotes an ordinary collision', async () => {
-  for (const body of [
-    { email: 'other@example.test' },
-    { userId: crypto.randomUUID() },
-    { platformAdmin: true },
-  ])
+  for (const body of [{ email: 'other' }, { userId: crypto.randomUUID() }, { platformAdmin: true }])
     await post('auth/developer-login').send(body).expect(400);
   const ordinary = await service.db.user.create({
     data: {
       name: 'Ordinary account',
       email,
-      passwordHash: await hashPassword('ordinary-password-long'),
+      passwordHash: await hashPassword('testpass'),
     },
   });
   await post('auth/developer-login').send({}).expect(409);
@@ -131,8 +123,8 @@ it('fails closed when disabled or in production, invalidating developer sessions
     await post('auth/signup')
       .send({
         name: 'Ordinary user',
-        email: `ordinary-${crypto.randomUUID()}@example.test`,
-        password: 'ordinary-password-long',
+        username: `ordinary-${crypto.randomUUID()}`,
+        password: 'testpass',
       })
       .expect(201),
   );
@@ -169,7 +161,7 @@ it('uses random non-login passwords, expires sessions, and rejects forged standa
     where: { developerDemoKey: DEVELOPER_DEMO_KEY },
   });
   expect(row.passwordHash).toMatch(/^scrypt\$/);
-  await post('auth/login').send({ email, password: 'some-password-long' }).expect(401);
+  await post('auth/login').send({ username: 'developer_demo', password: 'testpass' }).expect(401);
   const raw = await service.newSession(row.id);
   await get('auth/me', `clinicos_session=${raw}`).expect(401);
   await service.db.session.update({

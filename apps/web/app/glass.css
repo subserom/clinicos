@@ -1,0 +1,213 @@
+/* Explicit glass appearances share materials, with separate readable light/dark palettes. */
+:root[data-theme='glass'] {
+  --bg: transparent;
+  --panel: rgb(249 254 255 / 68%);
+  --surface: rgb(227 246 249 / 65%);
+  --surface-strong: rgb(193 231 240 / 82%);
+  --ink: #12374b;
+  --muted: #3e5b6e;
+  --green: #176d8f;
+  --green-hover: #125775;
+  --mint: #64cfb8;
+  --border: rgb(57 112 137 / 30%);
+  --on-primary: #fff;
+  --overlay: rgb(13 40 60 / 36%);
+  --glass-canvas: #e3f1f3;
+  --glass-blue: rgb(65 169 216 / 28%);
+  --glass-aqua: rgb(48 207 196 / 28%);
+  --glass-jade: rgb(82 196 154 / 24%);
+  --glass-highlight: rgb(255 255 255 / 64%);
+  --glass-edge: rgb(255 255 255 / 92%);
+  --glass-rail: rgb(239 250 253 / 72%);
+  --glass-field: rgb(255 255 255 / 85%);
+  --glass-solid: #f3fafc;
+  --glass-solid-surface: #e4f1f4;
+  --glass-action: linear-gradient(115deg, #17678e, #188472);
+  --glass-icon: #176387;
+  --shadow:
+    0 18px 42px -15px rgb(18 71 106 / 27%), 0 5px 12px -6px rgb(30 96 113 / 15%),
+    inset 0 1px 0 var(--glass-edge);
+  color-scheme: light;
+  background: var(--glass-canvas);
+}
+:root[data-theme='glass-dark'] {
+  --bg: transparent;
+  --panel: rgb(13 37 53 / 78%);
+  --surface: rgb(22 58 73 / 72%);
+  --surface-strong: rgb(29 86 101 / 88%);
+  --ink: #e7f5ff;
+  --muted: #b0cbd9;
+  --green: #78cde9;
+  --green-hover: #a4e1f5;
+  --mint: #72dabb;
+  --border: rgb(151 211 235 / 29%);
+  --on-primary: #082737;
+  --overlay: rgb(0 9 18 / 65%);
+  --danger: #ffb8b2;
+  --danger-bg: #4b2a31;
+  --warning: #ffda96;
+  --warning-bg: #423825;
+  --success: #a1e9ce;
+  --success-bg: #163e38;
+  --glass-canvas: #081d2b;
+  --glass-blue: rgb(30 116 164 / 28%);
+  --glass-aqua: rgb(12 147 151 / 21%);
+  --glass-jade: rgb(19 129 102 / 20%);
+  --glass-highlight: rgb(171 229 255 / 9%);
+  --glass-edge: rgb(173 225 249 / 26%);
+  --glass-rail: rgb(12 34 50 / 85%);
+  --glass-field: rgb(9 28 43 / 85%);
+  --glass-solid: #102d40;
+  --glass-solid-surface: #193e4e;
+  --glass-action: linear-gradient(115deg, #83d5f2, #78ddbf);
+  --glass-icon: #94dbf3;
+  --shadow:
+    0 22px 48px -15px rgb(0 6 17 / 58%), 0 6px 14px -5px rgb(0 8 18 / 40%),
+    inset 0 1px 0 var(--glass-edge);
+  color-scheme: dark;
+  background: var(--glass-canvas);
+}
+:root:is([data-theme='glass'], [data-theme='glass-dark']) {
+  --glass-blur: 22px;
+  --glass-material: linear-gradient(145deg, var(--glass-highlight), transparent 48%), var(--panel);
+}
+html[data-theme^='glass'] body {
+  background:
+    radial-gradient(ellipse at 8% 10%, var(--glass-aqua), transparent 58%),
+    radial-gradient(ellipse at 88% 24%, var(--glass-blue), transparent 60%),
+    radial-gradient(ellipse at 30% 92%, var(--glass-jade), transparent 62%), var(--glass-canvas);
+  background-attachment: fixed;
+}
+html[data-theme^='glass']
+  :is(
+    .ui-card,
+    .stat-card,
+    .clinic-card,
+    .clinic-dialog,
+    .ui-dialog,
+    .special-cart,
+    .theme-control
+  ) {
+  background: var(--glass-material);
+  border-color: var(--border);
+  box-shadow: var(--shadow);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(145%);
+}
+html[data-theme^='glass']
+  :is(.sidebar, .admin-side, .clinic-sidebar, .special-sidebar, .global-theme, .clinic-topbar) {
+  background: linear-gradient(155deg, var(--glass-highlight), transparent 52%), var(--glass-rail);
+  -webkit-backdrop-filter: blur(26px) saturate(145%);
+  backdrop-filter: blur(26px) saturate(145%);
+  border-color: var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-edge);
+}
+html[data-theme^='glass'] :is(input, select, textarea) {
+  background-color: var(--glass-field);
+}
+html[data-theme^='glass'] :is(.ui-button:not(.secondary):not(.danger), .button.primary) {
+  background: var(--glass-action);
+  border-color: var(--border);
+  color: var(--on-primary);
+  box-shadow:
+    0 6px 16px -7px rgb(8 63 91 / 38%),
+    inset 0 1px 0 var(--glass-edge);
+}
+html[data-theme^='glass']
+  :is(.icon-button, .stat-icon, .theme-segments button[aria-pressed='true']) {
+  background: var(--glass-material);
+  border: 1px solid var(--border);
+  color: var(--glass-icon);
+  box-shadow:
+    0 8px 16px -9px rgb(7 45 71 / 42%),
+    inset 0 1px 0 var(--glass-edge);
+}
+html[data-theme^='glass']
+  :is(.special-sidebar nav button, .clinic-sidebar nav button, .admin-side nav button)
+  > svg {
+  padding: 4px;
+  box-sizing: content-box;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--glass-material);
+  color: var(--glass-icon);
+  box-shadow:
+    0 5px 12px -6px rgb(7 45 71 / 40%),
+    inset 0 1px 0 var(--glass-edge);
+}
+html[data-theme^='glass'] .clinic-shell {
+  background: transparent;
+}
+html[data-theme^='glass']
+  :is(.clinic-identity span, .clinic-identity small, .clinic-back, .clinic-logout) {
+  color: var(--muted);
+}
+/* Semantic warnings/errors retain their own colors rather than becoming decorative glass. */
+html[data-theme^='glass'] .special-warning {
+  background: var(--warning-bg);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  html[data-theme^='glass'] :is(.special-specialties a, .add-clinic) {
+    transition:
+      transform 180ms ease,
+      box-shadow 180ms ease;
+  }
+  html[data-theme^='glass'] :is(.special-specialties a, .add-clinic):hover {
+    transform: translateY(-3px);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root:is([data-theme='glass'], [data-theme='glass-dark']) {
+    --panel: var(--glass-solid);
+    --surface: var(--glass-solid-surface);
+    --glass-rail: var(--glass-solid);
+    --glass-highlight: transparent;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root:is([data-theme='glass'], [data-theme='glass-dark']) {
+    --panel: var(--glass-solid);
+    --surface: var(--glass-solid-surface);
+    --glass-rail: var(--glass-solid);
+    --glass-blur: 0px;
+    --glass-highlight: transparent;
+  }
+  html[data-theme^='glass']
+    :is(.sidebar, .admin-side, .clinic-sidebar, .special-sidebar, .global-theme, .clinic-topbar) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+@media (max-width: 420px) {
+  .theme-control {
+    gap: 4px;
+    padding: 3px 7px 3px 3px;
+  }
+  .theme-control select {
+    max-width: 86px;
+    font-size: 11px;
+  }
+  .theme-segments button {
+    width: 29px;
+    height: 29px;
+  }
+}
+@media print {
+  :root:is([data-theme='glass'], [data-theme='glass-dark']) {
+    --panel: #fff;
+    --ink: #111;
+    --muted: #444;
+    --border: #bbb;
+    --glass-highlight: transparent;
+  }
+  html[data-theme^='glass'] body {
+    background: white;
+  }
+  html[data-theme^='glass'] :is(.ui-card, .clinic-card, .ui-dialog, .clinic-dialog) {
+    background: white;
+    color: #111;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+  }
+}

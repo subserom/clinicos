@@ -3,12 +3,12 @@ import { database } from '../apps/api/src/database';
 async function main() {
   if (process.env.PLATFORM_ADMIN_BOOTSTRAP !== 'true')
     throw new Error('Operator-only: set PLATFORM_ADMIN_BOOTSTRAP=true');
-  const email = process.argv[2]?.trim().toLowerCase();
-  if (!email) throw new Error('Usage: npm run platform:grant -- account@example.test [--revoke]');
+  const username = process.argv[2]?.trim().toLowerCase();
+  if (!username) throw new Error('Usage: npm run platform:grant -- account_name [--revoke]');
   const db = database();
   try {
     await db.user.update({
-      where: { email },
+      where: { username },
       data: { platformAdmin: !process.argv.includes('--revoke') },
     });
     console.log(

@@ -1,11 +1,28 @@
 import 'dotenv/config';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ensurePrivateCodespace } from './private-codespace.mjs';
 
 if (process.env.NODE_ENV === 'production')
   throw new Error('Refusing to start the development launcher in production');
 if (process.env.DEV_DEMO_ACCESS === 'true') ensurePrivateCodespace();
+// Freeze one origin before launching either process. Per-app dotenv files must not diverge.
+const environment = {
+  ...process.env,
+  NODE_ENV: 'development',
+  PORT: process.env.WEB_PORT || '3000',
+};
+const appOrigin = execFileSync(
+  process.execPath,
+  [
+    '--import',
+    'tsx',
+    '--eval',
+    "console.log(require('./packages/config/src/origin.ts').resolveAppOrigin())",
+  ],
+  { cwd: fileURLToPath(new URL('..', import.meta.url)), env: environment, encoding: 'utf8' },
+).trim();
+console.log(`ClinicOS browser origin: ${appOrigin}`);
 const child = spawn(
   process.execPath,
   [
@@ -20,7 +37,7 @@ const child = spawn(
   ],
   {
     stdio: 'inherit',
-    env: { ...process.env, NODE_ENV: 'development', PORT: process.env.WEB_PORT || '3000' },
+    env: { ...environment, APP_ORIGIN: appOrigin },
   },
 );
 for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => child.kill(signal));

@@ -1,0 +1,10 @@
+
+ RUN  v4.1.12 /workspace/clinicos
+
+(node:223176) DeprecationWarning: Calling client.query() when the client is already executing a query is deprecated and will be removed in pg@9.0. Use async/await or an external async flow control mechanism instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+
+ Test Files  1 passed (1)
+      Tests  11 passed (11)
+   Start at  21:53:14
+   Duration  5.72s (transform 553ms, setup 0ms, import 1.29s, tests 4.32s, environment 0ms)

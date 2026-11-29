@@ -1,0 +1,395 @@
+'use client';
+import { useState } from 'react';
+import { CalendarDays, Clock3, Stethoscope, CircleCheck } from 'lucide-react';
+import OrderAdministration from './order-administration';
+import VisitStartOptions from './visit-start-options';
+import { nextPatient } from './visit-actions';
+import BookingForm, { type BookingSelection } from './booking-form';
+import {
+  type Actions,
+  type QueueData,
+  type FollowUp,
+  type Visit,
+  Panel,
+  Field,
+  ErrorBox,
+  Empty,
+  Status,
+  useLoad,
+  num,
+  date,
+  baghdadDay,
+} from './shared';
+type Schedule = QueueData & {
+  total: number;
+  page: number;
+  pages: number;
+  summary: { bookings: number; waiting: number; current: number; completed: number };
+  hours: { opensAt: string; closesAt: string };
+};
+export default function QueuePanel({
+  enableDocuments,
+  waitingUrl,
+  initialDay,
+  initialEntry,
+  selection,
+  clearSelection,
+  ...a
+}: Actions & {
+  enableDocuments?: boolean;
+  waitingUrl?: string;
+  initialDay?: string;
+  initialEntry?: string;
+  selection?: BookingSelection | null;
+  clearSelection: () => void;
+}) {
+  const [administration, setAdministration] = useState('');
+  const [day, setDay] = useState(initialDay || baghdadDay()),
+    [entry, setEntry] = useState(initialEntry),
+    [q, setQ] = useState(''),
+    [status, setStatus] = useState(''),
+    [page, setPage] = useState(1),
+    [serviceName, setServiceName] = useState(''),
+    [formAssignmentId, setFormAssignmentId] = useState<string>();
+  const filters = `schedule?day=${day}&q=${encodeURIComponent(q)}${status ? '&status=' + status : ''}${entry ? `&entry=${entry}` : ''}`;
+  const {
+    value: data,
+    error,
+    loading,
+  } = useLoad<Schedule>(a.api, `${filters}&page=${page}&throughPage=1`, a.tick, filters);
+  const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
+  const start = (id?: string) =>
+    void a.run(async () => {
+      const visit = await nextPatient(a.api, a.can('forms.view') && a.can('forms.use'), {
+        queueId: id,
+        serviceName,
+        formAssignmentId,
+      });
+      a.openVisit(visit.id);
+    });
+  const metrics = [
+    ['الحجوزات المطابقة', data?.summary.bookings, CalendarDays],
+    ['بانتظار الكشف', data?.summary.waiting, Clock3],
+    ['قيد الكشف', data?.summary.current, Stethoscope],
+    ['زيارات مكتملة', data?.summary.completed, CircleCheck],
+  ] as const;
+  return (
+    <div className="reception-workspace">
+      {administration && (
+        <OrderAdministration
+          api={a.api}
+          visitId={administration}
+          canDispatch={a.can('orders.dispatch')}
+          close={() => setAdministration('')}
+        />
+      )}
+      <div className="reception-stats">
+        {metrics.map(([label, value, Icon]) => (
+          <section className="clinic-card" key={label}>
+            <Icon size={23} />
+            <div>
+              <span>{label}</span>
+              <strong>{value === undefined ? '—' : num(value)}</strong>
+            </div>
+          </section>
+        ))}
+      </div>
+      <ErrorBox message={error || followError} />
+      <div className="reception-layout">
+        <div className="reception-booking">
+          <BookingForm
+            key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
+            actions={a}
+            selection={selection}
+            done={clearSelection}
+            hours={data?.hours}
+          />
+        </div>
+        <div className="reception-list">
+          <Panel
+            title="قائمة المراجعين"
+            action={
+              waitingUrl && (
+                <a
+                  className="button secondary"
+                  href={waitingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  شاشة الانتظار
+                </a>
+              )
+            }
+          >
+            {entry && (
+              <button
+                className="button secondary"
+                onClick={() => {
+                  setEntry(undefined);
+                  setPage(1);
+                }}
+              >
+                عرض كل مواعيد اليوم المحدد
+              </button>
+            )}
+            <div className="reception-filters">
+              <Field
+                label="يوم جدول المراجعين"
+                type="date"
+                value={day}
+                onChange={(e) => {
+                  setDay(e.target.value || baghdadDay());
+                  setEntry(undefined);
+                  setPage(1);
+                }}
+              />
+              <Field
+                label="ابحث في قائمة المراجعين"
+                value={q}
+                maxLength={120}
+                onChange={(e) => {
+                  setQ(e.target.value);
+                  setPage(1);
+                }}
+              />
+              <label className="field">
+                <span>حالة الحجز</span>
+                <select
+                  aria-label="حالة الحجز"
+                  value={status}
+                  onChange={(e) => {
+                    setStatus(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">كل الحالات</option>
+                  <option value="booked">بانتظار الحضور</option>
+                  <option value="arrived">بانتظار الكشف</option>
+                  <option value="called">تم النداء</option>
+                  <option value="in_progress">قيد الكشف</option>
+                  <option value="completed">مكتمل</option>
+                  <option value="cancelled">ملغي</option>
+                  <option value="no_show">لم يحضر</option>
+                </select>
+              </label>
+            </div>
+            {a.can('clinical.manage') && (
+              <VisitStartOptions
+                actions={a}
+                serviceName={serviceName}
+                setServiceName={setServiceName}
+                formAssignmentId={formAssignmentId}
+                setFormAssignmentId={setFormAssignmentId}
+              />
+            )}
+            {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
+              <div className="clinic-actions">
+                {data.current?.visit ? (
+                  <button
+                    className="button secondary"
+                    onClick={() => a.openVisit(data.current!.visit!.id)}
+                  >
+                    فتح الكشف الحالي
+                  </button>
+                ) : (
+                  <button className="button secondary" disabled={a.busy} onClick={() => start()}>
+                    بدء كشف التالي
+                  </button>
+                )}
+              </div>
+            )}
+            <div
+              className="table-wrap reception-scroll"
+              role="region"
+              tabIndex={0}
+              aria-label="قائمة المراجعين"
+            >
+              <table className="reception-table">
+                <thead>
+                  <tr>
+                    <th>رقم الدور</th>
+                    <th>اسم المراجع</th>
+                    <th>الموعد</th>
+                    <th>الحالة</th>
+                    <th>الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data?.rows.map((row) => (
+                    <tr key={row.id} className={row.status === 'in_progress' ? 'selected-row' : ''}>
+                      <td>
+                        <b>{num(row.number)}</b>
+                      </td>
+                      <td>
+                        {row.patient.name}
+                        <small>
+                          ملف {num(row.patient.fileNumber)} ·{' '}
+                          {row.visitType === 'follow_up' ? 'مراجعة' : 'كشف أول'}
+                        </small>
+                        {row.bookingNote && <small>{row.bookingNote}</small>}
+                      </td>
+                      <td>{row.appointmentTime || 'بالتسلسل'}</td>
+                      <td>
+                        <Status
+                          value={row.status === 'arrived' && row.calledAt ? 'called' : row.status}
+                        />
+                      </td>
+                      <td>
+                        <div className="clinic-actions">
+                          {a.can('patients.manage') && (
+                            <button
+                              className="text-button"
+                              onClick={() => a.openPatient?.(row.patientId)}
+                            >
+                              فتح الملف
+                            </button>
+                          )}
+                          {row.status === 'booked' && (
+                            <>
+                              {day === baghdadDay() && (
+                                <button
+                                  className="button secondary"
+                                  disabled={a.busy}
+                                  onClick={() =>
+                                    void a.run(() =>
+                                      a.api(`queue/${row.id}`, { status: 'arrived' }, 'PATCH'),
+                                    )
+                                  }
+                                >
+                                  تسجيل الوصول
+                                </button>
+                              )}
+                              <details className="reception-more">
+                                <summary>المزيد</summary>
+                                <button
+                                  className="text-button"
+                                  disabled={a.busy}
+                                  onClick={() =>
+                                    void a.run(() =>
+                                      a.api(`queue/${row.id}`, { status: 'cancelled' }, 'PATCH'),
+                                    )
+                                  }
+                                >
+                                  إلغاء الحجز
+                                </button>
+                                {day <= baghdadDay() && (
+                                  <button
+                                    className="text-button"
+                                    disabled={a.busy}
+                                    onClick={() =>
+                                      void a.run(() =>
+                                        a.api(`queue/${row.id}`, { status: 'no_show' }, 'PATCH'),
+                                      )
+                                    }
+                                  >
+                                    لم يحضر
+                                  </button>
+                                )}
+                              </details>
+                            </>
+                          )}
+                          {row.status === 'arrived' && (
+                            <>
+                              {day === baghdadDay() && (
+                                <button
+                                  className="button secondary"
+                                  disabled={a.busy}
+                                  onClick={() =>
+                                    void a.run(() =>
+                                      a.api(`queue/${row.id}/call`, {
+                                        previousCalledAt: row.calledAt ?? undefined,
+                                      }),
+                                    )
+                                  }
+                                >
+                                  {row.calledAt ? 'إعادة النداء' : 'نداء'}
+                                </button>
+                              )}
+                              <button
+                                className="text-button"
+                                disabled={a.busy}
+                                onClick={() =>
+                                  void a.run(() =>
+                                    a.api(`queue/${row.id}`, { status: 'cancelled' }, 'PATCH'),
+                                  )
+                                }
+                              >
+                                إلغاء الحجز
+                              </button>
+                              {a.can('clinical.manage') && (
+                                <button
+                                  className="button primary"
+                                  disabled={a.busy || !!data.current || day !== baghdadDay()}
+                                  onClick={() => start(row.id)}
+                                >
+                                  بدء الكشف
+                                </button>
+                              )}
+                            </>
+                          )}
+                          {enableDocuments && row.visit && (
+                            <button
+                              className="text-button"
+                              onClick={() => setAdministration(row.visit!.id)}
+                            >
+                              متابعة الطلبات إدارياً
+                            </button>
+                          )}
+                          {a.can('clinical.manage') && row.visit && (
+                            <button
+                              className="text-button"
+                              onClick={() => a.openVisit(row.visit!.id)}
+                            >
+                              عرض الكشف
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {data && !data.rows.length && <Empty />}
+            <div className="reception-pagination">
+              <span role="status">
+                {data
+                  ? `عرض ${num(data.rows.length)} من ${num(data.total)} مراجعاً`
+                  : error
+                    ? ''
+                    : 'جارٍ تحميل القائمة…'}
+              </span>
+              {data && data.page < data.pages && (
+                <button
+                  className="button secondary"
+                  disabled={loading}
+                  onClick={() => setPage(data.page + 1)}
+                >
+                  تحميل المزيد
+                </button>
+              )}
+            </div>
+          </Panel>
+        </div>
+      </div>
+      <Panel title="متابعات تنتظر الحجز">
+        <p>تصل فترة المتابعة وهوية المريض فقط؛ تفاصيل الكشف تبقى للطبيب.</p>
+        {followUps?.map((f) => (
+          <div key={f.id} className="clinic-list-row">
+            <div>
+              <b>{f.patient.name}</b>
+              <p>
+                {f.period}
+                {f.requestedDay ? ' · ' + date(f.requestedDay) : ''}
+              </p>
+            </div>
+            <button className="button secondary" onClick={() => a.book(f.patient, f)}>
+              حجز المتابعة
+            </button>
+          </div>
+        ))}
+        {!followUps?.length && <Empty />}
+      </Panel>
+    </div>
+  );
+}
