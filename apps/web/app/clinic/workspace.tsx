@@ -89,6 +89,10 @@ export default function ClinicWorkspace({
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
   const compactTitle = !workspace.system || workspace.system === 'ClinicOS';
+  const clinicName =
+    selectedSite?.organizationId === org && selectedSite.branchId === branch
+      ? selectedSite.name
+      : workspace.branches.find((site) => site.id === branch)?.name || workspace.name;
   const can = useCallback(
     (p: string) =>
       p === 'account.settings' ||
@@ -212,6 +216,46 @@ export default function ClinicWorkspace({
   const registerFlush = useCallback((value: (() => Promise<unknown>) | null) => {
     flush.current = value;
   }, []);
+  const switchClinic = (portfolioAvailable || selectedSite?.mode === 'separate') && (
+    <a
+      className={compactTitle ? 'clinic-nav-action' : 'clinic-back'}
+      aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+      title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+      href={complexReturn || '/clinic?choose=1'}
+      onClick={(e) => {
+        if (flush.current) {
+          e.preventDefault();
+          void run(async () => {
+            await flush.current?.();
+            location.assign(complexReturn || '/clinic?choose=1');
+          });
+        }
+      }}
+    >
+      {(compactTitle || !complexReturn) && <ArrowRight size={19} aria-hidden="true" />}
+      <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
+    </a>
+  );
+  const logout = (
+    <button
+      className={compactTitle ? undefined : 'clinic-logout'}
+      onClick={() =>
+        void run(async () => {
+          await flush.current?.();
+          const response = await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
+            body: '{}',
+          });
+          if (!response.ok) throw Object.assign(new Error(), { status: response.status });
+          location.href = '/login';
+        })
+      }
+    >
+      <LogOut size={compactTitle ? 19 : 18} aria-hidden="true" />
+      تسجيل الخروج
+    </button>
+  );
   return (
     <div inert={!ready} className="clinic-shell" dir="rtl">
       {mobile && (
@@ -222,24 +266,34 @@ export default function ClinicWorkspace({
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
-        {mobile && (
-          <button
-            className="icon-button clinic-menu"
-            aria-label="إغلاق القائمة"
-            onClick={() => setMobile(false)}
-          >
-            <X />
-          </button>
-        )}
-        <a className="clinic-brand" href="/">
-          <SystemIcon system={workspace.system || 'ClinicOS'} />
-          {workspace.system || 'ClinicOS'}
-        </a>
-        <div className="clinic-identity">
-          <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
-          <b>{identity.user.name}</b>
-        </div>
+      <aside
+        className={`clinic-sidebar${compactTitle ? ' clinic-sidebar-compact' : ''}${mobile ? ' is-open' : ''}`}
+      >
+        <header className="clinic-sidebar-heading">
+          {mobile && (
+            <button
+              className="icon-button clinic-menu"
+              aria-label="إغلاق القائمة"
+              onClick={() => setMobile(false)}
+            >
+              <X />
+            </button>
+          )}
+          <a className="clinic-brand" href="/">
+            <SystemIcon system={workspace.system || 'ClinicOS'} />
+            {workspace.system || 'ClinicOS'}
+          </a>
+          {compactTitle ? (
+            <b className="clinic-sidebar-name" title={clinicName}>
+              {clinicName}
+            </b>
+          ) : (
+            <div className="clinic-identity">
+              <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
+              <b>{identity.user.name}</b>
+            </div>
+          )}
+        </header>
         <nav>
           {sections
             .filter((s) => can(s.permission))
@@ -254,8 +308,10 @@ export default function ClinicWorkspace({
                 {s.name}
               </button>
             ))}
+          {compactTitle && switchClinic}
+          {compactTitle && logout}
         </nav>
-        {can('queue.manage') && screen !== 'queue' && (
+        {!compactTitle && can('queue.manage') && screen !== 'queue' && (
           <a
             className="clinic-back"
             target="_blank"
@@ -265,50 +321,8 @@ export default function ClinicWorkspace({
             <Monitor size={20} /> شاشة الانتظار
           </a>
         )}
-        {(portfolioAvailable || selectedSite?.mode === 'separate') && (
-          <a
-            className="clinic-back"
-            aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
-            title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
-            href={complexReturn || '/clinic?choose=1'}
-            onClick={(e) => {
-              if (flush.current) {
-                e.preventDefault();
-                void run(async () => {
-                  await flush.current?.();
-                  location.assign(complexReturn || '/clinic?choose=1');
-                });
-              }
-            }}
-          >
-            {complexReturn ? (
-              'العودة للمجمع'
-            ) : (
-              <>
-                <ArrowRight size={20} />
-                <span>اختيار عيادة أخرى</span>
-              </>
-            )}
-          </a>
-        )}
-        <button
-          className="clinic-logout"
-          onClick={() =>
-            void run(async () => {
-              await flush.current?.();
-              const response = await fetch('/api/auth/logout', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-                body: '{}',
-              });
-              if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-              location.href = '/login';
-            })
-          }
-        >
-          <LogOut size={18} />
-          تسجيل الخروج
-        </button>
+        {!compactTitle && switchClinic}
+        {!compactTitle && logout}
       </aside>
       <div className="clinic-main">
         {branch && can('notifications.access') && (

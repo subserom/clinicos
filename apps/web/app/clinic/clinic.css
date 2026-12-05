@@ -30,6 +30,39 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   overflow-y: auto;
   gap: 25px;
 }
+.clinic-sidebar-heading {
+  display: contents;
+}
+.clinic-sidebar.clinic-sidebar-compact {
+  gap: var(--space-12);
+  overflow: hidden;
+  padding-block: var(--space-16);
+}
+.clinic-sidebar-compact .clinic-sidebar-heading {
+  display: flex;
+  position: relative;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-8);
+  border-block-end: 1px solid var(--border);
+  padding-block-end: var(--space-12);
+}
+.clinic-sidebar-compact .clinic-brand {
+  font-size: var(--type-h3);
+}
+.clinic-sidebar-compact .clinic-brand svg {
+  width: 32px;
+  height: 32px;
+}
+.clinic-sidebar-compact .clinic-sidebar-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  padding-inline: var(--space-8);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--type-small);
+}
 .clinic-brand {
   display: flex;
   align-items: center;
@@ -68,7 +101,7 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   flex-direction: column;
   gap: var(--space-8);
 }
-.clinic-sidebar nav button {
+.clinic-sidebar nav :is(button, .clinic-nav-action) {
   display: flex;
   align-items: center;
   gap: var(--space-12);
@@ -77,7 +110,21 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   background: transparent;
   color: var(--ink);
   text-align: start;
+  text-decoration: none;
   font-size: var(--type-small);
+}
+.clinic-sidebar-compact nav {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+.clinic-sidebar-compact nav > :is(button, .clinic-nav-action) {
+  flex-shrink: 0;
+}
+.clinic-sidebar-compact nav > :is(button, .clinic-nav-action) > svg {
+  flex-shrink: 0;
 }
 .clinic-sidebar nav button.active {
   background: var(--surface);
@@ -85,7 +132,7 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   box-shadow: var(--shadow);
   font-weight: bold;
 }
-.clinic-sidebar nav button:hover {
+.clinic-sidebar nav :is(button, .clinic-nav-action):hover {
   background: var(--surface);
 }
 .clinic-sidebar nav button.active:hover {
@@ -822,6 +869,15 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   .clinic-sidebar.is-open {
     transform: none;
   }
+  .clinic-sidebar-compact .clinic-brand {
+    justify-content: flex-end;
+    padding-inline-start: 40px;
+  }
+  .clinic-sidebar-compact .clinic-sidebar-heading > .clinic-menu {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+  }
   .clinic-main {
     margin: 0;
   }
@@ -1306,6 +1362,8 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 .reception-scroll {
   max-block-size: min(55vh, 36rem);
   overflow: auto;
+}
+:is(.reception-scroll, .clinic-sidebar-compact nav) {
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--surface);
 }

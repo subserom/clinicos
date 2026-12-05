@@ -123,7 +123,11 @@ html[data-theme^='glass']
     inset 0 1px 0 var(--glass-edge);
 }
 html[data-theme^='glass']
-  :is(.special-sidebar nav button, .clinic-sidebar nav button, .admin-side nav button)
+  :is(
+    .special-sidebar nav button,
+    .clinic-sidebar nav :is(button, .clinic-nav-action),
+    .admin-side nav button
+  )
   > svg {
   padding: 4px;
   box-sizing: content-box;
