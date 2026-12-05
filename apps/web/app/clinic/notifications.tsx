@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Bell, Archive, CheckCheck, ArrowUpRight } from 'lucide-react';
 import { type Actions, type Api, Panel, ErrorBox, useLoad, num, date } from './shared';
 import type { NotificationList } from '../../../../packages/contracts/src/clinic-reports';
@@ -13,7 +13,17 @@ export function NotificationEntry({
   tick: number;
   open: () => void;
 }) {
-  const { value } = useLoad<NotificationList>(api, 'notifications?status=unread&limit=1', tick);
+  const [readTick, setReadTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => setReadTick((n) => n + 1);
+    window.addEventListener('clinicos:notifications-read', refresh);
+    return () => window.removeEventListener('clinicos:notifications-read', refresh);
+  }, []);
+  const { value } = useLoad<NotificationList>(
+    api,
+    'notifications?status=unread&limit=1',
+    tick + readTick,
+  );
   return (
     <button
       className="icon-button clinic-notification-entry"
@@ -117,7 +127,11 @@ export default function NotificationsPanel(a: Actions) {
           key={row.id}
         >
           <div className="card-heading">
-            <h2>{row.title}</h2>
+            <h2>
+              {row.kind === 'clinical_result' && a.viewResultInWorkbench
+                ? `نتيجة فحص جديدة — ${row.patientName}`
+                : row.title}
+            </h2>
             <span className="clinic-tag">
               {row.resolvedAt
                 ? 'انتهى سبب التنبيه'
@@ -151,6 +165,15 @@ export default function NotificationsPanel(a: Actions) {
               disabled={a.busy}
               onClick={() =>
                 void a.run(async () => {
+                  if (
+                    row.kind === 'clinical_result' &&
+                    a.viewResultInWorkbench &&
+                    row.visitId &&
+                    row.resultId
+                  ) {
+                    a.openVisit(row.visitId, { resultId: row.resultId, noticeId: row.id });
+                    return;
+                  }
                   await a.api(`notifications/${row.id}`, { read: true }, 'PATCH');
                   if (row.kind === 'clinical_result') a.openVisit(row.visitId!);
                   else if (row.kind === 'waiting') a.go('queue');
@@ -168,28 +191,32 @@ export default function NotificationsPanel(a: Actions) {
                     ? 'فتح الحسابات'
                     : 'فتح المتابعة الإدارية'}
             </button>
-            <button
-              className="button secondary"
-              disabled={a.busy}
-              onClick={() =>
-                void a.run(() => a.api(`notifications/${row.id}`, { read: !row.readAt }, 'PATCH'))
-              }
-            >
-              <CheckCheck size={16} />
-              {row.readAt ? 'تحديد كغير مقروء' : 'تحديد كمقروء'}
-            </button>
-            <button
-              className="button secondary"
-              disabled={a.busy}
-              onClick={() =>
-                void a.run(() =>
-                  a.api(`notifications/${row.id}`, { archived: !row.archivedAt }, 'PATCH'),
-                )
-              }
-            >
-              <Archive size={16} />
-              {row.archivedAt ? 'إلغاء الأرشفة' : 'أرشفة الإشعار'}
-            </button>
+            {!(row.kind === 'clinical_result' && a.viewResultInWorkbench) && (
+              <button
+                className="button secondary"
+                disabled={a.busy}
+                onClick={() =>
+                  void a.run(() => a.api(`notifications/${row.id}`, { read: !row.readAt }, 'PATCH'))
+                }
+              >
+                <CheckCheck size={16} />
+                {row.readAt ? 'تحديد كغير مقروء' : 'تحديد كمقروء'}
+              </button>
+            )}
+            {(row.kind !== 'clinical_result' || !a.viewResultInWorkbench || row.readAt) && (
+              <button
+                className="button secondary"
+                disabled={a.busy}
+                onClick={() =>
+                  void a.run(() =>
+                    a.api(`notifications/${row.id}`, { archived: !row.archivedAt }, 'PATCH'),
+                  )
+                }
+              >
+                <Archive size={16} />
+                {row.archivedAt ? 'إلغاء الأرشفة' : 'أرشفة الإشعار'}
+              </button>
+            )}
           </div>
         </section>
       ))}

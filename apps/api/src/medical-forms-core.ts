@@ -115,14 +115,94 @@ export async function attachMedicalForm(
     },
   });
 }
+export async function validateFormAttachments(
+  tx: Tx,
+  visit: Visit,
+  definition: MedicalFormDefinition,
+  values: MedicalValues,
+) {
+  for (const field of definition.fields)
+    if (field.type === 'attachment' && values[field.id]) {
+      if (
+        !(await tx.clinicalAttachment.count({
+          where: {
+            id: String(values[field.id]),
+            organizationId: visit.organizationId,
+            branchId: visit.branchId,
+            patientId: visit.patientId,
+          },
+        }))
+      )
+        throw new BadRequestException('Invalid attachment reference');
+    }
+  for (const f of definition.fields)
+    if (f.type === 'image_pair' && values[f.id]) {
+      const pair = values[f.id] as { beforeId: string | null; afterId: string | null };
+      for (const id of [pair.beforeId, pair.afterId].filter(Boolean))
+        if (
+          !(await tx.clinicalAttachment.count({
+            where: {
+              id: id!,
+              organizationId: visit.organizationId,
+              branchId: visit.branchId,
+              patientId: visit.patientId,
+              mime: { in: ['image/png', 'image/jpeg'] },
+            },
+          }))
+        )
+          throw new BadRequestException('Invalid private image reference');
+    }
+}
+
+export async function defaultMedicalAssignment(
+  tx: Tx,
+  org: string,
+  branch: string,
+  userId: string,
+) {
+  const preference = await tx.medicalFormPreference.findUnique({
+    where: { userId_branchId: { userId, branchId: branch } },
+  });
+  if (preference) {
+    if (!preference.assignmentId) return undefined;
+    try {
+      return (await usableAssignment(tx, org, branch, preference.assignmentId, userId)).id;
+    } catch (error) {
+      if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error;
+    }
+  }
+  const assignments = await tx.medicalFormAssignment.findMany({
+    where: {
+      organizationId: org,
+      branchId: branch,
+      active: true,
+      OR: [{ doctorId: userId }, { doctorId: null }],
+    },
+    orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
+  });
+  for (const row of [
+    ...assignments.filter((a) => a.doctorId),
+    ...assignments.filter((a) => !a.doctorId),
+  ]) {
+    try {
+      return (await usableAssignment(tx, org, branch, row.id, userId)).id;
+    } catch (error) {
+      if (!(error instanceof ForbiddenException || error instanceof NotFoundException)) throw error;
+    }
+  }
+}
+
 export async function syncMedicalForm(
   tx: Tx,
   visit: Visit,
   userId?: string,
   permissions: string[] = [],
+  answers?: Record<string, unknown>,
 ) {
   mentalAccess(visit.mentalHealth, permissions, true);
   const current = await tx.visitMedicalForm.findUnique({ where: { visitId: visit.id } });
+  if (answers && (!current || !userId || !permissions.includes('forms.use')))
+    throw new ForbiddenException();
   if (!current) return attachMedicalForm(tx, visit);
   if (current.templateId !== generalTemplateId) {
     if (!userId || !permissions.includes('forms.use')) throw new ForbiddenException();
@@ -136,8 +216,13 @@ export async function syncMedicalForm(
       );
   }
   const definition = medicalFormSchema.parse(current.definitionSnapshot);
-  const values = { ...(current.values as MedicalValues), ...legacyValues(visit, definition) };
-  checkedValues(definition, values);
+  const extra = answers ? checkedValues(definition, answers).values : {};
+  const { values } = checkedValues(definition, {
+    ...(current.values as MedicalValues),
+    ...extra,
+    ...legacyValues(visit, definition),
+  });
+  if (answers) await validateFormAttachments(tx, visit, definition, values);
   if (JSON.stringify(values) !== JSON.stringify(current.values))
     await tx.visitMedicalForm.update({
       where: { id: current.id },

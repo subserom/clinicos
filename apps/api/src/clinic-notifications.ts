@@ -94,6 +94,19 @@ export class ClinicNotificationsController {
     });
     return { ok: true };
   }
+  @Get('clinical-unread') async clinicalUnread(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    const a = await this.scope(r, o, b);
+    if (!a.member.role.permissions.includes('clinical.manage')) throw new ForbiddenException();
+    return this.clinical.db.$queryRaw<
+      { id: string; patientId: string; visitId: string; resultId: string }[]
+    >(Prisma.sql`SELECT e.id,e."patientId",e."visitId",r.id AS "resultId"
+      ${source(a, o, b, 'clinical')} AND s."readAt" IS NULL
+      ORDER BY e."createdAt" DESC,e.id DESC`);
+  }
   @Get() async list(
     @Req() r: Request,
     @Param('org') o: string,

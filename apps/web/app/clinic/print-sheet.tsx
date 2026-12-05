@@ -24,6 +24,7 @@ export default function PrintSheet({
   clinic: initialClinic,
   patient: initialPatient,
   close,
+  printOnReady = false,
 }: {
   api?: Api;
   visit?: Visit;
@@ -31,6 +32,7 @@ export default function PrintSheet({
   clinic: Profile;
   patient: Patient;
   close: () => void;
+  printOnReady?: boolean;
 }) {
   const [document, setDocument] = useState<PrescriptionDocument>(),
     [error, setError] = useState(''),
@@ -56,6 +58,11 @@ export default function PrintSheet({
   const clinic = document?.context.clinic || initialClinic,
     patient = document?.context.patient || initialPatient;
   const ready = !api || !!document;
+  useEffect(() => {
+    if (!printOnReady || !ready || !mounted) return;
+    const frame = requestAnimationFrame(() => window.print());
+    return () => cancelAnimationFrame(frame);
+  }, [printOnReady, ready, mounted]);
   const legacyText = document?.legacyText ?? visit?.prescription;
   const printVisit = document?.context.visit || visit;
   const sheet = (

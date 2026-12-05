@@ -26,6 +26,7 @@ export type PrescriptionDocument = {
   completed: boolean;
 };
 export type OrderDocument = {
+  visitId: string;
   id: string;
   kind: string;
   title: string;

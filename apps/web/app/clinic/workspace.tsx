@@ -33,6 +33,8 @@ import {
 import PatientsPanel from './patients';
 import QueuePanel from './queue';
 import VisitEditor from './visit-editor';
+import DoctorWorkbench from './doctor-workbench';
+import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
 import PasswordChange from '../components/ui/password-change';
@@ -177,10 +179,13 @@ export default function ClinicWorkspace({
       setMobile(false);
     });
   };
-  const openVisit = (id: string) => {
+  const [requestedResult, setRequestedResult] = useState<ResultSelection>();
+  const consumeResult = useCallback(() => setRequestedResult(undefined), []);
+  const openVisit: Actions['openVisit'] = (id, result) => {
     void run(async () => {
       await flush.current?.();
       setVisitId(id);
+      setRequestedResult(result ? { visitId: id, ...result } : undefined);
       setScreen('work');
       setMobile(false);
     });
@@ -192,6 +197,7 @@ export default function ClinicWorkspace({
     busy,
     go: navigate,
     openVisit,
+    viewResultInWorkbench: workspace.system === 'ClinicOS',
     openPatient: (id) => {
       setPatientId(id);
       navigate('patients');
@@ -399,6 +405,14 @@ export default function ClinicWorkspace({
                   : sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
               </h1>
             </div>
+            {['work', 'visits'].includes(screen) && can('clinical.manage') && (
+              <button
+                className="button secondary"
+                onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
+              >
+                {screen === 'visits' ? 'العودة إلى مساحة العمل' : 'سجل الزيارات'}
+              </button>
+            )}
           </div>
           <ErrorBox message={error} />
           {!branch ? (
@@ -417,22 +431,24 @@ export default function ClinicWorkspace({
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
                   initialDay={initialScreen === 'queue' ? initialDay : undefined}
                   initialEntry={initialScreen === 'queue' ? initialEntry : undefined}
+                  parallelVisits={workspace.system === 'ClinicOS'}
                   waitingUrl={`/waiting?org=${org}&branch=${branch}`}
                   selection={booking}
                   clearSelection={() => setBooking(null)}
                 />
               )}
-              {['work', 'visits'].includes(screen) && can('clinical.manage') && (
-                <div className="clinic-actions">
-                  <button
-                    className="button secondary"
-                    onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
-                  >
-                    {screen === 'visits' ? 'العودة لمساحة العمل' : 'سجل الزيارات'}
-                  </button>
-                </div>
+              {screen === 'work' && can('clinical.manage') && workspace.system === 'ClinicOS' && (
+                <DoctorWorkbench
+                  key={`${org}:${branch}`}
+                  {...actions}
+                  visitId={visitId}
+                  setVisitId={setVisitId}
+                  registerFlush={registerFlush}
+                  requestedResult={requestedResult}
+                  consumeResult={consumeResult}
+                />
               )}
-              {screen === 'work' && can('clinical.manage') && (
+              {screen === 'work' && can('clinical.manage') && workspace.system !== 'ClinicOS' && (
                 <VisitEditor
                   {...actions}
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}

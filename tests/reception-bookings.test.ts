@@ -312,14 +312,7 @@ describe('reception bookings', () => {
       completed: 0,
     });
     await send(root + '/queue/' + first.id + '/start', {}).expect(403);
-    const starts = await Promise.all([
-      send(root + '/queue/' + first.id + '/start', {}, owner),
-      send(root + '/queue/' + second.id + '/start', {}, owner),
-    ]);
-    expect(starts.map((r) => r.status).sort()).toEqual([201, 409]);
-    expect(
-      await service.db.visit.count({ where: { queueId: { in: [first.id, second.id] } } }),
-    ).toBe(1);
+    const firstVisit = await send(root + '/queue/' + first.id + '/start', {}, owner).expect(201);
     const display = await get(
       '/api/organizations/' + org + '/waiting-display?branch=' + branch,
     ).expect(200);
@@ -331,5 +324,17 @@ describe('reception bookings', () => {
         expect.objectContaining({ current: false, called: true }),
       ]),
     );
+    const starts = await Promise.all([
+      send(root + '/queue/' + second.id + '/start', {}, owner),
+      send(root + '/queue/' + second.id + '/start', {}, owner),
+    ]);
+    expect(starts.map((r) => r.status)).toEqual([201, 201]);
+    expect(starts[0].body.id).toBe(starts[1].body.id);
+    expect(starts[0].body.id).not.toBe(firstVisit.body.id);
+    expect(
+      await service.db.queueEntry.count({
+        where: { id: { in: [first.id, second.id] }, status: 'in_progress' },
+      }),
+    ).toBe(2);
   });
 });

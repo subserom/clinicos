@@ -30,6 +30,7 @@ type Schedule = QueueData & {
 export default function QueuePanel({
   enableDocuments,
   waitingUrl,
+  parallelVisits = false,
   initialDay,
   initialEntry,
   selection,
@@ -38,6 +39,7 @@ export default function QueuePanel({
 }: Actions & {
   enableDocuments?: boolean;
   waitingUrl?: string;
+  parallelVisits?: boolean;
   initialDay?: string;
   initialEntry?: string;
   selection?: BookingSelection | null;
@@ -184,7 +186,7 @@ export default function QueuePanel({
             )}
             {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
               <div className="clinic-actions">
-                {data.current?.visit ? (
+                {data.current?.visit && (!parallelVisits || !data.next) ? (
                   <button
                     className="button secondary"
                     onClick={() => a.openVisit(data.current!.visit!.id)}
@@ -319,7 +321,11 @@ export default function QueuePanel({
                               {a.can('clinical.manage') && (
                                 <button
                                   className="button primary"
-                                  disabled={a.busy || !!data.current || day !== baghdadDay()}
+                                  disabled={
+                                    a.busy ||
+                                    (!parallelVisits && !!data.current) ||
+                                    day !== baghdadDay()
+                                  }
                                   onClick={() => start(row.id)}
                                 >
                                   بدء الكشف

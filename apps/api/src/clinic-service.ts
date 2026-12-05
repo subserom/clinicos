@@ -8,6 +8,7 @@ import { freezePrescription } from './clinical-documents-core';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   attachMedicalForm,
+  defaultMedicalAssignment,
   syncMedicalForm,
   validateMedicalCompletion,
 } from './medical-forms-core';
@@ -603,13 +604,18 @@ export class ClinicalService {
     if (input.formAssignmentId && actor.user.platformAdmin) throw new ForbiddenException();
     if (queueId) parse(z.uuid(), queueId);
     return this.locked(branch, async (tx) => {
-      const current = await tx.queueEntry.findFirst({
-        where: { branchId: branch, status: 'in_progress' },
-        include: { visit: true },
-      });
-      if (current) {
-        if (queueId === current.id && current.visit) return current.visit;
-        throw new ConflictException('Complete the current visit first');
+      if (actor.system !== 'ClinicOS') {
+        const current = await tx.queueEntry.findFirst({
+          where: { branchId: branch, status: 'in_progress' },
+          include: { visit: true },
+        });
+        if (current) {
+          if (queueId === current.id && current.visit) {
+            mentalAccess(current.visit.mentalHealth, actor.member.role.permissions);
+            return current.visit;
+          }
+          throw new ConflictException('Complete the current visit first');
+        }
       }
       const profile = await this.config(branch, tx);
       const row = queueId
@@ -622,6 +628,15 @@ export class ClinicalService {
                 : { number: 'asc' },
           });
       if (!row) throw new NotFoundException();
+      if (
+        queueId &&
+        actor.system === 'ClinicOS' &&
+        ['in_progress', 'completed'].includes(row.status)
+      ) {
+        const existing = await tx.visit.findUniqueOrThrow({ where: { queueId: row.id } });
+        mentalAccess(existing.mentalHealth, actor.member.role.permissions);
+        return existing;
+      }
       if (row.status !== 'arrived' || row.day !== baghdadDay())
         throw new ConflictException('Patient has not arrived today');
       const services = profile.services as { name: string; price: number }[];
@@ -646,7 +661,12 @@ export class ClinicalService {
       await attachMedicalForm(
         tx,
         visit,
-        input.formAssignmentId,
+        input.formAssignmentId ??
+          (input.useDefaultForm &&
+          !actor.user.platformAdmin &&
+          actor.member.role.permissions.includes('forms.use')
+            ? await defaultMedicalAssignment(tx, org, branch, actor.user.id)
+            : undefined),
         actor.user.id,
         actor.member.role.permissions,
       );
@@ -715,17 +735,21 @@ export class ClinicalService {
         currentMedications: true,
       },
     });
-    const previous = await this.db.visit.findFirst({
-      where: {
-        branchId: branch,
-        patientId: visit.patientId,
-        ...mentalFilter(actor.member.role.permissions),
-        id: { not: id },
-        completedAt: { not: null },
-      },
-      select: { id: true, completedAt: true, diagnosis: true, plan: true },
-      orderBy: { completedAt: 'desc' },
-    });
+    const previousScope = {
+      branchId: branch,
+      patientId: visit.patientId,
+      ...mentalFilter(actor.member.role.permissions),
+      createdAt: { lt: visit.createdAt },
+      completedAt: { not: null },
+    };
+    const [previous, previousCompletedCount] = await Promise.all([
+      this.db.visit.findFirst({
+        where: previousScope,
+        select: { id: true, completedAt: true, diagnosis: true, plan: true },
+        orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
+      }),
+      this.db.visit.count({ where: previousScope }),
+    ]);
     const { fee, discount, payments, materials, ...rest } = visit;
     return {
       ...rest,
@@ -734,6 +758,7 @@ export class ClinicalService {
       ),
       health,
       previous,
+      previousCompletedCount,
       ...(actor.member.role.permissions.includes('finance.manage')
         ? { fee, discount, payments }
         : {}),
@@ -746,7 +771,7 @@ export class ClinicalService {
   }
   async draft(req: Request, org: string, branch: string, id: string, body: unknown) {
     const actor = await this.scope(req, org, branch, 'clinical.manage');
-    const { version, materials, ...data } = parse(c.draftSchema, body);
+    const { version, materials, formAnswers, ...data } = parse(c.draftSchema, body);
     return this.locked(branch, async (tx) => {
       const visit = await this.visitIn(tx, branch, id);
       mentalAccess(visit.mentalHealth, actor.member.role.permissions, true);
@@ -776,6 +801,7 @@ export class ClinicalService {
         await tx.visit.findUniqueOrThrow({ where: { id } }),
         actor.user.id,
         actor.member.role.permissions,
+        formAnswers,
       );
       await audit(tx, org, actor.user.id, 'visit.draft.saved', id, { branchId: branch });
       return row;
@@ -795,7 +821,7 @@ export class ClinicalService {
         actor.user.id,
         actor.member.role.permissions,
       );
-      if (!customAnswered && !visit.reason && !visit.diagnosis)
+      if (!customAnswered && !visit.reason && !visit.examination && !visit.diagnosis && !visit.plan)
         throw new BadRequestException('Visit is empty');
       const today = baghdadDay();
       for (const m of visit.materials) {

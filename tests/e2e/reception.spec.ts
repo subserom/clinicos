@@ -224,12 +224,8 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(
     page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
   ).toBeVisible();
-  await page
-    .locator('.work-queue-patient')
-    .filter({ hasText: 'مراجع اصطناعي 0' })
-    .getByRole('button', { name: 'بدء الكشف', exact: true })
-    .click();
-  await expect(page.getByRole('heading', { name: 'الزيارة الحالية', exact: true })).toBeVisible();
+  await page.getByTitle('مراجع اصطناعي 0', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: /^الزيارة الحالية —/ })).toBeVisible();
   await expect(screen.locator('.waiting-person.current')).toContainText('مراجع اصطناعي 0', {
     timeout: 15000,
   });

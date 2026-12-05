@@ -304,7 +304,6 @@ describe.sequential('clinic guide operational workflows', () => {
   });
   it('gives late number 7 priority over 9, and completes/consumes exactly once under retries', async () => {
     await patch(`${root}/queue/${queue[8].id}`, { status: 'arrived' }, secretary).expect(200);
-    await post(`${root}/call-next`, {}).expect(409);
     await patch(`${root}/queue/${queue[6].id}`, { status: 'arrived' }, secretary).expect(200);
     expect((await get(`${root}/queue`)).body.next.number).toBe(7);
     const results = await Promise.all([

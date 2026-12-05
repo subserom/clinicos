@@ -5,6 +5,7 @@ import {
   Post,
   Patch,
   Param,
+  Query,
   Req,
   Inject,
   BadRequestException,
@@ -13,13 +14,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import type { Prisma, Visit, ClinicalOrder } from '@prisma/client';
+import { Prisma, type Visit, type ClinicalOrder } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { ClinicalService } from './clinic-service';
 import { audit, parse } from './service';
-import { mentalAccess } from './medical-privacy';
+import { mentalAccess, mentalFilter } from './medical-privacy';
 import { asJson } from './medical-forms-core';
+import { activeConnection } from './system-connections-core';
 import { prescriptionContext } from './clinical-documents-core';
 import * as c from '../../../packages/contracts/src/clinical-documents';
 type Tx = Prisma.TransactionClient;
@@ -128,6 +130,43 @@ export class ClinicalDocumentsController {
       context: original?.context || (await prescriptionContext(this.db, v)),
       completed: !!v.completedAt,
     };
+  }
+  @Get('dispensed') async dispensed(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('visit') id: string,
+  ) {
+    const { v } = await this.scope(r, o, b, id);
+    const fills = await this.db.systemTransfer.findMany({
+      where: {
+        sourceOrgId: o,
+        sourceBranchId: b,
+        visitId: v.id,
+        patientId: v.patientId,
+        kind: 'pharmacy',
+        status: 'completed',
+        targetInvoiceId: { not: null },
+      },
+      select: { targetOrgId: true, targetBranchId: true, targetInvoiceId: true },
+    });
+    const invoices = fills.length
+      ? await this.db.systemInvoice.findMany({
+          where: {
+            kind: 'sale',
+            OR: fills.map((f) => ({
+              id: f.targetInvoiceId!,
+              organizationId: f.targetOrgId,
+              branchId: f.targetBranchId,
+            })),
+          },
+          select: { lines: true },
+        })
+      : [];
+    const schema = z.array(
+      z.object({ name: z.string(), quantity: z.number(), unit: z.string().optional() }),
+    );
+    return invoices.flatMap((invoice) => schema.safeParse(invoice.lines).data ?? []);
   }
   @Get('prescription/print') async print(
     @Req() r: Request,
@@ -257,10 +296,27 @@ export class ClinicalDocumentsController {
     @Param('org') o: string,
     @Param('branch') b: string,
     @Param('visit') id: string,
+    @Query('history') history?: string,
   ) {
-    const { v } = await this.scope(r, o, b, id);
+    const { a, v } = await this.scope(r, o, b, id);
+    const historicalIds =
+      history === '1'
+        ? (
+            await this.db.visit.findMany({
+              where: {
+                organizationId: o,
+                branchId: b,
+                patientId: v.patientId,
+                completedAt: { not: null },
+                createdAt: { lt: v.createdAt },
+                ...mentalFilter(a.member.role.permissions),
+              },
+              select: { id: true },
+            })
+          ).map((visit) => visit.id)
+        : [];
     const rows = await this.db.clinicalOrder.findMany({
-      where: scopeFields(v),
+      where: { ...scopeFields(v), visitId: { in: [id, ...historicalIds] } },
       orderBy: { createdAt: 'desc' },
     });
     const result = [];
@@ -268,11 +324,11 @@ export class ClinicalDocumentsController {
       result.push({
         ...row,
         results: await this.db.clinicalOrderResult.findMany({
-          where: { ...scopeFields(v), orderId: row.id },
+          where: { ...scopeFields(v), visitId: row.visitId, orderId: row.id },
           orderBy: { createdAt: 'asc' },
         }),
         events: await this.db.clinicalOrderEvent.findMany({
-          where: { ...scopeFields(v), orderId: row.id },
+          where: { ...scopeFields(v), visitId: row.visitId, orderId: row.id },
           orderBy: { createdAt: 'asc' },
         }),
       });
@@ -285,6 +341,117 @@ export class ClinicalDocumentsController {
           take: 100,
         });
     return { rows: result, attachments, restricted: v.mentalHealth };
+  }
+  @Get('orders/catalog') async orderCatalog(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('visit') id: string,
+  ) {
+    const { a, v } = await this.scope(r, o, b, id, 'orders.manage');
+    const candidates = await this.db.systemConnection.findMany({
+      where: { sourceOrgId: o, sourceBranchId: b, kind: 'lab', active: true },
+      select: { id: true },
+    });
+    const choices = new Map<string, { name: string; specialty: string }>();
+    for (const { id: connectionId } of candidates) {
+      let connection;
+      try {
+        connection = await activeConnection(this.db, connectionId);
+      } catch (error) {
+        if (error instanceof ForbiddenException || error instanceof NotFoundException) continue;
+        throw error;
+      }
+      const services = await this.db.labService.findMany({
+        where: {
+          organizationId: connection.targetOrgId,
+          branchId: connection.targetBranchId,
+          specialty: connection.specialty,
+          active: true,
+        },
+        select: { name: true, specialty: true },
+        orderBy: { name: 'asc' },
+      });
+      for (const option of services) choices.set(option.specialty + ':' + option.name, option);
+    }
+    if (!choices.size) return [];
+    const form = await this.db.visitMedicalForm.findUnique({
+      where: { visitId: id },
+      select: { templateId: true },
+    });
+    const frequency = await this.db.$queryRaw<{ title: string; count: number }[]>(Prisma.sql`
+      SELECT orders.title, COUNT(*)::int AS count
+      FROM "ClinicalOrder" orders
+      JOIN "Visit" visit ON visit.id = orders."visitId"
+        AND visit."organizationId" = orders."organizationId" AND visit."branchId" = orders."branchId"
+      LEFT JOIN "VisitMedicalForm" form ON form."visitId" = visit.id
+      WHERE orders."organizationId" = ${o}::uuid AND orders."branchId" = ${b}::uuid
+        AND visit."doctorId" = ${v.doctorId}::uuid AND orders.status NOT IN ('draft', 'cancelled')
+        AND form."templateId" IS NOT DISTINCT FROM ${form?.templateId ?? null}::uuid
+        AND (${a.member.role.permissions.includes('clinical.mental.read')} OR NOT visit."mentalHealth")
+      GROUP BY orders.title`);
+    const counts = new Map(frequency.map(({ title, count }) => [title, count]));
+    return [...choices.values()].sort(
+      (first, second) =>
+        (counts.get(second.name) ?? 0) - (counts.get(first.name) ?? 0) ||
+        first.name.localeCompare(second.name, 'ar'),
+    );
+  }
+  @Post('orders/request') async requestOrders(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('visit') id: string,
+    @Body() body: unknown,
+  ) {
+    const { a, v } = await this.scope(r, o, b, id, 'orders.manage');
+    const orders = parse(
+      z
+        .array(c.orderCreate)
+        .min(1)
+        .max(30)
+        .refine((items) => new Set(items.map((item) => item.requestKey)).size === items.length),
+      body,
+    );
+    return this.locked(b, async (tx) => {
+      const visit = await tx.visit.findUniqueOrThrow({ where: { id: v.id } });
+      const result = [];
+      for (const input of orders) {
+        const digest = hash({ action: 'request', ...input });
+        const prior = await tx.clinicalOrder.findUnique({
+          where: { visitId_requestKey: { visitId: id, requestKey: input.requestKey } },
+        });
+        if (this.replay(prior, digest)) {
+          result.push(prior);
+          continue;
+        }
+        if (visit.completedAt) throw new ConflictException('Visit is completed');
+        const row = await tx.clinicalOrder.create({
+          data: {
+            ...scopeFields(v),
+            doctorId: v.doctorId,
+            createdBy: a.user.id,
+            ...input,
+            requestHash: digest,
+            status: 'requested',
+          },
+        });
+        await this.event(
+          tx,
+          v,
+          row,
+          a.user,
+          input.requestKey,
+          digest,
+          'status.changed',
+          { status: 'draft' },
+          row,
+        );
+        await audit(tx, o, a.user.id, 'clinical_order.status.changed', row.id, { branchId: b });
+        result.push(row);
+      }
+      return result;
+    });
   }
   @Post('orders') async createOrder(
     @Req() r: Request,

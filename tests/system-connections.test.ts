@@ -119,13 +119,17 @@ async function pair(
     link = (await source.call('post', source.connections + '/accept', body).expect(201)).body;
   return { id: link.id, code, body, invitation };
 }
-async function order(source: Awaited<ReturnType<typeof clinic>>, kind = 'lab') {
+async function order(
+  source: Awaited<ReturnType<typeof clinic>>,
+  kind = 'lab',
+  title = 'Synthetic linked test',
+) {
   const draft = (
     await source
       .call('post', source.url + '/orders', {
         requestKey: key(),
         kind,
-        title: 'Synthetic linked test',
+        title,
         details: 'Synthetic confidential indication',
       })
       .expect(201)
@@ -140,12 +144,15 @@ async function order(source: Awaited<ReturnType<typeof clinic>>, kind = 'lab') {
       .expect(200)
   ).body;
 }
-async function catalog(target: Awaited<ReturnType<typeof actor>>) {
+async function catalog(
+  target: Awaited<ReturnType<typeof actor>>,
+  name = 'Synthetic linked service',
+) {
   return (
     await target
       .call('post', target.base + '/operations/catalog?specialty=' + target.specialty, {
         code: 'SYNTHETIC_' + key().slice(0, 8),
-        name: 'Synthetic linked service',
+        name,
         price: 1000,
         definition: {
           schemaVersion: 1,
@@ -531,9 +538,27 @@ it('links a finalized prescription to the existing pharmacy checkout without aut
   const list = (await source.call('get', source.url + '/transfers').expect(200)).body;
   expect(list[0].status).toBe('completed');
   expect(list[0].payload.items[0]).toEqual(item);
+  const dispensed = (await source.call('get', source.url + '/dispensed').expect(200)).body;
+  expect(dispensed).toEqual([{ name: item.name, quantity: 2, unit: 'حبة' }]);
   const original = (await source.call('get', source.url + '/prescription').expect(200)).body;
   expect(original.legacyText).toBe('Synthetic legacy prescription');
   expect(original.original.items).toEqual([item]);
+});
+it('offers active catalog entries from the linked laboratory, sorted by the doctor’s real requests', async () => {
+  const source = await clinic();
+  const target = await actor('LabOS');
+  const other = await actor('LabOS');
+  await catalog(target, 'A synthetic entry');
+  await catalog(target, 'Z synthetic entry');
+  await catalog(other, 'Unlinked entry');
+  const getCatalog = () => source.call('get', source.url + '/orders/catalog').expect(200);
+  expect((await getCatalog()).body).toEqual([]);
+  await pair(source, target);
+  await order(source, 'lab', 'Z synthetic entry');
+  expect((await getCatalog()).body.map((entry: { name: string }) => entry.name)).toEqual([
+    'Z synthetic entry',
+    'A synthetic entry',
+  ]);
 });
 it('rejects outdated prescription dispensing, mismatched services/codes and non-owner pairing, and supports a fresh corrected handoff', async () => {
   const source = await clinic(),

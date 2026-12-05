@@ -22,6 +22,8 @@ export default function ClinicalOrders({
   writable,
   canDispatch,
   onPending,
+  refreshTick = 0,
+  resultsInWorkbench = false,
 }: {
   api: Api;
   visitId: string;
@@ -29,6 +31,8 @@ export default function ClinicalOrders({
   writable: boolean;
   canDispatch: boolean;
   onPending: (v: boolean) => void;
+  refreshTick?: number;
+  resultsInWorkbench?: boolean;
 }) {
   const [data, setData] = useState<Listing>(),
     [error, setError] = useState(''),
@@ -48,7 +52,7 @@ export default function ClinicalOrders({
   };
   useEffect(() => {
     void load();
-  }, [api, visitId]);
+  }, [api, visitId, refreshTick]);
   const dirty = !!(busy || title || details || Object.values(children).some(Boolean));
   useEffect(() => onPending(dirty), [dirty, onPending]);
   useEffect(() => {
@@ -132,6 +136,7 @@ export default function ClinicalOrders({
           visitId={visitId}
           patientId={patientId}
           data={data}
+          resultsInWorkbench={resultsInWorkbench}
           writable={writable}
           canDispatch={canDispatch}
           refresh={load}
@@ -149,6 +154,7 @@ function OrderCard({
   visitId,
   patientId,
   data,
+  resultsInWorkbench,
   writable,
   canDispatch,
   refresh,
@@ -159,6 +165,7 @@ function OrderCard({
   visitId: string;
   patientId: string;
   data: Listing;
+  resultsInWorkbench: boolean;
   writable: boolean;
   canDispatch: boolean;
   refresh: () => Promise<void>;
@@ -266,36 +273,37 @@ function OrderCard({
           </button>
         </fieldset>
       )}
-      {row.results.map((result) => (
-        <article className="clinic-correction" key={result.id}>
-          <h4>النتيجة وصلت · {date(result.createdAt)}</h4>
-          <p className="preserve-lines">{result.text}</p>
-          <p>تعليق الطبيب: {result.comment || '—'}</p>
-          <small>سجّلها: {result.actorName}</small>
-          {result.attachmentId && !data.restricted && (
-            <button
-              className="text-button"
-              onClick={() => {
-                void api<{ downloadBase64: string; mime: string }>(
-                  `attachments/${result.attachmentId}?format=json`,
-                )
-                  .then((f) => {
-                    const bytes = Uint8Array.from(atob(f.downloadBase64), (c) => c.charCodeAt(0));
-                    const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = 'clinical-result';
-                    a.click();
-                    setTimeout(() => URL.revokeObjectURL(url), 1000);
-                  })
-                  .catch((e) => setError(describeError(e)));
-              }}
-            >
-              تحميل المرفق الخاص
-            </button>
-          )}
-        </article>
-      ))}
+      {!resultsInWorkbench &&
+        row.results.map((result) => (
+          <article className="clinic-correction" key={result.id}>
+            <h4>النتيجة وصلت · {date(result.createdAt)}</h4>
+            <p className="preserve-lines">{result.text}</p>
+            <p>تعليق الطبيب: {result.comment || '—'}</p>
+            <small>سجّلها: {result.actorName}</small>
+            {result.attachmentId && !data.restricted && (
+              <button
+                className="text-button"
+                onClick={() => {
+                  void api<{ downloadBase64: string; mime: string }>(
+                    `attachments/${result.attachmentId}?format=json`,
+                  )
+                    .then((f) => {
+                      const bytes = Uint8Array.from(atob(f.downloadBase64), (c) => c.charCodeAt(0));
+                      const url = URL.createObjectURL(new Blob([bytes], { type: f.mime }));
+                      const a = document.createElement('a');
+                      a.href = url;
+                      a.download = 'clinical-result';
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(url), 1000);
+                    })
+                    .catch((e) => setError(describeError(e)));
+                }}
+              >
+                تحميل المرفق الخاص
+              </button>
+            )}
+          </article>
+        ))}
       {writable && row.status !== 'cancelled' && (
         <fieldset disabled={busy}>
           <legend>إجراءات الطلب والنتيجة</legend>
