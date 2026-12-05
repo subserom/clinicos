@@ -167,6 +167,12 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .clinic-title .button {
   flex-shrink: 0;
 }
+.clinic-title.clinic-title-compact {
+  margin-bottom: var(--space-12);
+}
+.clinic-title.clinic-title-compact h1 {
+  font-size: var(--type-h3);
+}
 .clinic-card {
   min-width: 0;
   background: var(--panel);

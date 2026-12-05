@@ -88,6 +88,7 @@ export default function ClinicWorkspace({
   const [org, setOrg] = useState(initial.id),
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
+  const compactTitle = !workspace.system || workspace.system === 'ClinicOS';
   const can = useCallback(
     (p: string) =>
       p === 'account.settings' ||
@@ -394,11 +395,13 @@ export default function ClinicWorkspace({
           )}
         </WorkspaceHeading>
         <main className="clinic-content">
-          <div className="clinic-title">
+          <div className={compactTitle ? 'clinic-title clinic-title-compact' : 'clinic-title'}>
             <div>
-              <p>
-                {workspace.system || 'ClinicOS'} / {selectedSite?.name || workspace.name}
-              </p>
+              {!compactTitle && (
+                <p>
+                  {workspace.system} / {selectedSite?.name || workspace.name}
+                </p>
+              )}
               <h1>
                 {screen === 'notifications'
                   ? 'الإشعارات'
