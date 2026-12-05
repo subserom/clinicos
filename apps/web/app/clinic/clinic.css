@@ -167,11 +167,14 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .clinic-title .button {
   flex-shrink: 0;
 }
-.clinic-title.clinic-title-compact {
-  margin-bottom: var(--space-12);
-}
 .clinic-title.clinic-title-compact h1 {
-  font-size: var(--type-h3);
+  font-size: 18px;
+}
+@media (min-width: 651px) {
+  .clinic-title.clinic-title-compact > .button {
+    padding: 6px var(--space-12);
+    min-height: 34px;
+  }
 }
 .clinic-card {
   min-width: 0;
@@ -1170,6 +1173,12 @@ body .clinic-content:has(.reception-workspace) {
 body .clinic-title:has(+ .reception-workspace),
 body .clinic-content:has(.reception-workspace) .clinic-title {
   margin-bottom: 14px;
+}
+body .clinic-content:has(> .clinic-title-compact) {
+  padding-block-start: var(--space-8);
+}
+body .clinic-content > .clinic-title.clinic-title-compact {
+  margin-block-end: var(--space-4);
 }
 @media (max-width: 1100px) {
   .reception-layout {

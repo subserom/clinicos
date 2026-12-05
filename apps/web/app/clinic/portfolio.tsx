@@ -169,7 +169,7 @@ export default function ClinicPortfolio({
           </details>
         </WorkspaceHeading>
         <main className="clinic-content">
-          <div className="clinic-title">
+          <div className="clinic-title clinic-title-compact">
             <div>
               <h1>{titles ? t(titles.ar, titles.en) : t('إعدادات الحساب', 'Account settings')}</h1>
             </div>
