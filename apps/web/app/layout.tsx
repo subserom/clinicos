@@ -5,6 +5,7 @@ import './glass.css';
 import { cairo } from './components/auth/font';
 import WorkspaceBar from './components/ui/workspace-bar';
 import './refinements.css';
+import './workspaces.css';
 export const metadata: Metadata = {
   title: 'ClinicOS | مساحة العمل الصحية',
   description: 'Arabic-first healthcare organization workspace',

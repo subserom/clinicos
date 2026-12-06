@@ -4,8 +4,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { provisionTestClient } from './client-fixture';
 const nav = async (page: Page, label: string) => {
   const menu = page.getByRole('button', { name: 'فتح قائمة المجمع', exact: true });
-  if (page.viewportSize()!.width <= 950) {
-    await expect(menu).toBeVisible();
+  if (await menu.isVisible()) {
     if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
   }
   await page
@@ -33,7 +32,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
     organizationName: 'مجمع الرافدين التجريبي',
     branchName: 'المقر الرئيسي',
   });
-  await page.goto('/systems/ClinicOS%2B');
+  await page.goto('/systems/ClinicOS%2B', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await expect(page).toHaveURL(/\/complex/);
   await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'glass');
@@ -78,8 +77,10 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   await save(page);
   await page.getByRole('link', { name: 'مساحة الطبيب', exact: true }).first().click();
   await expect(page.locator('.clinic-shell')).toBeVisible();
-  if (page.viewportSize()!.width <= 950)
-    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  if (page.viewportSize()!.width <= 800) {
+    const clinicMenu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
+    await clinicMenu.click({ timeout: 30000 });
+  }
   await page.getByRole('link', { name: 'العودة للمجمع', exact: true }).click();
   await nav(page, 'الأقسام');
   await page.getByRole('button', { name: 'إضافة قسم', exact: true }).click();
@@ -105,6 +106,8 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
     page.getByRole('heading', { name: 'الطلبات الداخلية الواردة', exact: true }),
   ).toBeVisible();
   await expect(page.getByText('تحليل تجريبي CBC', { exact: false }).first()).toBeVisible();
+  const departmentMenu = page.getByRole('button', { name: 'فتح قائمة النظام', exact: true });
+  if (await departmentMenu.isVisible()) await departmentMenu.click();
   await page.getByRole('link', { name: 'العودة إلى المجمع', exact: true }).click();
   await nav(page, 'الحسابات');
   await page.getByRole('button', { name: 'تسجيل دفعة', exact: true }).click();

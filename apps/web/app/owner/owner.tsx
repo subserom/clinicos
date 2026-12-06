@@ -12,6 +12,7 @@ import {
   Plus,
   X,
   Layers,
+  Menu,
   Search,
 } from 'lucide-react';
 import {
@@ -27,6 +28,8 @@ import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
 import DataExport from '../components/ui/data-export';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
+import WorkspaceHeading from '../components/ui/workspace-heading';
 type Entity = {
   id: string;
   name: string;
@@ -473,6 +476,7 @@ function periodData(f: FormData, key: string) {
 }
 export default function Owner({ name }: { name: string }) {
   const [tab, setTab] = useState('overview'),
+    [mobile, setMobile] = useState(false),
     [settingsTab, setSettingsTab] = useState('platform'),
     [entities, setEntities] = useState<Entity[]>([]),
     [total, setTotal] = useState(0),
@@ -569,6 +573,7 @@ export default function Owner({ name }: { name: string }) {
     setFormSystem(entity?.system || 'ClinicOS');
   };
   const nav = (value: string) => {
+    setMobile(false);
     setTab(value);
     setPage(1);
     setSearch('');
@@ -586,37 +591,76 @@ export default function Owner({ name }: { name: string }) {
   };
   const close = () => setModal('');
   return (
-    <div className="admin-shell">
-      <aside className="admin-side">
-        <h2>
-          <Layers aria-hidden="true" /> لوحة أدمن المنصّة
-        </h2>
-        <nav aria-label="إدارة المنصة">
-          {tabs.map(([key, label, Icon]) => (
-            <button key={key} className={tab === key ? 'selected' : ''} onClick={() => nav(key)}>
-              <Icon size={22} />
-              {label}
+    <div className="admin-shell unified-workspace">
+      {mobile && (
+        <button
+          className="workspace-drawer-scrim"
+          aria-label="إغلاق قائمة المنصّة"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <WorkspaceSidebar
+        className={`admin-side ${mobile ? 'open' : ''}`}
+        identity="لوحة أدمن المنصّة"
+        label="إدارة المنصة"
+        brand={
+          <a className="workspace-sidebar-brand" href="/owner">
+            <Layers aria-hidden="true" />
+            ClinicOS
+          </a>
+        }
+        close={
+          mobile && (
+            <button
+              className="icon-button workspace-drawer-close"
+              aria-label="إغلاق التنقل"
+              onClick={() => setMobile(false)}
+            >
+              <X />
             </button>
-          ))}
-        </nav>
-        <div className="admin-foot">
+          )
+        }
+      >
+        {tabs.map(([key, label, Icon]) => (
           <button
-            onClick={() => {
-              nav('settings');
-              setSettingsTab('security');
-            }}
+            key={key}
+            className={tab === key ? 'selected' : ''}
+            aria-current={tab === key ? 'page' : undefined}
+            onClick={() => nav(key)}
           >
-            <UserRound /> مالك المنصّة
+            <Icon size={19} />
+            {label}
           </button>
-          <button onClick={() => void logout()}>
-            <LogOut /> تسجيل الخروج
-          </button>
+        ))}
+        <button
+          onClick={() => {
+            nav('settings');
+            setSettingsTab('security');
+          }}
+        >
+          <UserRound /> مالك المنصّة
+        </button>
+        <button onClick={() => void logout()}>
+          <LogOut /> تسجيل الخروج
+        </button>
+      </WorkspaceSidebar>
+      <WorkspaceHeading>
+        <button
+          className="icon-button workspace-drawer-toggle"
+          aria-label="فتح قائمة المنصّة"
+          aria-expanded={mobile}
+          onClick={() => setMobile((value) => !value)}
+        >
+          <Menu />
+        </button>
+        <div>
+          <strong>لوحة أدمن المنصّة</strong>
+          <small>{name}</small>
         </div>
-      </aside>
-      <main className="admin-main">
-        <div className="toolbar">
+      </WorkspaceHeading>
+      <main className="admin-main workspace-content">
+        <div className="toolbar workspace-section-heading">
           <h1>{tabs.find((v) => v[0] === tab)?.[1]}</h1>
-          <span>{name}</span>
         </div>
         {error && (
           <p role="alert" className="ui-error">

@@ -2,6 +2,7 @@
 import DestinationDialog from './destination-dialog';
 import { scheduleSlots } from '../../../../packages/contracts/src/schedules';
 import { useEffect, useState } from 'react';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import {
   Home,
@@ -16,6 +17,7 @@ import {
   Settings,
   LogOut,
   Menu,
+  X,
   Plus,
   Search,
   DoorOpen,
@@ -294,10 +296,10 @@ export default function ComplexWorkspace({
     </div>
   );
   return (
-    <div className="cx-shell" dir="rtl" inert={!ready}>
+    <div className="cx-shell unified-workspace" dir="rtl" inert={!ready}>
       <WorkspaceHeading>
         <button
-          className="icon-button cx-menu-button"
+          className="icon-button workspace-drawer-toggle"
           aria-label="فتح قائمة المجمع"
           aria-expanded={mobile}
           onClick={() => setMobile(!mobile)}
@@ -313,60 +315,66 @@ export default function ComplexWorkspace({
 
       {mobile && (
         <button
-          className="cx-scrim"
+          className="workspace-drawer-scrim"
           aria-label="إغلاق قائمة المجمع"
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={'cx-sidebar ' + (mobile ? 'open' : '')}>
-        <a className="cx-brand" href="/complex">
-          <SystemIcon system="ClinicOS+" />
-          <strong dir="ltr">ClinicOS+</strong>
-        </a>
-        <p>إدارة المجمع الطبي</p>
-        <nav aria-label="تنقل المجمع">
-          {available.map(([key, label, Icon]) => (
+      <WorkspaceSidebar
+        className={`cx-sidebar ${mobile ? 'open' : ''}`}
+        identity={data.organization.name}
+        label="تنقل المجمع"
+        brand={
+          <a className="workspace-sidebar-brand" href="/complex">
+            <SystemIcon system="ClinicOS+" />
+            ClinicOS+
+          </a>
+        }
+        close={
+          mobile && (
             <button
-              key={key}
-              aria-current={active === key ? 'page' : undefined}
-              onClick={() => go(key)}
+              className="icon-button workspace-drawer-close"
+              aria-label="إغلاق التنقل"
+              onClick={() => setMobile(false)}
             >
-              <Icon size={22} />
-              {label}
+              <X />
             </button>
-          ))}
-        </nav>
-        <footer>
-          <span>
-            <ShieldCheck size={20} />
-            {identity.user.name}
-          </span>
+          )
+        }
+      >
+        {available.map(([key, label, Icon]) => (
           <button
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              try {
-                await api('/api/auth/logout', {});
-                location.assign('/');
-              } catch (e) {
-                setError((e as Error).message);
-                setBusy(false);
-              }
-            }}
+            key={key}
+            aria-current={active === key ? 'page' : undefined}
+            onClick={() => go(key)}
           >
-            <LogOut size={20} />
-            تسجيل الخروج
+            <Icon size={22} />
+            {label}
           </button>
-        </footer>
-      </aside>
-      <main className="cx-main">
-        <header className="cx-heading">
+        ))}
+        <button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await api('/api/auth/logout', {});
+              location.assign('/');
+            } catch (e) {
+              setError((e as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          <LogOut size={20} />
+          تسجيل الخروج
+        </button>
+      </WorkspaceSidebar>
+      <main className="cx-main workspace-content">
+        <header className="cx-heading workspace-section-heading">
           <div>
             <h1>{navigation.find((n) => n[0] === active)?.[1]}</h1>
-            <p>{active === 'overview' ? 'ملخّص عمل المجمع اليوم' : data.organization.name}</p>
           </div>
           <div className="actions">
-            <time>{date(baghdadDay())}</time>
             <button
               className="cx-button secondary"
               disabled={busy}

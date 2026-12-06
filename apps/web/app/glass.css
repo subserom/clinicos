@@ -122,23 +122,6 @@ html[data-theme^='glass']
     0 8px 16px -9px rgb(7 45 71 / 42%),
     inset 0 1px 0 var(--glass-edge);
 }
-html[data-theme^='glass']
-  :is(
-    .special-sidebar nav button,
-    .clinic-sidebar nav :is(button, .clinic-nav-action),
-    .admin-side nav button
-  )
-  > svg {
-  padding: 4px;
-  box-sizing: content-box;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--glass-material);
-  color: var(--glass-icon);
-  box-shadow:
-    0 5px 12px -6px rgb(7 45 71 / 40%),
-    inset 0 1px 0 var(--glass-edge);
-}
 html[data-theme^='glass'] .clinic-shell {
   background: transparent;
 }

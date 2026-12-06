@@ -1,9 +1,11 @@
 'use client';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
 import { useEffect, useState } from 'react';
 import {
   Home,
+  ArrowRight,
   ShoppingCart,
   Package,
   Truck,
@@ -18,7 +20,6 @@ import {
   Menu,
   X,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 import type { Identity } from '../../../../packages/contracts/src';
 import { labLabels, type labSpecialties } from '../../../../packages/contracts/src/platform';
@@ -130,20 +131,47 @@ export default function SpecialistWorkspace({
     .filter((w) => w.system === system)
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
   return (
-    <div className="special-shell" inert={!ready}>
+    <div className="special-shell unified-workspace" dir="rtl" inert={!ready}>
       {mobile && (
         <button
-          className="special-shade"
+          className="workspace-drawer-scrim"
           aria-label="إغلاق قائمة النظام"
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={'special-sidebar ' + (mobile ? 'open' : '')}>
-        <a className="special-brand" href="/">
-          <SystemIcon system={system} />
-          <b>{system}</b>
-        </a>
-        <p>{system === 'PharmaOS' ? 'إدارة الصيدلية' : 'إدارة المختبرات'}</p>
+      <WorkspaceSidebar
+        className={`special-sidebar ${mobile ? 'open' : ''}`}
+        identity={data.branch.name || data.organization.name}
+        label={'تنقل ' + system}
+        brand={
+          <a className="workspace-sidebar-brand" href="/">
+            <SystemIcon system={system} />
+            {system}
+          </a>
+        }
+        close={
+          mobile && (
+            <button
+              className="icon-button workspace-drawer-close"
+              aria-label="إغلاق التنقل"
+              onClick={() => setMobile(false)}
+            >
+              <X />
+            </button>
+          )
+        }
+      >
+        {available.map(([key, label, Icon]) => (
+          <button
+            key={key}
+            disabled={operationPending}
+            aria-current={active === key ? 'page' : undefined}
+            onClick={() => go(key)}
+          >
+            <Icon size={21} />
+            <span>{label}</span>
+          </button>
+        ))}
         <label className="special-branch">
           الجهة / الموقع
           <select
@@ -180,46 +208,33 @@ export default function SpecialistWorkspace({
             </select>
           </label>
         )}
-        <nav aria-label={'تنقل ' + system}>
-          {available.map(([key, label, Icon]) => (
-            <button
-              key={key}
-              disabled={operationPending}
-              aria-current={active === key ? 'page' : undefined}
-              onClick={() => go(key)}
-            >
-              <Icon size={21} />
-              <span>{label}</span>
-            </button>
-          ))}
-        </nav>
-        <footer>
-          <span>
-            <ShieldCheck size={19} />
-            {identity.user.name}
-          </span>
-          <button
-            disabled={busy || operationPending}
-            onClick={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                await api('/api/auth/logout', {});
-                location.assign('/');
-              } catch (e) {
-                setError((e as Error).message);
-                setBusy(false);
-              }
-            }}
-          >
-            <LogOut size={19} />
-            تسجيل الخروج
-          </button>
-        </footer>
-      </aside>
+        {complexReturn && (
+          <a href={complexReturn}>
+            <ArrowRight size={19} />
+            العودة إلى المجمع
+          </a>
+        )}
+        <button
+          disabled={busy || operationPending}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await api('/api/auth/logout', {});
+              location.assign('/');
+            } catch (e) {
+              setError((e as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          <LogOut size={19} />
+          تسجيل الخروج
+        </button>
+      </WorkspaceSidebar>
       <WorkspaceHeading>
         <button
-          className="special-mobile-toggle icon-button"
+          className="workspace-drawer-toggle icon-button"
           aria-label="فتح قائمة النظام"
           aria-expanded={mobile}
           onClick={() => setMobile(!mobile)}
@@ -235,8 +250,8 @@ export default function SpecialistWorkspace({
           </small>
         </div>
       </WorkspaceHeading>
-      <main className="special-main">
-        <header className="special-header">
+      <main className="special-main workspace-content">
+        <header className="special-header workspace-section-heading">
           <div>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
           </div>
@@ -259,11 +274,6 @@ export default function SpecialistWorkspace({
             تحديث
           </button>
         </header>
-        {complexReturn && (
-          <a className="ui-button secondary" href={complexReturn}>
-            العودة إلى المجمع
-          </a>
-        )}
         {!!data.departmentQueue?.length && ['overview', 'requests', 'sales'].includes(active) && (
           <section className="ui-card">
             <h2>دور الاستقبال المشترك</h2>

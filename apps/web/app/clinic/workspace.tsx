@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import { SystemIcon } from '../components/ui/system-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -88,7 +89,6 @@ export default function ClinicWorkspace({
   const [org, setOrg] = useState(initial.id),
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
-  const compactTitle = !workspace.system || workspace.system === 'ClinicOS';
   const clinicName =
     selectedSite?.organizationId === org && selectedSite.branchId === branch
       ? selectedSite.name
@@ -218,7 +218,7 @@ export default function ClinicWorkspace({
   }, []);
   const switchClinic = (portfolioAvailable || selectedSite?.mode === 'separate') && (
     <a
-      className={compactTitle ? 'clinic-nav-action' : 'clinic-back'}
+      className="clinic-nav-action"
       aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
       title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
       href={complexReturn || '/clinic?choose=1'}
@@ -232,13 +232,12 @@ export default function ClinicWorkspace({
         }
       }}
     >
-      {(compactTitle || !complexReturn) && <ArrowRight size={19} aria-hidden="true" />}
+      <ArrowRight size={19} aria-hidden="true" />
       <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
     </a>
   );
   const logout = (
     <button
-      className={compactTitle ? undefined : 'clinic-logout'}
       onClick={() =>
         void run(async () => {
           await flush.current?.();
@@ -252,12 +251,12 @@ export default function ClinicWorkspace({
         })
       }
     >
-      <LogOut size={compactTitle ? 19 : 18} aria-hidden="true" />
+      <LogOut size={19} aria-hidden="true" />
       تسجيل الخروج
     </button>
   );
   return (
-    <div inert={!ready} className="clinic-shell" dir="rtl">
+    <div inert={!ready} className="clinic-shell unified-workspace" dir="rtl">
       {mobile && (
         <button
           className="clinic-scrim"
@@ -266,64 +265,44 @@ export default function ClinicWorkspace({
           onClick={() => setMobile(false)}
         />
       )}
-      <aside
-        className={`clinic-sidebar${compactTitle ? ' clinic-sidebar-compact' : ''}${mobile ? ' is-open' : ''}`}
-      >
-        <header className="clinic-sidebar-heading">
-          {mobile && (
+      <WorkspaceSidebar
+        className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        identity={clinicName}
+        label="التنقل داخل العيادة"
+        brand={
+          <a className="clinic-brand workspace-sidebar-brand" href="/">
+            <SystemIcon system={workspace.system || 'ClinicOS'} />
+            {workspace.system || 'ClinicOS'}
+          </a>
+        }
+        close={
+          mobile && (
             <button
-              className="icon-button clinic-menu"
+              className="icon-button workspace-drawer-close"
               aria-label="إغلاق القائمة"
               onClick={() => setMobile(false)}
             >
               <X />
             </button>
-          )}
-          <a className="clinic-brand" href="/">
-            <SystemIcon system={workspace.system || 'ClinicOS'} />
-            {workspace.system || 'ClinicOS'}
-          </a>
-          {compactTitle ? (
-            <b className="clinic-sidebar-name" title={clinicName}>
-              {clinicName}
-            </b>
-          ) : (
-            <div className="clinic-identity">
-              <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
-              <b>{identity.user.name}</b>
-            </div>
-          )}
-        </header>
-        <nav>
-          {sections
-            .filter((s) => can(s.permission))
-            .map((s) => (
-              <button
-                disabled={!ready}
-                key={s.id}
-                className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
-                onClick={() => navigate(s.id)}
-              >
-                <s.icon size={19} />
-                {s.name}
-              </button>
-            ))}
-          {compactTitle && switchClinic}
-          {compactTitle && logout}
-        </nav>
-        {!compactTitle && can('queue.manage') && screen !== 'queue' && (
-          <a
-            className="clinic-back"
-            target="_blank"
-            rel="noopener noreferrer"
-            href={'/waiting?org=' + org + '&branch=' + branch}
-          >
-            <Monitor size={20} /> شاشة الانتظار
-          </a>
-        )}
-        {!compactTitle && switchClinic}
-        {!compactTitle && logout}
-      </aside>
+          )
+        }
+      >
+        {sections
+          .filter((s) => can(s.permission))
+          .map((s) => (
+            <button
+              disabled={!ready}
+              key={s.id}
+              className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
+              onClick={() => navigate(s.id)}
+            >
+              <s.icon size={19} />
+              {s.name}
+            </button>
+          ))}
+        {switchClinic}
+        {logout}
+      </WorkspaceSidebar>
       <div className="clinic-main">
         {branch && can('notifications.access') && (
           <WorkspaceHeading bell>
@@ -333,7 +312,7 @@ export default function ClinicWorkspace({
         <WorkspaceHeading>
           <button
             disabled={!ready}
-            className="icon-button clinic-menu"
+            className="icon-button clinic-menu workspace-drawer-toggle"
             aria-label="فتح القائمة"
             aria-expanded={mobile}
             onClick={() => setMobile((v) => !v)}
@@ -408,14 +387,9 @@ export default function ClinicWorkspace({
             </div>
           )}
         </WorkspaceHeading>
-        <main className="clinic-content">
-          <div className={compactTitle ? 'clinic-title clinic-title-compact' : 'clinic-title'}>
+        <main className="clinic-content workspace-content">
+          <div className="clinic-title clinic-title-compact workspace-section-heading">
             <div>
-              {!compactTitle && (
-                <p>
-                  {workspace.system} / {selectedSite?.name || workspace.name}
-                </p>
-              )}
               <h1>
                 {screen === 'notifications'
                   ? 'الإشعارات'

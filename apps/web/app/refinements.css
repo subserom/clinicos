@@ -200,43 +200,6 @@ body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
   inset-block-end: 10px;
   max-height: calc(100svh - 20px);
 }
-@media (min-width: 801px) {
-  body:has(.clinic-sidebar) .global-theme {
-    margin-right: 248px;
-  }
-}
-@media (min-width: 901px) {
-  body:has(.special-sidebar) .global-theme {
-    margin-right: 272px;
-  }
-}
-@media (min-width: 1001px) {
-  body:has(.cx-sidebar) .global-theme {
-    margin-right: 278px;
-  }
-}
-@media (min-width: 851px) {
-  body:has(.sidebar) .global-theme {
-    margin-inline-start: calc(var(--sidebar) + 28px);
-  }
-}
-@media (min-width: 901px) {
-  body .admin-side {
-    position: fixed;
-    top: 10px;
-    bottom: 10px;
-    right: 12px;
-    width: 236px;
-    height: calc(100svh - 20px);
-    margin: 0;
-  }
-  body .admin-main {
-    grid-column: 2;
-  }
-  body:has(.admin-side) .global-theme {
-    margin-right: 272px;
-  }
-}
 @media (max-width: 1000px) {
   .workspace-heading {
     gap: 7px;
@@ -272,37 +235,6 @@ body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
   text-overflow: ellipsis;
   white-space: nowrap;
   max-width: min(45vw, 480px);
-}
-@media (min-width: 701px) and (max-width: 900px) {
-  body .admin-side {
-    position: fixed;
-    top: 10px;
-    bottom: 10px;
-    right: 12px;
-    width: 236px;
-    height: calc(100svh - 20px);
-    margin: 0;
-  }
-  body .admin-main {
-    grid-column: 2;
-  }
-  body:has(.admin-side) .global-theme {
-    margin-right: 272px;
-    flex-wrap: wrap;
-  }
-}
-@media (min-width: 951px) and (max-width: 1000px) {
-  body:has(.cx-sidebar) .global-theme {
-    margin-right: 278px;
-    flex-wrap: wrap;
-  }
-}
-/* Keep the drawer controls in the same masthead rather than behind it. */
-.workspace-heading :is(.cx-menu-button, .special-mobile-toggle) {
-  position: static;
-  inset: auto;
-  z-index: auto;
-  flex-shrink: 0;
 }
 body .sidebar {
   height: calc(100svh - 20px);
