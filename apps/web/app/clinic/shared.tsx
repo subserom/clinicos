@@ -122,6 +122,7 @@ export type Visit = VisitRow &
       chronicConditions: string;
       currentMedications: string;
     };
+    previousCompletedCount?: number;
     previous: { id: string; completedAt: string; diagnosis: string; plan: string } | null;
     corrections: {
       id: string;
@@ -192,7 +193,8 @@ export type Actions = {
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
   busy: boolean;
   go: (screen: Screen) => void;
-  openVisit: (id: string) => void;
+  openVisit: (id: string, result?: { resultId: string; noticeId: string }) => void;
+  viewResultInWorkbench?: boolean;
   openPatient?: (id: string) => void;
   book: (patient?: Patient, followUp?: FollowUp) => void;
   can: (permission: string) => boolean;
@@ -279,6 +281,7 @@ export function useLoad<T>(api: Api, path: string, tick: number = 0, keepKey = p
   const [loaded, setLoaded] = useState<{ path: string; key: string; value: T }>();
   const [error, setError] = useState('');
   useEffect(() => {
+    if (!path) return;
     let alive = true;
     setError('');
     void api<T>(path)

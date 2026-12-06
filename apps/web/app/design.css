@@ -21,7 +21,9 @@
   --surface: #e6eee1;
   --surface-strong: #d4e4cf;
   --ink: #084e36;
-  --muted: #6d796d;
+  --muted: #58665a;
+  --control-border: #748a78;
+  --focus-ring: #237044;
   --green: #287b53;
   --green-hover: #216b48;
   --mint: #70d3ad;
@@ -47,6 +49,8 @@
   --surface-strong: #30503c;
   --ink: #e2efe4;
   --muted: #b3c4b6;
+  --control-border: #9bb19e;
+  --focus-ring: #99e6ba;
   --green: #75c89e;
   --green-hover: #91d9b1;
   --mint: #70d3ad;
@@ -430,7 +434,7 @@ a:focus-visible {
   color: var(--ink);
   border-radius: var(--radius-sm);
 }
-.tabs button[aria-selected='true'] {
+.tabs button:is([aria-selected='true'], [aria-pressed='true']) {
   background: var(--surface-strong);
   font-weight: 700;
 }

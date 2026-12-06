@@ -106,8 +106,10 @@ export const queueStatusSchema = z.strictObject({
 export const startSchema = z.strictObject({
   serviceName: z.string().max(120).optional(),
   formAssignmentId: z.uuid().optional(),
+  useDefaultForm: z.literal(true).optional(),
 });
 export const draftSchema = z.strictObject({
+  formAnswers: z.record(z.string(), z.unknown()).optional(),
   version: z.number().int().min(0),
   reason: text,
   examination: text,

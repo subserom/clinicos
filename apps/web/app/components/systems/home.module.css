@@ -111,7 +111,7 @@
   min-height: 513px;
   padding: 45px 21px 41px;
   border: 1.5px solid var(--border);
-  border-radius: var(--radius-lg);
+  border-radius: var(--workspace-frame-radius);
   background: var(--surface);
   box-shadow: var(--shadow);
   text-align: center;
@@ -121,7 +121,7 @@
   height: 149px;
   display: grid;
   place-items: center;
-  border-radius: var(--radius-lg);
+  border-radius: var(--workspace-frame-radius);
   background: radial-gradient(ellipse at 45% 40%, var(--surface), var(--surface));
   color: var(--ink);
   flex-shrink: 0;
@@ -129,10 +129,6 @@
 .icon svg {
   width: 91px;
   height: 91px;
-}
-.card:nth-child(2) .icon svg {
-  width: 114px;
-  height: 114px;
 }
 .card h2 {
   margin: var(--space-16) 0 0;
@@ -200,10 +196,6 @@
   .icon svg {
     width: 76px;
     height: 76px;
-  }
-  .card:nth-child(2) .icon svg {
-    width: 94px;
-    height: 94px;
   }
   .card h2 {
     margin-top: var(--space-20);
@@ -313,10 +305,6 @@
     width: 73px;
     height: 73px;
   }
-  .card:nth-child(2) .icon svg {
-    width: 88px;
-    height: 88px;
-  }
   .card h2 {
     margin-top: var(--space-20);
     font-size: var(--type-title);
@@ -386,7 +374,7 @@
   }
   .card {
     min-height: 355px;
-    padding: 28px 20px;
+    padding: 28px var(--workspace-card-padding);
   }
   .icon {
     width: 96px;
@@ -417,10 +405,6 @@
     width: 60px;
     height: 60px;
   }
-  .card:nth-child(2) .icon svg {
-    width: 70px;
-    height: 70px;
-  }
   .card h2 {
     font-size: 32px;
     margin-top: 16px;
@@ -435,5 +419,40 @@
   }
   .intro p {
     font-size: 18px;
+  }
+}
+
+.intro h1 {
+  letter-spacing: normal;
+}
+@media (min-width: 360px) and (max-width: 600px) {
+  .systems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .card {
+    min-height: 0;
+    padding: 12px 8px;
+  }
+  .icon {
+    width: 48px;
+    height: 48px;
+  }
+  .icon svg {
+    width: 32px;
+    height: 32px;
+  }
+  .card h2 {
+    font-size: clamp(17px, 5vw, 24px);
+    letter-spacing: normal;
+  }
+  .card p {
+    font-size: var(--type-small);
+    white-space: normal;
+  }
+  .choose {
+    min-height: 44px;
+    padding: 6px;
+    font-size: var(--type-small);
   }
 }

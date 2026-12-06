@@ -100,16 +100,28 @@ function Comparison({
 }) {
   return (
     <Panel title={label}>
-      <ReportBarChart
-        label={label}
-        comparison
-        bars={data.map((row, index) => ({
-          id: row.id,
-          value: row.value,
-          label: siteLabel(row) + ': ' + format(row.value),
-          marker: String(index + 1),
-        }))}
-      />
+      {data.some((row) => row.value !== 0) ? (
+        <ReportBarChart
+          label={label}
+          comparison
+          bars={data.map((row, index) => ({
+            id: row.id,
+            value: row.value,
+            label: siteLabel(row) + ': ' + format(row.value),
+            marker: new Intl.NumberFormat(t('ar-IQ', 'en-GB')).format(index + 1),
+            valueLabel: format(row.value),
+          }))}
+        />
+      ) : (
+        <p>
+          {data.length
+            ? t(
+                'قيمة المؤشر صفر لكل العيادات المحددة.',
+                'The metric is zero for all selected clinics.',
+              )
+            : t('لا توجد نتائج للفترة المحددة.', 'No results for the selected period.')}
+        </p>
+      )}
       <div className="table-wrap">
         <table>
           <thead>
@@ -263,7 +275,7 @@ export default function PortfolioSection({
     <div className="portfolio-body">
       {(section === 'schedule' || section === 'accounts' || section === 'reports') && (
         <Panel>
-          <div className="clinic-filters">
+          <div className="clinic-filters portfolio-filters">
             {section === 'schedule' ? (
               <Field
                 label={t('التاريخ', 'Date')}

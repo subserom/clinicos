@@ -63,51 +63,6 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .clinic-identity b {
   font-size: var(--type-small);
 }
-.clinic-sidebar nav {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-}
-.clinic-sidebar nav button {
-  display: flex;
-  align-items: center;
-  gap: var(--space-12);
-  border-radius: var(--radius-sm);
-  padding: 11px 14px;
-  background: transparent;
-  color: var(--ink);
-  text-align: start;
-  font-size: var(--type-small);
-}
-.clinic-sidebar nav button.active {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: var(--shadow);
-  font-weight: bold;
-}
-.clinic-sidebar nav button:hover {
-  background: var(--surface);
-}
-.clinic-sidebar nav button.active:hover {
-  background: var(--surface);
-}
-.clinic-back,
-.clinic-logout {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  background: transparent;
-  color: var(--ink);
-  text-decoration: none;
-  padding: 10px;
-  font-size: var(--type-caption);
-}
-.clinic-back {
-  margin-top: auto;
-}
-.clinic-logout {
-  color: var(--muted);
-}
 .clinic-main {
   margin-inline-start: 220px;
   min-width: 0;
@@ -166,6 +121,15 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 }
 .clinic-title .button {
   flex-shrink: 0;
+}
+.clinic-title.clinic-title-compact h1 {
+  font-size: 18px;
+}
+@media (min-width: 651px) {
+  .clinic-title.clinic-title-compact > .button {
+    padding: 6px var(--space-12);
+    min-height: 34px;
+  }
 }
 .clinic-card {
   min-width: 0;
@@ -1165,6 +1129,12 @@ body .clinic-title:has(+ .reception-workspace),
 body .clinic-content:has(.reception-workspace) .clinic-title {
   margin-bottom: 14px;
 }
+body .clinic-content:has(> .clinic-title-compact) {
+  padding-block-start: var(--space-8);
+}
+body .clinic-content > .clinic-title.clinic-title-compact {
+  margin-block-end: var(--space-4);
+}
 @media (max-width: 1100px) {
   .reception-layout {
     grid-template-columns: 1fr;
@@ -1331,4 +1301,83 @@ body .clinic-content:has(.reception-workspace) .clinic-title {
   color: var(--ink);
   background: var(--surface-strong);
   border: 1px solid var(--green);
+}
+
+.reception-layout {
+  grid-template-areas: 'booking list';
+}
+.reception-booking {
+  grid-area: booking;
+  scroll-margin-block-start: 120px;
+}
+.reception-list {
+  grid-area: list;
+}
+.reception-list-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.reception-booking-jump {
+  display: none;
+}
+@media (max-width: 1100px) {
+  .reception-layout {
+    grid-template-areas: 'list' 'booking';
+  }
+  .reception-booking-jump {
+    display: inline-flex;
+  }
+}
+@media (max-width: 650px) {
+  .reception-stats .clinic-card {
+    padding: 6px 10px;
+  }
+  .reception-stats strong {
+    font-size: var(--type-h3);
+  }
+  .reception-filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .reception-filters input {
+    min-width: 0;
+  }
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+  .clinic-print-root,
+  .workbench-dialog:has(.workbench-print-body) {
+    color-scheme: light;
+    --ink: #151515;
+    --muted: #393939;
+    --border: #767676;
+    --panel: #fff;
+    --surface: #fff;
+    background: #fff !important;
+    color: var(--ink);
+  }
+}
+@media (max-width: 650px) {
+  .reception-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: var(--space-4);
+    margin-block-end: var(--space-8);
+  }
+  .reception-stats .clinic-card {
+    display: grid;
+    padding: var(--space-4);
+    text-align: center;
+    align-content: start;
+  }
+  .reception-stats .clinic-card > svg {
+    display: none;
+  }
+  .reception-stats span {
+    font-size: var(--type-caption);
+    line-height: 1.35;
+  }
 }

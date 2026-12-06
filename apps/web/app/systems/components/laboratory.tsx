@@ -6,7 +6,7 @@ import LabRequestDialog from './lab-ops/request-dialog';
 import LabFiles from './lab-ops/files';
 import { MedicalFormRenderer } from '../../clinic/forms/renderer';
 import type { LabOperationsData } from '../../../../../packages/contracts/src/laboratory';
-import { Plus, Printer, ClipboardList, CheckCheck } from 'lucide-react';
+import { Plus, Printer, ClipboardList, CheckCheck, Clock3, CircleDot } from 'lucide-react';
 import { labLabels, labSpecialties } from '../../../../../packages/contracts/src/platform';
 import {
   labFields,
@@ -125,9 +125,17 @@ export default function Laboratory({
                 <td>
                   <span
                     className={
-                      'special-badge ' + (['registered', 'review'].includes(r.status) ? 'warn' : '')
+                      'special-badge lab-status ' +
+                      (['registered', 'review'].includes(r.status) ? 'warn' : '')
                     }
                   >
+                    {r.status === 'approved' || r.status === 'delivered' ? (
+                      <CheckCheck size={15} aria-hidden="true" />
+                    ) : r.status === 'registered' || r.status === 'in_progress' ? (
+                      <Clock3 size={15} aria-hidden="true" />
+                    ) : (
+                      <CircleDot size={15} aria-hidden="true" />
+                    )}
                     {state(r.status)}
                   </span>
                 </td>
@@ -186,7 +194,12 @@ export default function Laboratory({
       {ops.error && (
         <p className="ui-error" role="alert">
           {ops.error}
-          <button className="ui-button secondary" onClick={() => {void ops.reload().catch(()=>{});}}>
+          <button
+            className="ui-button secondary"
+            onClick={() => {
+              void ops.reload().catch(() => {});
+            }}
+          >
             إعادة جلب بيانات الاختصاص
           </button>
         </p>

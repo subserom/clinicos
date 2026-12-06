@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceSidebar from './ui/workspace-sidebar';
 import WorkspaceHeading from './ui/workspace-heading';
 import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
@@ -9,7 +10,6 @@ import {
   Building2,
   Check,
   ChevronDown,
-  ChevronLeft,
   ClipboardList,
   Globe,
   LayoutDashboard,
@@ -138,7 +138,6 @@ export default function Application({
   const [branch, setBranch] = useState('');
   const [page, setPage] = useState<Page>('overview');
   const [mobile, setMobile] = useState(false);
-  const [narrow, setNarrow] = useState(false);
   const mode = initialMode;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -184,13 +183,6 @@ export default function Application({
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );
-  }, []);
-  useEffect(() => {
-    const query = window.matchMedia('(max-width: 850px)');
-    const update = () => setNarrow(query.matches);
-    update();
-    query.addEventListener('change', update);
-    return () => query.removeEventListener('change', update);
   }, []);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -408,10 +400,6 @@ export default function Application({
         }
       />
     );
-  const date = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-IQ' : 'en-GB', {
-    dateStyle: 'long',
-    timeZone: workspace?.timezone || 'Asia/Baghdad',
-  }).format(new Date());
   const pageTitle = t(page);
   const denied =
     (page === 'team' && !can('staff.manage')) ||
@@ -419,32 +407,63 @@ export default function Application({
     (page === 'audit' && !can('audit.view')) ||
     (page === 'settings' && !can('settings.manage'));
   return (
-    <div className="app-shell">
-      <button
-        aria-label={t('cancel')}
-        className={`sidebar-scrim ${mobile ? 'visible' : ''}`}
-        onClick={() => setMobile(false)}
-      />
-      <aside
-        id="workspace-navigation"
-        inert={narrow && !mobile}
+    <div className="app-shell unified-workspace">
+      {mobile && (
+        <button
+          aria-label={t('cancel')}
+          className="workspace-drawer-scrim"
+          onClick={() => setMobile(false)}
+        />
+      )}
+      <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`sidebar ${mobile ? 'open' : ''}`}
+        identity={
+          workspace?.branches.find((site) => site.id === branch)?.name ||
+          workspace?.name ||
+          t('workspace')
+        }
+        label={t('operational')}
+        brand={
+          <a className="workspace-sidebar-brand" href="/">
+            <SystemIcon system={workspace?.system || 'ClinicOS'} />
+            {workspace?.system || 'ClinicOS'}
+          </a>
+        }
+        close={
+          mobile && (
+            <button
+              className="icon-button workspace-drawer-close"
+              aria-label={t('cancel')}
+              onClick={() => setMobile(false)}
+            >
+              <X />
+            </button>
+          )
+        }
       >
-        <div className="brand">
-          <span className="brand-icon">
-            <SystemIcon system="ClinicOS" />
-          </span>
-          <b dir="ltr">
-            ClinicOS<span>✦</span>
-          </b>
-          <button
-            className="icon-button close-menu"
-            aria-label={t('cancel')}
-            onClick={() => setMobile(false)}
-          >
-            <X />
-          </button>
-        </div>
+        {nav
+          .filter((n) => !n.permission || can(n.permission))
+          .map((n) => (
+            <button
+              key={n.key}
+              onClick={() => go(n.key)}
+              className={page === n.key ? 'nav-link active' : 'nav-link'}
+            >
+              <n.icon size={19} />
+              <span>{t(n.key)}</span>
+              {n.key === 'modules' && <span className="nav-dot" />}
+            </button>
+          ))}
+        {workspace?.permissions.some((p) =>
+          ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
+        ) && (
+          <a className="nav-link" href="/clinic">
+            <Stethoscope size={19} />
+            {t('clinicWorkspace')}
+          </a>
+        )}
+
         <div className="workspace-select">
           <span className="workspace-symbol">
             <Building2 size={20} />
@@ -464,64 +483,26 @@ export default function Application({
             </select>
           </label>
         </div>
-        <span className="nav-label">{t('operational')}</span>
-        <nav>
-          {nav
-            .filter((n) => !n.permission || can(n.permission))
-            .map((n) => (
-              <button
-                key={n.key}
-                onClick={() => go(n.key)}
-                className={page === n.key ? 'nav-link active' : 'nav-link'}
-              >
-                <n.icon size={19} />
-                <span>{t(n.key)}</span>
-                {n.key === 'modules' && <span className="nav-dot" />}
-              </button>
-            ))}
-        </nav>
-        {workspace?.permissions.some((p) =>
-          ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
-        ) && (
-          <a className="nav-link" href="/clinic">
-            <Stethoscope size={19} />
-            {t('clinicWorkspace')}
-          </a>
-        )}
-
-        <div className="sidebar-bottom">
-          <div className="development">
-            <ShieldCheck size={18} />
-            <small>{t('noPatients')}</small>
-          </div>
-          <div className="profile">
-            <span className="avatar">{identity.user.name.slice(0, 1)}</span>
-            <div>
-              <b>{identity.user.name}</b>
-              <small>{workspace ? roleLabel(workspace.roleName) : t('workspace')}</small>
-            </div>
-          </div>
-          <button
-            className="workspace-signout"
-            aria-label={t('logout')}
-            title={t('logout')}
-            onClick={() =>
-              void perform(async () => {
-                await api('auth/logout', {});
-                setIdentity(null);
-              }, false)
-            }
-          >
-            <LogOut size={18} /> {t('logout')}
-          </button>
-        </div>
-      </aside>
+        <button
+          aria-label={t('logout')}
+          title={t('logout')}
+          onClick={() =>
+            void perform(async () => {
+              await api('auth/logout', {});
+              setIdentity(null);
+            }, false)
+          }
+        >
+          <LogOut size={18} /> {t('logout')}
+        </button>
+      </WorkspaceSidebar>
       <div className="main-column">
         <WorkspaceHeading>
           <div className="breadcrumb">
             <button
-              className="icon-button mobile-toggle"
+              className="icon-button workspace-drawer-toggle"
               aria-label={t('workspace')}
+              aria-expanded={mobile}
               onClick={() => setMobile(true)}
             >
               <Menu />
@@ -530,25 +511,20 @@ export default function Application({
               <strong>{workspace?.name || t('workspace')}</strong>
               <small>{workspace?.branches.find((b) => b.id === branch)?.address}</small>
             </div>
-            <ChevronLeft size={14} />
-            <strong>{pageTitle}</strong>
           </div>
           <div className="topbar-actions">
             {languageButton}
             <span className="avatar small">{identity.user.name.slice(0, 1)}</span>
           </div>
         </WorkspaceHeading>
-        <main className="content">
-          <div className="page-header">
+        <main className="content workspace-content">
+          <div className="page-header workspace-section-heading">
             <div>
-              <span className="eyebrow">{t('foundation')}</span>
               <h1>
                 {page === 'overview'
                   ? `${t('greeting')}، ${identity.user.name.split(' ')[0]}`
                   : pageTitle}
-                <span className="title-dot">.</span>
               </h1>
-              <p>{page === 'overview' ? t('subtitle') : t('scopeNote')}</p>
             </div>
             <div className="date-branch">
               {workspace?.permissions.some((p) =>
@@ -560,7 +536,6 @@ export default function Application({
                   {t('clinicWorkspace')}
                 </a>
               )}
-              <span className="date">{date}</span>
               {workspace && (
                 <label className="branch-filter">
                   <Building2 size={17} />

@@ -1,9 +1,11 @@
 'use client';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
 import { useEffect, useState } from 'react';
 import {
   Home,
+  ArrowRight,
   ShoppingCart,
   Package,
   Truck,
@@ -18,7 +20,6 @@ import {
   Menu,
   X,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
 import type { Identity } from '../../../../packages/contracts/src';
 import { labLabels, type labSpecialties } from '../../../../packages/contracts/src/platform';
@@ -130,96 +131,75 @@ export default function SpecialistWorkspace({
     .filter((w) => w.system === system)
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
   return (
-    <div className="special-shell" inert={!ready}>
+    <div className="special-shell unified-workspace" dir="rtl" inert={!ready}>
       {mobile && (
         <button
-          className="special-shade"
+          className="workspace-drawer-scrim"
           aria-label="إغلاق قائمة النظام"
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={'special-sidebar ' + (mobile ? 'open' : '')}>
-        <a className="special-brand" href="/">
-          <SystemIcon system={system} />
-          <b>{system}</b>
-        </a>
-        <p>{system === 'PharmaOS' ? 'إدارة الصيدلية' : 'إدارة المختبرات'}</p>
-        <label className="special-branch">
-          الجهة / الموقع
-          <select
-            aria-label="موقع العمل"
-            disabled={operationPending}
-            value={data.branch.id}
-            onChange={(e) => location.assign(link('overview', e.target.value))}
-          >
-            {branches.map((b) => (
-              <option value={b.id} key={b.id}>
-                {b.organizationName} — {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {system === 'LabOS' && (
-          <label className="special-branch">
-            الاختصاص
-            <select
-              aria-label="اختصاص مساحة العمل"
-              disabled={operationPending}
-              value={specialty}
-              onChange={(e) =>
-                location.assign(
-                  link('overview', data.branch.id, e.target.value as typeof specialty),
-                )
-              }
-            >
-              {data.specialties.map((s) => (
-                <option value={s} key={s}>
-                  {labLabels[s as keyof typeof labLabels]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <nav aria-label={'تنقل ' + system}>
-          {available.map(([key, label, Icon]) => (
+      <WorkspaceSidebar
+        onClose={() => setMobile(false)}
+        className={`special-sidebar ${mobile ? 'open' : ''}`}
+        identity={data.branch.name || data.organization.name}
+        label={'تنقل ' + system}
+        brand={
+          <a className="workspace-sidebar-brand" href="/">
+            <SystemIcon system={system} />
+            {system}
+          </a>
+        }
+        close={
+          mobile && (
             <button
-              key={key}
-              disabled={operationPending}
-              aria-current={active === key ? 'page' : undefined}
-              onClick={() => go(key)}
+              className="icon-button workspace-drawer-close"
+              aria-label="إغلاق التنقل"
+              onClick={() => setMobile(false)}
             >
-              <Icon size={21} />
-              <span>{label}</span>
+              <X />
             </button>
-          ))}
-        </nav>
-        <footer>
-          <span>
-            <ShieldCheck size={19} />
-            {identity.user.name}
-          </span>
+          )
+        }
+      >
+        {available.map(([key, label, Icon]) => (
           <button
-            disabled={busy || operationPending}
-            onClick={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                await api('/api/auth/logout', {});
-                location.assign('/');
-              } catch (e) {
-                setError((e as Error).message);
-                setBusy(false);
-              }
-            }}
+            key={key}
+            disabled={operationPending}
+            aria-current={active === key ? 'page' : undefined}
+            onClick={() => go(key)}
           >
-            <LogOut size={19} />
-            تسجيل الخروج
+            <Icon size={21} />
+            <span>{label}</span>
           </button>
-        </footer>
-      </aside>
+        ))}
+        {complexReturn && (
+          <a href={complexReturn}>
+            <ArrowRight size={19} />
+            العودة إلى المجمع
+          </a>
+        )}
+        <button
+          disabled={busy || operationPending}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await api('/api/auth/logout', {});
+              location.assign('/');
+            } catch (e) {
+              setError((e as Error).message);
+              setBusy(false);
+            }
+          }}
+        >
+          <LogOut size={19} />
+          تسجيل الخروج
+        </button>
+      </WorkspaceSidebar>
       <WorkspaceHeading>
         <button
-          className="special-mobile-toggle icon-button"
+          className="workspace-drawer-toggle icon-button"
           aria-label="فتح قائمة النظام"
           aria-expanded={mobile}
           onClick={() => setMobile(!mobile)}
@@ -235,8 +215,46 @@ export default function SpecialistWorkspace({
           </small>
         </div>
       </WorkspaceHeading>
-      <main className="special-main">
-        <header className="special-header">
+      <main className="special-main workspace-content">
+        <div className="special-context" aria-label="سياق مساحة العمل">
+          <label className="special-branch">
+            الجهة / الموقع
+            <select
+              aria-label="موقع العمل"
+              disabled={operationPending}
+              value={data.branch.id}
+              onChange={(e) => location.assign(link('overview', e.target.value))}
+            >
+              {branches.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.organizationName} — {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {system === 'LabOS' && (
+            <label className="special-branch">
+              الاختصاص
+              <select
+                aria-label="اختصاص مساحة العمل"
+                disabled={operationPending}
+                value={specialty}
+                onChange={(e) =>
+                  location.assign(
+                    link('overview', data.branch.id, e.target.value as typeof specialty),
+                  )
+                }
+              >
+                {data.specialties.map((s) => (
+                  <option value={s} key={s}>
+                    {labLabels[s as keyof typeof labLabels]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        <header className="special-header workspace-section-heading">
           <div>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
           </div>
@@ -259,11 +277,6 @@ export default function SpecialistWorkspace({
             تحديث
           </button>
         </header>
-        {complexReturn && (
-          <a className="ui-button secondary" href={complexReturn}>
-            العودة إلى المجمع
-          </a>
-        )}
         {!!data.departmentQueue?.length && ['overview', 'requests', 'sales'].includes(active) && (
           <section className="ui-card">
             <h2>دور الاستقبال المشترك</h2>
@@ -290,21 +303,6 @@ export default function SpecialistWorkspace({
             {error}
           </p>
         )}
-        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
-          (system === 'PharmaOS'
-            ? can('pharmacy.sell')
-            : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
-            <IncomingTransfers
-              base={base}
-              system={system}
-              specialty={specialty}
-              data={data}
-              can={can}
-              refresh={refresh}
-              go={go}
-              onPending={setIncomingPending}
-            />
-          )}
         {active === 'settings' ? (
           <>
             <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
@@ -342,6 +340,21 @@ export default function SpecialistWorkspace({
             specialtyLink={(s) => link('overview', data.branch.id, s as typeof specialty)}
           />
         )}
+        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
+          (system === 'PharmaOS'
+            ? can('pharmacy.sell')
+            : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
+            <IncomingTransfers
+              base={base}
+              system={system}
+              specialty={specialty}
+              data={data}
+              can={can}
+              refresh={refresh}
+              go={go}
+              onPending={setIncomingPending}
+            />
+          )}
       </main>
     </div>
   );
@@ -365,13 +378,13 @@ function WorkspaceSettings({
   return (
     <>
       <div className="tabs">
-        <button aria-selected={tab === 'organization'} onClick={() => setTab('organization')}>
+        <button aria-pressed={tab === 'organization'} onClick={() => setTab('organization')}>
           بيانات الجهة
         </button>
-        <button aria-selected={tab === 'permissions'} onClick={() => setTab('permissions')}>
+        <button aria-pressed={tab === 'permissions'} onClick={() => setTab('permissions')}>
           الفريق والصلاحيات
         </button>
-        <button aria-selected={tab === 'security'} onClick={() => setTab('security')}>
+        <button aria-pressed={tab === 'security'} onClick={() => setTab('security')}>
           حسابي والأمان
         </button>
       </div>

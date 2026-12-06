@@ -1,17 +1,18 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { usePathname } from 'next/navigation';
 import { Sun, Moon, Layers } from 'lucide-react';
 type Theme = 'light' | 'dark' | 'glass' | 'glass-dark' | 'system';
-export default function ThemeSwitch({ label = 'اختيار مظهر الواجهة' }: { label?: string } = {}) {
-  const complex = usePathname()?.startsWith('/complex');
+export default function ThemeSwitch({
+  label = 'اختيار مظهر الواجهة',
+  locale = 'ar',
+}: { label?: string; locale?: 'ar' | 'en' } = {}) {
   const [theme, setTheme] = useState<Theme>('system'),
     [ready, setReady] = useState(false),
     [deviceDark, setDeviceDark] = useState(false);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
-      let value: Theme = complex ? 'glass' : 'system';
+      let value: Theme = 'system';
       try {
         const saved = localStorage.getItem('clinicos-theme');
         if (['light', 'dark', 'glass', 'glass-dark', 'system'].includes(saved || ''))
@@ -32,7 +33,7 @@ export default function ThemeSwitch({ label = 'اختيار مظهر الواج�
       window.removeEventListener('storage', sync);
       window.removeEventListener('clinicos-theme-change', sync);
     };
-  }, [complex]);
+  }, []);
   const dark = theme === 'dark' || theme === 'glass-dark' || (theme === 'system' && deviceDark),
     glass = theme === 'glass' || theme === 'glass-dark';
   const choose = (value: Theme) => {
@@ -48,9 +49,17 @@ export default function ThemeSwitch({ label = 'اختيار مظهر الواج�
       <button
         type="button"
         className="appearance-circle"
-        aria-label="الوضع الداكن"
+        aria-label={locale === 'en' ? 'Dark mode' : 'الوضع الداكن'}
         aria-pressed={dark}
-        title={dark ? 'تفعيل المظهر الفاتح' : 'تفعيل المظهر الداكن'}
+        title={
+          locale === 'en'
+            ? dark
+              ? 'Enable light appearance'
+              : 'Enable dark appearance'
+            : dark
+              ? 'تفعيل المظهر الفاتح'
+              : 'تفعيل المظهر الداكن'
+        }
         disabled={!ready}
         onClick={() => choose(glass ? (dark ? 'glass' : 'glass-dark') : dark ? 'light' : 'dark')}
       >
@@ -59,9 +68,17 @@ export default function ThemeSwitch({ label = 'اختيار مظهر الواج�
       <button
         type="button"
         className="appearance-circle"
-        aria-label="التأثير الزجاجي"
+        aria-label={locale === 'en' ? 'Glass appearance' : 'التأثير الزجاجي'}
         aria-pressed={glass}
-        title={glass ? 'إيقاف التأثير الزجاجي' : 'تفعيل التأثير الزجاجي'}
+        title={
+          locale === 'en'
+            ? glass
+              ? 'Disable glass appearance'
+              : 'Enable glass appearance'
+            : glass
+              ? 'إيقاف التأثير الزجاجي'
+              : 'تفعيل التأثير الزجاجي'
+        }
         disabled={!ready}
         onClick={() => choose(glass ? (dark ? 'dark' : 'light') : dark ? 'glass-dark' : 'glass')}
       >

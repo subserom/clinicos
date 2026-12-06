@@ -223,15 +223,19 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
   await page.getByLabel('نوع الإشعار', { exact: true }).selectOption('clinical');
   const notice = page.locator('.clinic-notification');
   await expect(notice).toHaveCount(1);
-  await expect(
-    notice.getByRole('heading', { name: 'وصلت نتيجة فحص جديدة', exact: true }),
-  ).toBeVisible();
+  await expect(notice.getByRole('heading', { name: /^نتيجة فحص جديدة —/ })).toBeVisible();
   await page.getByRole('button', { name: 'تحديث الإشعارات', exact: true }).click();
   await expect(notice).toHaveCount(1);
   const unreadBefore = (
     await (await page.request.get(x.root + '/notifications?status=unread&limit=1')).json()
   ).unread;
-  await notice.getByRole('button', { name: 'تحديد كمقروء', exact: true }).click();
+  await notice.getByRole('button', { name: 'فتح الزيارة والنتيجة', exact: true }).click();
+  await expect(
+    page.getByRole('dialog').getByText('نتيجة صناعية بعد إكمال الزيارة', { exact: true }),
+  ).toBeVisible();
+  await page.getByRole('dialog').getByRole('button', { name: 'إغلاق', exact: true }).click();
+  await openNotifications(page);
+  await page.getByLabel('نوع الإشعار', { exact: true }).selectOption('clinical');
   if (unreadBefore === 1) await expect(bellCount).toHaveCount(0);
   else await expect(bellCount).toHaveText(new Intl.NumberFormat('ar-IQ').format(unreadBefore - 1));
   await expect(notice.getByText('مقروء', { exact: true })).toBeVisible();
@@ -243,7 +247,13 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
   await openNotifications(page);
   await page.getByLabel('نوع الإشعار', { exact: true }).selectOption('clinical');
   await page.getByLabel('حالة إشعاراتي', { exact: true }).selectOption('archived');
-  await expect(notice.getByRole('button', { name: 'تحديد كغير مقروء', exact: true })).toBeVisible();
+  await expect(notice.getByText('مؤرشف', { exact: true })).toBeVisible();
+  const archived = (
+    await (
+      await page.request.get(x.root + '/notifications?category=clinical&status=archived')
+    ).json()
+  ).rows[0];
+  expect(archived.readAt).toBeTruthy();
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(

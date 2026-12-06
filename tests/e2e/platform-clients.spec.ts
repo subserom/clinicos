@@ -43,6 +43,12 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
     ]);
   await page.goto('/owner');
   await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+  const navigate = async (name: string) => {
+    const menu = page.getByRole('button', { name: 'فتح قائمة المنصّة' });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+    if (await menu.isVisible()) await expect(menu).toHaveAttribute('aria-expanded', 'false');
+  };
   await page.getByRole('button', { name: 'إضافة جهة', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('النظام', { exact: true }).selectOption('LabOS');
@@ -60,7 +66,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await expect(dialog.getByLabel('ملخص الاشتراك')).toContainText('المتبقي');
   await dialog.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(dialog).not.toBeVisible();
-  await page.getByRole('button', { name: 'الجهات المشتركة', exact: true }).click();
+  await navigate('الجهات المشتركة');
   await page.getByLabel('البحث باسم الجهة أو الهاتف').fill(entityName);
   await expect(page.getByRole('heading', { name: entityName, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'إيقاف الوصول', exact: true }).click();
@@ -77,7 +83,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.getByRole('button', { name: 'سجل النشاط', exact: true }).click();
+  await navigate('سجل النشاط');
   await page.getByLabel('البحث بسجل النشاط').fill(entityName);
   await expect(page.getByRole('cell', { name: 'تسجيل دفعة', exact: true }).first()).toBeVisible();
   await page.getByRole('cell', { name: 'تسجيل دفعة', exact: true }).first().click();
@@ -87,7 +93,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
     await page.screenshot({ path: info.outputPath('owner-' + theme + '.png'), fullPage: true });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
+  await navigate('الإعدادات');
   await page.getByRole('tab', { name: 'حسابي والأمان', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'الجلسات المفتوحة', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'تسجيل الخروج من الأجهزة الأخرى', exact: true }).click();

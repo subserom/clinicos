@@ -20,7 +20,7 @@ async function specialistNav(page: Page, label: string) {
 async function complexNav(page: Page, label: string) {
   await expect(page.locator('.cx-shell')).not.toHaveAttribute('inert', '');
   const toggle = page.getByRole('button', { name: 'فتح قائمة المجمع', exact: true });
-  if (page.viewportSize()!.width <= 950) {
+  if (page.viewportSize()!.width <= 800) {
     await expect(toggle).toBeVisible();
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   }
@@ -41,6 +41,10 @@ async function post(page: Page, origin: string, path: string, data: unknown) {
   return r.json();
 }
 async function shot(page: Page, info: any, prefix: string) {
+  const sidebar = page.locator('.workspace-sidebar');
+  await expect(sidebar).toHaveCSS('width', '220px');
+  await expect(sidebar.locator('.workspace-sidebar-nav')).toHaveCSS('overflow-y', 'auto');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCSS('font-size', '18px');
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
     await page.evaluate(() => window.scrollTo(0, 0));

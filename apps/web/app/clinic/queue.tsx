@@ -30,6 +30,7 @@ type Schedule = QueueData & {
 export default function QueuePanel({
   enableDocuments,
   waitingUrl,
+  parallelVisits = false,
   initialDay,
   initialEntry,
   selection,
@@ -38,6 +39,7 @@ export default function QueuePanel({
 }: Actions & {
   enableDocuments?: boolean;
   waitingUrl?: string;
+  parallelVisits?: boolean;
   initialDay?: string;
   initialEntry?: string;
   selection?: BookingSelection | null;
@@ -96,29 +98,25 @@ export default function QueuePanel({
       </div>
       <ErrorBox message={error || followError} />
       <div className="reception-layout">
-        <div className="reception-booking">
-          <BookingForm
-            key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
-            actions={a}
-            selection={selection}
-            done={clearSelection}
-            hours={data?.hours}
-          />
-        </div>
         <div className="reception-list">
           <Panel
             title="قائمة المراجعين"
             action={
-              waitingUrl && (
-                <a
-                  className="button secondary"
-                  href={waitingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  شاشة الانتظار
+              <div className="reception-list-actions">
+                <a className="button secondary reception-booking-jump" href="#reception-booking">
+                  نموذج الحجز
                 </a>
-              )
+                {waitingUrl && (
+                  <a
+                    className="button secondary"
+                    href={waitingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    شاشة الانتظار
+                  </a>
+                )}
+              </div>
             }
           >
             {entry && (
@@ -184,7 +182,7 @@ export default function QueuePanel({
             )}
             {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
               <div className="clinic-actions">
-                {data.current?.visit ? (
+                {data.current?.visit && (!parallelVisits || !data.next) ? (
                   <button
                     className="button secondary"
                     onClick={() => a.openVisit(data.current!.visit!.id)}
@@ -319,7 +317,11 @@ export default function QueuePanel({
                               {a.can('clinical.manage') && (
                                 <button
                                   className="button primary"
-                                  disabled={a.busy || !!data.current || day !== baghdadDay()}
+                                  disabled={
+                                    a.busy ||
+                                    (!parallelVisits && !!data.current) ||
+                                    day !== baghdadDay()
+                                  }
                                   onClick={() => start(row.id)}
                                 >
                                   بدء الكشف
@@ -370,6 +372,15 @@ export default function QueuePanel({
               )}
             </div>
           </Panel>
+        </div>
+        <div className="reception-booking" id="reception-booking" tabIndex={-1}>
+          <BookingForm
+            key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
+            actions={a}
+            selection={selection}
+            done={clearSelection}
+            hours={data?.hours}
+          />
         </div>
       </div>
       <Panel title="متابعات تنتظر الحجز">

@@ -2,11 +2,9 @@
   min-height: 100svh;
   height: 100svh;
   overflow: hidden;
-  background:
-    radial-gradient(ellipse at 20% 80%, #7ee2c9, transparent 70%),
-    linear-gradient(125deg, #93ebed, #b3f2f1 50%, #51d2d2);
+  background: var(--bg);
   padding: 1.3vh 1.2vw;
-  color: #083d48;
+  color: var(--ink);
   font-family: var(--signin-arabic), Arial, sans-serif;
 }
 .waiting-header {
@@ -14,12 +12,11 @@
   align-items: center;
   gap: 1.4vw;
   height: 16vh;
-  border: 1px solid #ffffffdb;
-  background: #efffff63;
-  backdrop-filter: blur(18px);
-  border-radius: 2.4vh;
+  border: 1px solid var(--border);
+  background: var(--panel);
+  border-radius: var(--workspace-frame-radius);
   padding: 1.3vh 1.6vw;
-  box-shadow: 0 6px 24px #196f6f19;
+  box-shadow: var(--shadow);
 }
 .waiting-brand {
   display: flex;
@@ -70,10 +67,10 @@
   align-items: center;
   gap: 1.6vw;
   padding: 0.3vh 1.5vw;
-  border: 1px solid #fff;
-  border-radius: 2vh;
-  background: #e4ffff9c;
-  box-shadow: 0 3px 12px #1a82821a;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow);
   min-width: 0;
 }
 .waiting-person strong {
@@ -96,17 +93,17 @@
   color: inherit;
 }
 .waiting-person.current {
-  background: linear-gradient(100deg, #08783b, #159f45);
-  border-color: #a5eeb3;
-  color: #fff;
+  background: var(--green);
+  border-color: var(--green);
+  color: var(--on-primary);
 }
 .waiting-empty {
   position: absolute;
   top: 45%;
   inset-inline: 10%;
   text-align: center;
-  font-size: 3vw;
-  color: #14545c;
+  font-size: clamp(16px, 3vw, 64px);
+  color: var(--muted);
 }
 .waiting-controls {
   position: fixed;
@@ -115,7 +112,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  color: #144e57;
+  color: var(--ink);
   font-size: 12px;
 }
 .waiting-controls button,
@@ -124,12 +121,20 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  background: #ffffff8c;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 50%;
   color: inherit;
 }
 .waiting-controls svg {
   width: 17px;
+}
+html[data-theme^='glass'] .waiting-screen {
+  background: transparent;
+}
+html[data-theme^='glass'] :is(.waiting-header, .waiting-person:not(.current)) {
+  background: var(--glass-material);
+  backdrop-filter: blur(var(--glass-blur));
 }
 @media (max-aspect-ratio: 1/1) {
   .waiting-screen {
@@ -157,6 +162,10 @@
   .waiting-controls {
     position: static;
     margin-top: 15px;
+  }
+  .waiting-controls :is(button, a) {
+    width: 44px;
+    height: 44px;
   }
   .waiting-person h2 {
     font-size: 21px;

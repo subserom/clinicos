@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import { SystemIcon } from '../components/ui/system-icon';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -33,6 +34,8 @@ import {
 import PatientsPanel from './patients';
 import QueuePanel from './queue';
 import VisitEditor from './visit-editor';
+import DoctorWorkbench from './doctor-workbench';
+import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
 import PasswordChange from '../components/ui/password-change';
@@ -86,6 +89,10 @@ export default function ClinicWorkspace({
   const [org, setOrg] = useState(initial.id),
     [branch, setBranch] = useState(selectedSite?.branchId || initial.branches[0]?.id || '');
   const workspace = identity.workspaces.find((w) => w.id === org)!;
+  const clinicName =
+    selectedSite?.organizationId === org && selectedSite.branchId === branch
+      ? selectedSite.name
+      : workspace.branches.find((site) => site.id === branch)?.name || workspace.name;
   const can = useCallback(
     (p: string) =>
       p === 'account.settings' ||
@@ -177,10 +184,13 @@ export default function ClinicWorkspace({
       setMobile(false);
     });
   };
-  const openVisit = (id: string) => {
+  const [requestedResult, setRequestedResult] = useState<ResultSelection>();
+  const consumeResult = useCallback(() => setRequestedResult(undefined), []);
+  const openVisit: Actions['openVisit'] = (id, result) => {
     void run(async () => {
       await flush.current?.();
       setVisitId(id);
+      setRequestedResult(result ? { visitId: id, ...result } : undefined);
       setScreen('work');
       setMobile(false);
     });
@@ -192,6 +202,7 @@ export default function ClinicWorkspace({
     busy,
     go: navigate,
     openVisit,
+    viewResultInWorkbench: workspace.system === 'ClinicOS',
     openPatient: (id) => {
       setPatientId(id);
       navigate('patients');
@@ -205,104 +216,94 @@ export default function ClinicWorkspace({
   const registerFlush = useCallback((value: (() => Promise<unknown>) | null) => {
     flush.current = value;
   }, []);
+  const switchClinic = (portfolioAvailable || selectedSite?.mode === 'separate') && (
+    <a
+      className="clinic-nav-action"
+      aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+      title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+      href={complexReturn || '/clinic?choose=1'}
+      onClick={(e) => {
+        if (flush.current) {
+          e.preventDefault();
+          void run(async () => {
+            await flush.current?.();
+            location.assign(complexReturn || '/clinic?choose=1');
+          });
+        }
+      }}
+    >
+      <ArrowRight size={19} aria-hidden="true" />
+      <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
+    </a>
+  );
+  const logout = (
+    <button
+      onClick={() =>
+        void run(async () => {
+          await flush.current?.();
+          const response = await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
+            body: '{}',
+          });
+          if (!response.ok) throw Object.assign(new Error(), { status: response.status });
+          location.href = '/login';
+        })
+      }
+    >
+      <LogOut size={19} aria-hidden="true" />
+      تسجيل الخروج
+    </button>
+  );
   return (
-    <div inert={!ready} className="clinic-shell" dir="rtl">
+    <div inert={!ready} className="clinic-shell unified-workspace" dir="rtl">
       {mobile && (
         <button
-          className="clinic-scrim"
+          className="workspace-drawer-scrim"
           aria-hidden="true"
           tabIndex={-1}
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
-        {mobile && (
-          <button
-            className="icon-button clinic-menu"
-            aria-label="إغلاق القائمة"
-            onClick={() => setMobile(false)}
-          >
-            <X />
-          </button>
-        )}
-        <a className="clinic-brand" href="/">
-          <SystemIcon system={workspace.system || 'ClinicOS'} />
-          {workspace.system || 'ClinicOS'}
-        </a>
-        <div className="clinic-identity">
-          <span>{can('clinical.manage') ? 'مساحة الطبيب' : 'مساحة السكرتير'}</span>
-          <b>{identity.user.name}</b>
-        </div>
-        <nav>
-          {sections
-            .filter((s) => can(s.permission))
-            .map((s) => (
-              <button
-                disabled={!ready}
-                key={s.id}
-                className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
-                onClick={() => navigate(s.id)}
-              >
-                <s.icon size={19} />
-                {s.name}
-              </button>
-            ))}
-        </nav>
-        {can('queue.manage') && screen !== 'queue' && (
-          <a
-            className="clinic-back"
-            target="_blank"
-            rel="noopener noreferrer"
-            href={'/waiting?org=' + org + '&branch=' + branch}
-          >
-            <Monitor size={20} /> شاشة الانتظار
+      <WorkspaceSidebar
+        onClose={() => setMobile(false)}
+        className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        identity={clinicName}
+        label="التنقل داخل العيادة"
+        brand={
+          <a className="clinic-brand workspace-sidebar-brand" href="/">
+            <SystemIcon system={workspace.system || 'ClinicOS'} />
+            {workspace.system || 'ClinicOS'}
           </a>
-        )}
-        {(portfolioAvailable || selectedSite?.mode === 'separate') && (
-          <a
-            className="clinic-back"
-            aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
-            title={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
-            href={complexReturn || '/clinic?choose=1'}
-            onClick={(e) => {
-              if (flush.current) {
-                e.preventDefault();
-                void run(async () => {
-                  await flush.current?.();
-                  location.assign(complexReturn || '/clinic?choose=1');
-                });
-              }
-            }}
-          >
-            {complexReturn ? (
-              'العودة للمجمع'
-            ) : (
-              <>
-                <ArrowRight size={20} />
-                <span>اختيار عيادة أخرى</span>
-              </>
-            )}
-          </a>
-        )}
-        <button
-          className="clinic-logout"
-          onClick={() =>
-            void run(async () => {
-              await flush.current?.();
-              const response = await fetch('/api/auth/logout', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-                body: '{}',
-              });
-              if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-              location.href = '/login';
-            })
-          }
-        >
-          <LogOut size={18} />
-          تسجيل الخروج
-        </button>
-      </aside>
+        }
+        close={
+          mobile && (
+            <button
+              className="icon-button workspace-drawer-close"
+              aria-label="إغلاق القائمة"
+              onClick={() => setMobile(false)}
+            >
+              <X />
+            </button>
+          )
+        }
+      >
+        {sections
+          .filter((s) => can(s.permission))
+          .map((s) => (
+            <button
+              disabled={!ready}
+              key={s.id}
+              className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
+              onClick={() => navigate(s.id)}
+            >
+              <s.icon size={19} />
+              {s.name}
+            </button>
+          ))}
+        {switchClinic}
+        {logout}
+      </WorkspaceSidebar>
       <div className="clinic-main">
         {branch && can('notifications.access') && (
           <WorkspaceHeading bell>
@@ -312,7 +313,7 @@ export default function ClinicWorkspace({
         <WorkspaceHeading>
           <button
             disabled={!ready}
-            className="icon-button clinic-menu"
+            className="icon-button clinic-menu workspace-drawer-toggle"
             aria-label="فتح القائمة"
             aria-expanded={mobile}
             onClick={() => setMobile((v) => !v)}
@@ -387,18 +388,23 @@ export default function ClinicWorkspace({
             </div>
           )}
         </WorkspaceHeading>
-        <main className="clinic-content">
-          <div className="clinic-title">
+        <main className="clinic-content workspace-content">
+          <div className="clinic-title clinic-title-compact workspace-section-heading">
             <div>
-              <p>
-                {workspace.system || 'ClinicOS'} / {selectedSite?.name || workspace.name}
-              </p>
               <h1>
                 {screen === 'notifications'
                   ? 'الإشعارات'
                   : sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
               </h1>
             </div>
+            {['work', 'visits'].includes(screen) && can('clinical.manage') && (
+              <button
+                className="button secondary"
+                onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
+              >
+                {screen === 'visits' ? 'العودة إلى مساحة العمل' : 'سجل الزيارات'}
+              </button>
+            )}
           </div>
           <ErrorBox message={error} />
           {!branch ? (
@@ -417,22 +423,24 @@ export default function ClinicWorkspace({
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
                   initialDay={initialScreen === 'queue' ? initialDay : undefined}
                   initialEntry={initialScreen === 'queue' ? initialEntry : undefined}
+                  parallelVisits={workspace.system === 'ClinicOS'}
                   waitingUrl={`/waiting?org=${org}&branch=${branch}`}
                   selection={booking}
                   clearSelection={() => setBooking(null)}
                 />
               )}
-              {['work', 'visits'].includes(screen) && can('clinical.manage') && (
-                <div className="clinic-actions">
-                  <button
-                    className="button secondary"
-                    onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
-                  >
-                    {screen === 'visits' ? 'العودة لمساحة العمل' : 'سجل الزيارات'}
-                  </button>
-                </div>
+              {screen === 'work' && can('clinical.manage') && workspace.system === 'ClinicOS' && (
+                <DoctorWorkbench
+                  key={`${org}:${branch}`}
+                  {...actions}
+                  visitId={visitId}
+                  setVisitId={setVisitId}
+                  registerFlush={registerFlush}
+                  requestedResult={requestedResult}
+                  consumeResult={consumeResult}
+                />
               )}
-              {screen === 'work' && can('clinical.manage') && (
+              {screen === 'work' && can('clinical.manage') && workspace.system !== 'ClinicOS' && (
                 <VisitEditor
                   {...actions}
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}

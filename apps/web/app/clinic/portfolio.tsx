@@ -13,6 +13,7 @@ import {
   CircleUser,
 } from 'lucide-react';
 import { SystemIcon } from '../components/ui/system-icon';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import PasswordChange from '../components/ui/password-change';
 import type { Identity } from '../../../../packages/contracts/src';
@@ -66,43 +67,59 @@ export default function ClinicPortfolio({
   return (
     <div
       inert={!ready}
-      className="clinic-shell clinic-portfolio"
+      className="clinic-shell clinic-portfolio unified-workspace"
       dir={language === 'ar' ? 'rtl' : 'ltr'}
     >
       {mobile && (
         <button
-          className="clinic-scrim"
+          className="workspace-drawer-scrim"
           aria-label={t('إغلاق القائمة', 'Close menu')}
           onClick={() => setMobile(false)}
         />
       )}
-      <aside className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}>
-        <a className="clinic-brand" href="/">
-          <SystemIcon system="ClinicOS" />
-          ClinicOS
-        </a>
-        <nav aria-label={t('العيادات', 'Clinics')}>
-          {menu.map(({ id, ar, en, icon: Icon }) => (
+      <WorkspaceSidebar
+        onClose={() => setMobile(false)}
+        className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        identity={t('إدارة العيادات', 'Clinic management')}
+        label={t('العيادات', 'Clinics')}
+        brand={
+          <a className="clinic-brand workspace-sidebar-brand" href="/">
+            <SystemIcon system="ClinicOS" />
+            ClinicOS
+          </a>
+        }
+        close={
+          mobile && (
             <button
-              key={id}
-              className={section === id ? 'active' : ''}
-              aria-current={section === id ? 'page' : undefined}
-              onClick={() => {
-                setSection(id);
-                setMobile(false);
-                window.scrollTo(0, 0);
-              }}
+              className="icon-button workspace-drawer-close"
+              aria-label={t('إغلاق التنقل', 'Close navigation')}
+              onClick={() => setMobile(false)}
             >
-              <Icon size={19} />
-              {t(ar, en)}
+              <X />
             </button>
-          ))}
-        </nav>
-      </aside>
+          )
+        }
+      >
+        {menu.map(({ id, ar, en, icon: Icon }) => (
+          <button
+            key={id}
+            className={section === id ? 'active' : ''}
+            aria-current={section === id ? 'page' : undefined}
+            onClick={() => {
+              setSection(id);
+              setMobile(false);
+              window.scrollTo(0, 0);
+            }}
+          >
+            <Icon size={19} />
+            {t(ar, en)}
+          </button>
+        ))}
+      </WorkspaceSidebar>
       <div className="clinic-main">
         <WorkspaceHeading>
           <button
-            className="icon-button clinic-menu"
+            className="icon-button clinic-menu workspace-drawer-toggle"
             aria-label={t('فتح القائمة', 'Open menu')}
             aria-expanded={mobile}
             onClick={() => setMobile((value) => !value)}
@@ -111,9 +128,11 @@ export default function ClinicPortfolio({
           </button>
           {notificationSites.length > 0 && (
             <details className="portfolio-menu">
-              <summary className="button secondary">
+              <summary
+                className="button secondary clinic-notification-entry"
+                aria-label={t('الإشعارات', 'Notifications')}
+              >
                 <Bell size={18} />
-                {t('الإشعارات', 'Notifications')}
               </summary>
               <div className="clinic-card">
                 {notificationSites.map((site) => (
@@ -168,8 +187,8 @@ export default function ClinicPortfolio({
             </div>
           </details>
         </WorkspaceHeading>
-        <main className="clinic-content">
-          <div className="clinic-title">
+        <main className="clinic-content workspace-content">
+          <div className="clinic-title clinic-title-compact workspace-section-heading">
             <div>
               <h1>{titles ? t(titles.ar, titles.en) : t('إعدادات الحساب', 'Account settings')}</h1>
             </div>

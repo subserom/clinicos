@@ -25,6 +25,7 @@ import {
   asJson,
   checkedValues,
   legacyValues,
+  validateFormAttachments,
   specialtyMatches,
   usableAssignment,
 } from './medical-forms-core';
@@ -131,6 +132,7 @@ export class MedicalFormsController {
     @Param('branch') b: string,
     @Param('id') id: string,
     @Query('page') page?: string,
+    @Query('completed') onlyCompleted?: string,
   ) {
     const actor = await this.clinical.scope(r, o, b, 'clinical.manage');
     parse(z.uuid(), id);
@@ -143,6 +145,9 @@ export class MedicalFormsController {
       branchId: b,
       patientId: visit.patientId,
       ...mentalFilter(actor.member.role.permissions),
+      ...(onlyCompleted === '1'
+        ? { completedAt: { not: null }, createdAt: { lt: visit.createdAt } }
+        : {}),
     };
     return {
       total: await this.db.visit.count({ where }),
@@ -596,37 +601,7 @@ export class MedicalFormsController {
         ...(form.values as c.MedicalValues),
         ...patch.values,
       });
-      for (const field of definition.fields)
-        if (field.type === 'attachment' && values[field.id]) {
-          if (
-            !(await tx.clinicalAttachment.count({
-              where: {
-                id: String(values[field.id]),
-                organizationId: o,
-                branchId: b,
-                patientId: visit.patientId,
-              },
-            }))
-          )
-            throw new BadRequestException('Invalid attachment reference');
-        }
-      for (const f of definition.fields)
-        if (f.type === 'image_pair' && values[f.id]) {
-          const pair = values[f.id] as { beforeId: string | null; afterId: string | null };
-          for (const id of [pair.beforeId, pair.afterId].filter(Boolean))
-            if (
-              !(await tx.clinicalAttachment.count({
-                where: {
-                  id: id!,
-                  organizationId: o,
-                  branchId: b,
-                  patientId: visit.patientId,
-                  mime: { in: ['image/png', 'image/jpeg'] },
-                },
-              }))
-            )
-              throw new BadRequestException('Invalid private image reference');
-        }
+      await validateFormAttachments(tx, visit, definition, values);
       const legacy: Record<string, unknown> = {};
       for (const f of definition.fields)
         if (f.legacyKey)

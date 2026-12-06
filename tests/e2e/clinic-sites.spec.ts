@@ -120,7 +120,34 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
     await expect(page.locator('.clinic-site-heading')).toContainText(name);
     const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
     if (await menu.isVisible()) await menu.click();
-    await page.getByRole('link', { name: 'اختيار عيادة أخرى', exact: true }).click();
+    const sidebar = page.locator('.clinic-sidebar');
+    const navigation = sidebar.getByRole('navigation');
+    await expect(sidebar.locator('.clinic-sidebar-name')).toHaveText(name);
+    await expect(sidebar.getByRole('link', { name: 'شاشة الانتظار', exact: true })).toHaveCount(0);
+    const changeClinic = navigation.getByRole('link', { name: 'اختيار عيادة أخرى', exact: true });
+    const logout = navigation.getByRole('button', { name: 'تسجيل الخروج', exact: true });
+    if (info.project.name === 'desktop' && name === 'عيادة المنصور') {
+      const viewport = page.viewportSize()!;
+      await page.setViewportSize({ width: viewport.width, height: 960 });
+      expect(await navigation.evaluate((nav) => nav.scrollHeight)).toBe(
+        await navigation.evaluate((nav) => nav.clientHeight),
+      );
+      await page.screenshot({ path: info.outputPath('sidebar-tall.png') });
+      await page.setViewportSize({ width: viewport.width, height: 460 });
+      const heading = sidebar.locator('.clinic-sidebar-heading');
+      const initialTop = (await heading.boundingBox())!.y;
+      expect(
+        await navigation.evaluate((nav) => nav.scrollHeight - nav.clientHeight),
+      ).toBeGreaterThan(0);
+      await logout.scrollIntoViewIfNeeded();
+      await expect(logout).toBeInViewport();
+      expect(await navigation.evaluate((nav) => nav.scrollTop)).toBeGreaterThan(0);
+      expect((await heading.boundingBox())!.y).toBe(initialTop);
+      await expect(sidebar.locator('.clinic-sidebar-name')).toBeInViewport();
+      await page.screenshot({ path: info.outputPath('sidebar-short.png') });
+      await page.setViewportSize(viewport);
+    }
+    await changeClinic.click();
     await expect(page.getByRole('heading', { name: 'اختيار العيادة', exact: true })).toBeVisible();
     await expect(
       page.locator('.portfolio-sites .clinic-card').filter({ hasText: name }),

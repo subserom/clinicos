@@ -28,7 +28,7 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible {
-  outline: 3px solid var(--mint);
+  outline: 3px solid var(--focus-ring, var(--mint));
   outline-offset: 3px;
 }
 button {
