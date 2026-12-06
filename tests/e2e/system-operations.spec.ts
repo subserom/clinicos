@@ -20,7 +20,8 @@ async function specialistNav(page: Page, label: string) {
 async function complexNav(page: Page, label: string) {
   await expect(page.locator('.cx-shell')).not.toHaveAttribute('inert', '');
   const toggle = page.getByRole('button', { name: 'فتح قائمة المجمع', exact: true });
-  if (await toggle.isVisible()) {
+  if (page.viewportSize()!.width <= 800) {
+    await expect(toggle).toBeVisible();
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   }
   await page

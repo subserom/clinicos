@@ -4,7 +4,8 @@ import { test, expect, type Page } from '@playwright/test';
 import { provisionTestClient } from './client-fixture';
 const nav = async (page: Page, label: string) => {
   const menu = page.getByRole('button', { name: 'فتح قائمة المجمع', exact: true });
-  if (await menu.isVisible()) {
+  if (page.viewportSize()!.width <= 800) {
+    await expect(menu).toBeVisible();
     if ((await menu.getAttribute('aria-expanded')) !== 'true') await menu.click();
   }
   await page
@@ -107,7 +108,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   ).toBeVisible();
   await expect(page.getByText('تحليل تجريبي CBC', { exact: false }).first()).toBeVisible();
   const departmentMenu = page.getByRole('button', { name: 'فتح قائمة النظام', exact: true });
-  if (await departmentMenu.isVisible()) await departmentMenu.click();
+  if (page.viewportSize()!.width <= 800) await departmentMenu.click();
   await page.getByRole('link', { name: 'العودة إلى المجمع', exact: true }).click();
   await nav(page, 'الحسابات');
   await page.getByRole('button', { name: 'تسجيل دفعة', exact: true }).click();
