@@ -321,3 +321,33 @@ body .clinic-notification-entry {
     scroll-margin-block-start: 132px;
   }
 }
+.owner-entity-cards {
+  display: none;
+}
+@media (max-width: 650px) {
+  .owner-entity-table > table {
+    display: none;
+  }
+  .owner-entity-cards {
+    display: grid;
+    gap: var(--space-8);
+    list-style: none;
+    padding: 0;
+  }
+  .owner-entity-cards li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--space-4) var(--space-8);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: var(--space-8);
+  }
+  .owner-entity-cards li:has([aria-current='true']) {
+    border-color: var(--control-border);
+    background: var(--surface);
+  }
+  .owner-entity-cards li small {
+    grid-column: 1 / -1;
+  }
+}

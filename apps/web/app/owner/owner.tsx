@@ -1551,6 +1551,11 @@ function EntityTable({
   selected?: string;
   choose: (id: string) => void;
 }) {
+  const selectEntity = (id: string) => {
+    choose(id);
+    if (matchMedia('(max-width: 650px)').matches)
+      requestAnimationFrame(() => document.getElementById('owner-entity-profile')?.focus());
+  };
   return (
     <div className="table-wrap owner-entity-table">
       <table className="ui-table">
@@ -1576,11 +1581,7 @@ function EntityTable({
                   aria-current={e.id === selected ? 'true' : undefined}
                   onClick={(event) => {
                     event.stopPropagation();
-                    choose(e.id);
-                    if (matchMedia('(max-width: 650px)').matches)
-                      requestAnimationFrame(() =>
-                        document.getElementById('owner-entity-profile')?.focus(),
-                      );
+                    selectEntity(e.id);
                   }}
                 >
                   {e.name}
@@ -1601,6 +1602,30 @@ function EntityTable({
           ))}
         </tbody>
       </table>
+      <ul className="owner-entity-cards" aria-label="الجهات المشتركة">
+        {rows.map((entity) => (
+          <li key={entity.id}>
+            <button
+              type="button"
+              className="text-button"
+              aria-current={entity.id === selected ? 'true' : undefined}
+              onClick={() => selectEntity(entity.id)}
+            >
+              {entity.name}
+            </button>
+            <bdi>{entity.system}</bdi>
+            <div className="actions">
+              <Badge value={entity.state} />
+              <Badge value={entity.accessEnabled ? 'مفعّل' : 'stopped'} />
+            </div>
+            <small>
+              {entity.periods[0]
+                ? `ينتهي في ${date(entity.periods[0].endsOn)}`
+                : 'لا يوجد اشتراك حالي'}
+            </small>
+          </li>
+        ))}
+      </ul>
       {!rows.length && <p>لا توجد سجلات مطابقة.</p>}
     </div>
   );

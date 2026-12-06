@@ -76,7 +76,7 @@ const statuses: Record<string, string> = {
 export default function ComplexWorkspace({
   identity,
   initial,
-  initialView = 'overview',
+  initialView,
   organizationId,
   denied = false,
 }: {
@@ -87,7 +87,15 @@ export default function ComplexWorkspace({
   denied?: boolean;
 }) {
   const [data, setData] = useState(initial),
-    [view, setView] = useState(initialView),
+    [view, setView] = useState(
+      initialView ??
+        (!initial.owner &&
+        initial.permissions.includes('queue.manage') &&
+        !initial.permissions.includes('staff.manage') &&
+        !initial.permissions.includes('clinical.manage')
+          ? 'reception'
+          : 'overview'),
+    ),
     [mobile, setMobile] = useState(false),
     [ready, setReady] = useState(false),
     [error, setError] = useState(''),
