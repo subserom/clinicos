@@ -78,11 +78,16 @@ export default function DoctorWorkbench(a: Props) {
   useEffect(() => {
     const update = () => {
       const node = layout.current;
-      if (node)
+      if (node) {
+        node.style.setProperty(
+          '--workbench-sticky-top',
+          (header?.getBoundingClientRect().height ?? 0) + 10 + 'px',
+        );
         node.style.setProperty(
           '--workbench-top',
-          Math.max(0, node.getBoundingClientRect().top) + 'px',
+          Math.max(0, node.getBoundingClientRect().top + window.scrollY) + 'px',
         );
+      }
     };
     const observer = new ResizeObserver(update);
     const header = document.querySelector('.global-theme');
@@ -166,7 +171,7 @@ export default function DoctorWorkbench(a: Props) {
   return (
     <>
       <div className="doctor-workbench" ref={layout}>
-        <aside className="clinic-card workbench-queue">
+        <aside className="clinic-card workbench-queue" id="workbench-reviewers" tabIndex={-1}>
           <h2>قائمة المراجعين</h2>
           <div className="workbench-scroll">
             <ErrorBox message={queue.error} />
@@ -183,6 +188,16 @@ export default function DoctorWorkbench(a: Props) {
                   <button
                     className="text-button workbench-queue-name"
                     title={row.patient.name}
+                    aria-label={
+                      num(row.number) +
+                      ' - ' +
+                      row.patient.name +
+                      '، ملف ' +
+                      num(row.patient.fileNumber) +
+                      (unread.some((notice) => notice.patientId === row.patientId)
+                        ? '، نتائج جديدة'
+                        : '')
+                    }
                     aria-current={a.visitId && row.visit?.id === a.visitId ? 'true' : undefined}
                     disabled={selecting || (!row.visit && row.status !== 'arrived')}
                     onClick={() => void select(row)}
@@ -194,6 +209,7 @@ export default function DoctorWorkbench(a: Props) {
                       {num(row.number)} -{' '}
                       {row.patient.name.trim().split(/\s+/u).slice(0, 2).join(' ')}
                     </span>
+                    <small className="workbench-file-number">#{num(row.patient.fileNumber)}</small>
                   </button>
                   {row.status === 'arrived' ? (
                     <button
@@ -343,6 +359,7 @@ function VisitSession({
         <header className="workbench-visit-title">
           <div>
             <h2>الزيارة الحالية — {visit.patient.name}</h2>
+            <small>رقم الملف {num(visit.patient.fileNumber)}</small>
             <span role="status" className={`autosave save-${state.status}`}>
               {visit.completedAt ? 'تم الكشف' : captions[state.status]}
             </span>
@@ -361,6 +378,16 @@ function VisitSession({
               إكمال الزيارة
             </button>
           )}
+          <nav className="workbench-jumps" aria-label="أقسام مساحة العمل">
+            <a href="#workbench-reviewers">المراجعون</a>
+            <a href={`#workbench-patient-${visit.id}`}>ملف المريض</a>
+            <a
+              href={`#workbench-patient-${visit.id}`}
+              onClick={() => setExamsSignal((value) => value + 1)}
+            >
+              الفحوص
+            </a>
+          </nav>
         </header>
         <div className="workbench-scroll workbench-form-body">
           <ErrorBox message={state.error || form.error || stock.error} />
@@ -607,7 +634,11 @@ function PatientRecord({
       ]
     : [['exams', 'الفحوص']];
   return (
-    <aside className="clinic-card workbench-patient">
+    <aside
+      className="clinic-card workbench-patient"
+      id={`workbench-patient-${visit.id}`}
+      tabIndex={-1}
+    >
       <header>
         <h2>ملف المريض</h2>
         <b>{visit.patient.name}</b>

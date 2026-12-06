@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
+'use client';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 export default function WorkspaceSidebar({
   className,
   brand,
   identity,
   close,
+  onClose,
   label,
   children,
 }: {
@@ -12,11 +14,93 @@ export default function WorkspaceSidebar({
   brand: ReactNode;
   identity: string;
   close?: ReactNode;
+  onClose: () => void;
   label: string;
   children: ReactNode;
 }) {
+  const sidebar = useRef<HTMLElement>(null);
+  const dismiss = useRef(onClose);
+  const [modal, setModal] = useState(false);
+  const open = Boolean(close);
+  useEffect(() => {
+    dismiss.current = onClose;
+  }, [onClose]);
+  useEffect(() => {
+    const node = sidebar.current;
+    if (!open || !node) {
+      setModal(false);
+      return;
+    }
+    const media = matchMedia('(max-width: 1149px)');
+    const previousFocus = document.activeElement;
+    const unlock = () => {
+      for (const sibling of hidden) sibling.inert = false;
+      hidden.length = 0;
+    };
+    const hidden: HTMLElement[] = [];
+    const update = () => {
+      unlock();
+      setModal(media.matches);
+      if (!media.matches) return;
+      for (
+        let current: HTMLElement | null = node;
+        current?.parentElement && current !== document.body;
+        current = current.parentElement
+      ) {
+        for (const sibling of current.parentElement.children) {
+          if (
+            sibling instanceof HTMLElement &&
+            sibling !== current &&
+            !sibling.inert &&
+            !sibling.classList.contains('workspace-drawer-scrim')
+          ) {
+            sibling.inert = true;
+            hidden.push(sibling);
+          }
+        }
+      }
+      node.querySelector<HTMLElement>('.workspace-drawer-close')?.focus();
+    };
+    const keyDown = (event: KeyboardEvent) => {
+      if (!media.matches) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        dismiss.current();
+      }
+      if (event.key === 'Tab') {
+        const controls = Array.from(
+          node.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select:not(:disabled)'),
+        ).filter((el) => el.getClientRects().length);
+        const first = controls[0],
+          last = controls.at(-1);
+        if (event.shiftKey && document.activeElement === first && last) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last && first) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
+    };
+    update();
+    media.addEventListener('change', update);
+    document.addEventListener('keydown', keyDown);
+    return () => {
+      unlock();
+      media.removeEventListener('change', update);
+      document.removeEventListener('keydown', keyDown);
+      if (media.matches && previousFocus instanceof HTMLElement && previousFocus.isConnected)
+        previousFocus.focus();
+    };
+  }, [open]);
   return (
-    <aside className={`workspace-sidebar ${className}`}>
+    <aside
+      ref={sidebar}
+      className={`workspace-sidebar ${className}`}
+      role={modal ? 'dialog' : undefined}
+      aria-modal={modal || undefined}
+      aria-label={modal ? label : undefined}
+    >
       <header className="workspace-sidebar-heading clinic-sidebar-heading">
         {close}
         {brand}

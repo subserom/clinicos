@@ -79,7 +79,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
     await page.context().clearCookies();
     await page.goto('/');
     await expect(
-      page.getByRole('heading', { name: 'اختار النظام المناسب لعملك', exact: true }),
+      page.getByRole('heading', { name: 'اختر النظام المناسب لعملك', exact: true }),
     ).toBeVisible();
     await setTheme(page, 'dark');
     await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();

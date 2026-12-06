@@ -78,9 +78,12 @@ export default function IncomingTransfers({
     }
   };
   return (
-    <section className="ui-card" aria-label="التحويلات الواردة من العيادات">
+    <section
+      className={loaded && !rows.length && !error ? 'ui-card transfers-empty' : 'ui-card'}
+      aria-label="التحويلات الواردة من العيادات"
+    >
       <h2>التحويلات الواردة من العيادات</h2>
-      <p>
+      <p className="transfers-description">
         استلام مستند محدد من جهة مرتبطة؛ لا يتيح فتح ملف المريض الأصلي. آخر ١٠٠ تحويل لهذا الموقع
         والاختصاص.
       </p>

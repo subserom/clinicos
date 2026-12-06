@@ -394,17 +394,19 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 ) : (
                   <Empty>ابحث عن دواء وأضفه للفاتورة.</Empty>
                 )}
-                <div className="special-total">
-                  <span>الإجمالي</span>
-                  <strong>{money(total)}</strong>
+                <div className={cart.length ? 'special-checkout has-items' : 'special-checkout'}>
+                  <div className="special-total">
+                    <span>الإجمالي</span>
+                    <strong>{money(total)}</strong>
+                  </div>
+                  <button
+                    className="ui-button"
+                    disabled={!cart.length}
+                    onClick={() => setModal('sale')}
+                  >
+                    إتمام البيع
+                  </button>
                 </div>
-                <button
-                  className="ui-button"
-                  disabled={!cart.length}
-                  onClick={() => setModal('sale')}
-                >
-                  إتمام البيع
-                </button>
                 <p className="special-help">
                   البيع الآجل يتطلب اختيار عميل. المنتهي غير متاح للبيع.
                 </p>
@@ -531,10 +533,10 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         <>
           <div className="special-toolbar">
             <div className="tabs">
-              <button aria-selected={tab === 'invoices'} onClick={() => setTab('invoices')}>
+              <button aria-pressed={tab === 'invoices'} onClick={() => setTab('invoices')}>
                 فواتير الشراء
               </button>
-              <button aria-selected={tab === 'suppliers'} onClick={() => setTab('suppliers')}>
+              <button aria-pressed={tab === 'suppliers'} onClick={() => setTab('suppliers')}>
                 الموردون
               </button>
             </div>

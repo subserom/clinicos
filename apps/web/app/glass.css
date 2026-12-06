@@ -5,7 +5,9 @@
   --surface: rgb(227 246 249 / 65%);
   --surface-strong: rgb(193 231 240 / 82%);
   --ink: #12374b;
-  --muted: #3e5b6e;
+  --muted: #344f62;
+  --control-border: #537789;
+  --focus-ring: #176d8f;
   --green: #176d8f;
   --green-hover: #125775;
   --mint: #64cfb8;
@@ -37,6 +39,8 @@
   --surface-strong: rgb(29 86 101 / 88%);
   --ink: #e7f5ff;
   --muted: #b0cbd9;
+  --control-border: #8bb7c7;
+  --focus-ring: #7cd5ec;
   --green: #78cde9;
   --green-hover: #a4e1f5;
   --mint: #72dabb;

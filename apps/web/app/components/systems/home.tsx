@@ -23,7 +23,7 @@ export default function SystemsHome() {
       </header>
       <main className={styles.main}>
         <section className={styles.intro}>
-          <h1>اختار النظام المناسب لعملك</h1>
+          <h1>اختر النظام المناسب لعملك</h1>
           <p>أنظمة لإدارة العيادات والمجمعات الطبية والصيدليات والمختبرات</p>
         </section>
         <section className={styles.systems} aria-label="الأنظمة">

@@ -421,3 +421,38 @@
     font-size: 18px;
   }
 }
+
+.intro h1 {
+  letter-spacing: normal;
+}
+@media (min-width: 360px) and (max-width: 600px) {
+  .systems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .card {
+    min-height: 0;
+    padding: 12px 8px;
+  }
+  .icon {
+    width: 48px;
+    height: 48px;
+  }
+  .icon svg {
+    width: 32px;
+    height: 32px;
+  }
+  .card h2 {
+    font-size: clamp(17px, 5vw, 24px);
+    letter-spacing: normal;
+  }
+  .card p {
+    font-size: var(--type-small);
+    white-space: normal;
+  }
+  .choose {
+    min-height: 44px;
+    padding: 6px;
+    font-size: var(--type-small);
+  }
+}

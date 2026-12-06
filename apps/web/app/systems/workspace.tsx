@@ -140,6 +140,7 @@ export default function SpecialistWorkspace({
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`special-sidebar ${mobile ? 'open' : ''}`}
         identity={data.branch.name || data.organization.name}
         label={'تنقل ' + system}
@@ -172,42 +173,6 @@ export default function SpecialistWorkspace({
             <span>{label}</span>
           </button>
         ))}
-        <label className="special-branch">
-          الجهة / الموقع
-          <select
-            aria-label="موقع العمل"
-            disabled={operationPending}
-            value={data.branch.id}
-            onChange={(e) => location.assign(link('overview', e.target.value))}
-          >
-            {branches.map((b) => (
-              <option value={b.id} key={b.id}>
-                {b.organizationName} — {b.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {system === 'LabOS' && (
-          <label className="special-branch">
-            الاختصاص
-            <select
-              aria-label="اختصاص مساحة العمل"
-              disabled={operationPending}
-              value={specialty}
-              onChange={(e) =>
-                location.assign(
-                  link('overview', data.branch.id, e.target.value as typeof specialty),
-                )
-              }
-            >
-              {data.specialties.map((s) => (
-                <option value={s} key={s}>
-                  {labLabels[s as keyof typeof labLabels]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
         {complexReturn && (
           <a href={complexReturn}>
             <ArrowRight size={19} />
@@ -251,6 +216,44 @@ export default function SpecialistWorkspace({
         </div>
       </WorkspaceHeading>
       <main className="special-main workspace-content">
+        <div className="special-context" aria-label="سياق مساحة العمل">
+          <label className="special-branch">
+            الجهة / الموقع
+            <select
+              aria-label="موقع العمل"
+              disabled={operationPending}
+              value={data.branch.id}
+              onChange={(e) => location.assign(link('overview', e.target.value))}
+            >
+              {branches.map((b) => (
+                <option value={b.id} key={b.id}>
+                  {b.organizationName} — {b.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          {system === 'LabOS' && (
+            <label className="special-branch">
+              الاختصاص
+              <select
+                aria-label="اختصاص مساحة العمل"
+                disabled={operationPending}
+                value={specialty}
+                onChange={(e) =>
+                  location.assign(
+                    link('overview', data.branch.id, e.target.value as typeof specialty),
+                  )
+                }
+              >
+                {data.specialties.map((s) => (
+                  <option value={s} key={s}>
+                    {labLabels[s as keyof typeof labLabels]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
         <header className="special-header workspace-section-heading">
           <div>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
@@ -300,21 +303,6 @@ export default function SpecialistWorkspace({
             {error}
           </p>
         )}
-        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
-          (system === 'PharmaOS'
-            ? can('pharmacy.sell')
-            : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
-            <IncomingTransfers
-              base={base}
-              system={system}
-              specialty={specialty}
-              data={data}
-              can={can}
-              refresh={refresh}
-              go={go}
-              onPending={setIncomingPending}
-            />
-          )}
         {active === 'settings' ? (
           <>
             <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
@@ -352,6 +340,21 @@ export default function SpecialistWorkspace({
             specialtyLink={(s) => link('overview', data.branch.id, s as typeof specialty)}
           />
         )}
+        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
+          (system === 'PharmaOS'
+            ? can('pharmacy.sell')
+            : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
+            <IncomingTransfers
+              base={base}
+              system={system}
+              specialty={specialty}
+              data={data}
+              can={can}
+              refresh={refresh}
+              go={go}
+              onPending={setIncomingPending}
+            />
+          )}
       </main>
     </div>
   );
@@ -375,13 +378,13 @@ function WorkspaceSettings({
   return (
     <>
       <div className="tabs">
-        <button aria-selected={tab === 'organization'} onClick={() => setTab('organization')}>
+        <button aria-pressed={tab === 'organization'} onClick={() => setTab('organization')}>
           بيانات الجهة
         </button>
-        <button aria-selected={tab === 'permissions'} onClick={() => setTab('permissions')}>
+        <button aria-pressed={tab === 'permissions'} onClick={() => setTab('permissions')}>
           الفريق والصلاحيات
         </button>
-        <button aria-selected={tab === 'security'} onClick={() => setTab('security')}>
+        <button aria-pressed={tab === 'security'} onClick={() => setTab('security')}>
           حسابي والأمان
         </button>
       </div>

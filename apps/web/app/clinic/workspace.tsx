@@ -259,13 +259,14 @@ export default function ClinicWorkspace({
     <div inert={!ready} className="clinic-shell unified-workspace" dir="rtl">
       {mobile && (
         <button
-          className="clinic-scrim"
+          className="workspace-drawer-scrim"
           aria-hidden="true"
           tabIndex={-1}
           onClick={() => setMobile(false)}
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
         identity={clinicName}
         label="التنقل داخل العيادة"

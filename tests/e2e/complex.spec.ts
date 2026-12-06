@@ -36,7 +36,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   await page.goto('/systems/ClinicOS%2B', { waitUntil: 'domcontentloaded', timeout: 30000 });
   await expect(page).toHaveURL(/\/complex/);
   await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'glass');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   const dialog = page.getByRole('dialog');
   for (const [name, room] of [
     ['طبيب تجريبي ١', 'غرفة ١'],

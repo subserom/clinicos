@@ -416,6 +416,7 @@ export default function Application({
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`sidebar ${mobile ? 'open' : ''}`}
         identity={
           workspace?.branches.find((site) => site.id === branch)?.name ||

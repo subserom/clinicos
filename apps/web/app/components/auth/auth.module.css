@@ -612,3 +612,46 @@
   overflow: visible;
   filter: drop-shadow(0 18px 18px rgb(20 70 70 / 14%));
 }
+
+@media (max-width: 760px) {
+  .shell {
+    padding-block-start: 12px;
+  }
+  .layout {
+    margin-block-start: 12px;
+  }
+  .panel {
+    padding-block-start: 0;
+  }
+  .entryModes {
+    margin-block-end: 10px;
+  }
+  .entryModes button {
+    padding-block: 6px;
+  }
+  .lockIcon {
+    display: none;
+  }
+  .intro h1 {
+    font-size: var(--type-h2);
+    letter-spacing: normal;
+  }
+  .intro p {
+    font-size: var(--type-body);
+  }
+  .form {
+    margin-block-start: 14px;
+    gap: 10px;
+  }
+  .field {
+    font-size: var(--type-body);
+    gap: 4px;
+  }
+  .field input,
+  .submit {
+    height: 48px;
+  }
+  .forgot {
+    font-size: var(--type-small);
+  }
+}

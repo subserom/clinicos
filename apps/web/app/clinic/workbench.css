@@ -81,7 +81,7 @@
   gap: 5px;
   text-align: start;
 }
-.workbench-queue-name > span:last-child {
+.workbench-queue-name > span:not(.workbench-unread-dot) {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -171,5 +171,64 @@
   }
   .workbench-dialog::backdrop {
     display: none;
+  }
+}
+
+.workbench-file-number {
+  padding-inline: 3px;
+  unicode-bidi: isolate;
+}
+.workbench-visit-title small {
+  display: block;
+}
+.workbench-jumps {
+  display: none;
+}
+@media (max-width: 1149px) {
+  .workbench-visit-title {
+    position: sticky;
+    inset-block-start: var(--workbench-sticky-top, 112px);
+    z-index: 5;
+    background: var(--panel);
+    padding-block-start: var(--space-8);
+  }
+  .workbench-jumps {
+    display: flex;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    gap: var(--space-8);
+  }
+  .workbench-jumps a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 36px;
+    padding-inline: var(--space-8);
+    border: 1px solid var(--control-border);
+    border-radius: var(--radius-sm);
+  }
+  .workbench-queue,
+  .workbench-patient {
+    scroll-margin-block-start: var(--workbench-sticky-top, 112px);
+  }
+  .workbench-main .workbench-form-body {
+    max-height: none;
+    overflow: visible;
+  }
+  .doctor-workbench:has(.workbench-visit:not([hidden])) .workbench-queue .workbench-scroll {
+    max-height: 7rem;
+  }
+}
+@media (min-width: 760px) and (max-width: 1149px) {
+  .workbench-visit:not([hidden]) {
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 28%);
+    align-items: start;
+  }
+  .workbench-patient {
+    position: sticky;
+    inset-block-start: var(--workbench-sticky-top, 112px);
+    max-height: calc(100dvh - var(--workbench-sticky-top, 112px) - 16px);
+  }
+  .workbench-patient .workbench-scroll {
+    max-height: none;
   }
 }

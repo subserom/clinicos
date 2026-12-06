@@ -98,29 +98,25 @@ export default function QueuePanel({
       </div>
       <ErrorBox message={error || followError} />
       <div className="reception-layout">
-        <div className="reception-booking">
-          <BookingForm
-            key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
-            actions={a}
-            selection={selection}
-            done={clearSelection}
-            hours={data?.hours}
-          />
-        </div>
         <div className="reception-list">
           <Panel
             title="قائمة المراجعين"
             action={
-              waitingUrl && (
-                <a
-                  className="button secondary"
-                  href={waitingUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  شاشة الانتظار
+              <div className="reception-list-actions">
+                <a className="button secondary reception-booking-jump" href="#reception-booking">
+                  نموذج الحجز
                 </a>
-              )
+                {waitingUrl && (
+                  <a
+                    className="button secondary"
+                    href={waitingUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    شاشة الانتظار
+                  </a>
+                )}
+              </div>
             }
           >
             {entry && (
@@ -376,6 +372,15 @@ export default function QueuePanel({
               )}
             </div>
           </Panel>
+        </div>
+        <div className="reception-booking" id="reception-booking" tabIndex={-1}>
+          <BookingForm
+            key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
+            actions={a}
+            selection={selection}
+            done={clearSelection}
+            hours={data?.hours}
+          />
         </div>
       </div>
       <Panel title="متابعات تنتظر الحجز">

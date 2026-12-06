@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-type Bar = { id: string; label: string; value: number; marker?: string };
+type Bar = { id: string; label: string; value: number; marker?: string; valueLabel?: string };
 
 export default function ReportBarChart({
   label,
@@ -29,6 +29,7 @@ export default function ReportBarChart({
         {bars.map((bar, index) => {
           const height = Math.abs(bar.value) * scale;
           const center = step * (index + 0.5);
+          const position = bar.value >= 0 ? Math.max(10, baseline - height - 4) : baseline + 12;
           return (
             <g key={bar.id}>
               <title>{bar.label}</title>
@@ -40,6 +41,18 @@ export default function ReportBarChart({
                 rx={3}
                 fill="var(--mint)"
               />
+              {bar.valueLabel && bars.length <= 6 && (
+                <text
+                  x={center}
+                  y={position}
+                  textAnchor="middle"
+                  fontSize="10"
+                  fill="var(--ink)"
+                  direction="rtl"
+                >
+                  {bar.valueLabel}
+                </text>
+              )}
               {bar.marker && (
                 <text x={center} y={155} textAnchor="middle" fill="var(--ink)">
                   {bar.marker}

@@ -187,7 +187,7 @@ body .unified-workspace :is(.cx-table, .table-wrap) {
 body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-scrim) {
   display: none;
 }
-@media (min-width: 801px) {
+@media (min-width: 1150px) {
   body .unified-workspace .workspace-sidebar {
     visibility: visible;
     transform: none;
@@ -207,7 +207,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
     margin-left: var(--workspace-sidebar-offset);
   }
 }
-@media (max-width: 800px) {
+@media (max-width: 1149px) {
   body .unified-workspace .workspace-sidebar {
     --workspace-drawer-offset: 110%;
     z-index: 100;
@@ -280,5 +280,44 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
   body .unified-workspace > .workspace-content,
   body .unified-workspace > :is(.clinic-main, .main-column) {
     margin: 0;
+  }
+}
+
+body .workspace-drawer-toggle,
+body .appearance-circle,
+body .clinic-notification-entry {
+  min-width: 44px;
+  min-height: 44px;
+}
+.unified-workspace :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  border-color: var(--control-border);
+}
+:where(button, a, input, select, textarea):focus-visible {
+  outline-color: var(--focus-ring);
+}
+
+@media (max-width: 760px) {
+  .global-theme[data-entry='true'] .global-clock {
+    display: none;
+  }
+  body .global-theme[data-entry='true'] {
+    min-height: 46px;
+    padding-block: 0;
+    margin-block-end: 4px;
+  }
+}
+
+@media (max-width: 650px) {
+  .owner-entity-table {
+    max-height: min(48dvh, 360px);
+    overflow: auto;
+  }
+  .owner-entity-table th {
+    position: sticky;
+    inset-block-start: 0;
+    background: var(--panel);
+  }
+  #owner-entity-profile {
+    scroll-margin-block-start: 132px;
   }
 }

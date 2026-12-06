@@ -511,3 +511,15 @@ html[data-theme^='glass'] .cx-button:not(.secondary) {
 .cx-panel .theme-control {
   margin-block: 15px;
 }
+
+.cx-overview-actions .actions {
+  margin-block: 0;
+}
+@media (max-width: 650px) {
+  .cx-overview-actions {
+    margin-block-end: var(--space-8);
+  }
+  .cx-metric {
+    padding: var(--space-8) var(--space-12);
+  }
+}

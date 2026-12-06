@@ -600,8 +600,9 @@ export default function Owner({ name }: { name: string }) {
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`admin-side ${mobile ? 'open' : ''}`}
-        identity="لوحة أدمن المنصّة"
+        identity="إدارة المنصّة"
         label="إدارة المنصة"
         brand={
           <a className="workspace-sidebar-brand" href="/owner">
@@ -654,7 +655,7 @@ export default function Owner({ name }: { name: string }) {
           <Menu />
         </button>
         <div>
-          <strong>لوحة أدمن المنصّة</strong>
+          <strong>إدارة المنصّة</strong>
           <small>{name}</small>
         </div>
       </WorkspaceHeading>
@@ -796,7 +797,9 @@ export default function Owner({ name }: { name: string }) {
               <section className="ui-card">
                 {entity ? (
                   <>
-                    <h2>ملف الجهة</h2>
+                    <h2 id="owner-entity-profile" tabIndex={-1}>
+                      ملف الجهة
+                    </h2>
                     <h2>
                       <SystemIcon system={entity.system} />
                       {entity.name}
@@ -1549,7 +1552,7 @@ function EntityTable({
   choose: (id: string) => void;
 }) {
   return (
-    <div className="table-wrap">
+    <div className="table-wrap owner-entity-table">
       <table className="ui-table">
         <thead>
           <tr>
@@ -1567,7 +1570,22 @@ function EntityTable({
               tabIndex={0}
               onKeyDown={(v) => v.key === 'Enter' && choose(e.id)}
             >
-              <td>{e.name}</td>
+              <td>
+                <button
+                  className="text-button"
+                  aria-current={e.id === selected ? 'true' : undefined}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    choose(e.id);
+                    if (matchMedia('(max-width: 650px)').matches)
+                      requestAnimationFrame(() =>
+                        document.getElementById('owner-entity-profile')?.focus(),
+                      );
+                  }}
+                >
+                  {e.name}
+                </button>
+              </td>
               <td>
                 <SystemIcon system={e.system} />
                 {e.system}

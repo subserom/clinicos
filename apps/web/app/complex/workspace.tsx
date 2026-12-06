@@ -321,6 +321,7 @@ export default function ComplexWorkspace({
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`cx-sidebar ${mobile ? 'open' : ''}`}
         identity={data.organization.name}
         label="تنقل المجمع"
@@ -407,8 +408,7 @@ export default function ComplexWorkspace({
         )}
         {active === 'overview' && (
           <>
-            <div className="cx-toolbar">
-              <span>متابعة الأقسام والعيادات من مساحة واحدة</span>
+            <div className="cx-toolbar cx-overview-actions">
               <div className="actions">
                 {can('staff.manage') && (
                   <button className="cx-button secondary" onClick={() => action('member')}>

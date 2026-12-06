@@ -72,12 +72,13 @@ export default function ClinicPortfolio({
     >
       {mobile && (
         <button
-          className="clinic-scrim"
+          className="workspace-drawer-scrim"
           aria-label={t('إغلاق القائمة', 'Close menu')}
           onClick={() => setMobile(false)}
         />
       )}
       <WorkspaceSidebar
+        onClose={() => setMobile(false)}
         className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
         identity={t('إدارة العيادات', 'Clinic management')}
         label={t('العيادات', 'Clinics')}
@@ -127,9 +128,11 @@ export default function ClinicPortfolio({
           </button>
           {notificationSites.length > 0 && (
             <details className="portfolio-menu">
-              <summary className="button secondary">
+              <summary
+                className="button secondary clinic-notification-entry"
+                aria-label={t('الإشعارات', 'Notifications')}
+              >
                 <Bell size={18} />
-                {t('الإشعارات', 'Notifications')}
               </summary>
               <div className="clinic-card">
                 {notificationSites.map((site) => (
