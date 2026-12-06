@@ -209,14 +209,15 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
 }
 @media (max-width: 800px) {
   body .unified-workspace .workspace-sidebar {
+    --workspace-drawer-offset: 110%;
     z-index: 100;
     visibility: hidden;
-    transform: translateX(110%);
+    transform: translateX(var(--workspace-drawer-offset));
     transition: transform 0.2s ease;
   }
   body .unified-workspace[dir='ltr'] .workspace-sidebar,
   html[dir='ltr'] body .unified-workspace:not([dir='rtl']) .workspace-sidebar {
-    transform: translateX(-110%);
+    --workspace-drawer-offset: -110%;
   }
   body .unified-workspace .workspace-sidebar:is(.open, .is-open) {
     visibility: visible;

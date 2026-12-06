@@ -501,6 +501,7 @@ export default function Application({
             <button
               className="icon-button workspace-drawer-toggle"
               aria-label={t('workspace')}
+              aria-expanded={mobile}
               onClick={() => setMobile(true)}
             >
               <Menu />
