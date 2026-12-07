@@ -119,6 +119,12 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(12);
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('arrived');
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
+  const arrivedRows = page.locator('.reception-table tbody');
+  await expect(arrivedRows.getByRole('button', { name: 'بدء الكشف', exact: true })).toHaveCount(0);
+  await expect(
+    arrivedRows.getByRole('button', { name: 'نداء', exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بدء كشف التالي', exact: true })).toBeVisible();
   await expect(page.locator('.reception-stats')).toContainText('الحجوزات المطابقة');
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('');
   await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع جديد اصطناعي');

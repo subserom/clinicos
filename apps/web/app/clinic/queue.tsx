@@ -60,10 +60,9 @@ export default function QueuePanel({
     loading,
   } = useLoad<Schedule>(a.api, `${filters}&page=${page}&throughPage=1`, a.tick, filters);
   const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
-  const start = (id?: string) =>
+  const startNext = () =>
     void a.run(async () => {
       const visit = await nextPatient(a.api, a.can('forms.view') && a.can('forms.use'), {
-        queueId: id,
         serviceName,
         formAssignmentId,
       });
@@ -190,7 +189,7 @@ export default function QueuePanel({
                     فتح الكشف الحالي
                   </button>
                 ) : (
-                  <button className="button secondary" disabled={a.busy} onClick={() => start()}>
+                  <button className="button secondary" disabled={a.busy} onClick={startNext}>
                     بدء كشف التالي
                   </button>
                 )}
@@ -314,19 +313,6 @@ export default function QueuePanel({
                               >
                                 إلغاء الحجز
                               </button>
-                              {a.can('clinical.manage') && (
-                                <button
-                                  className="button primary"
-                                  disabled={
-                                    a.busy ||
-                                    (!parallelVisits && !!data.current) ||
-                                    day !== baghdadDay()
-                                  }
-                                  onClick={() => start(row.id)}
-                                >
-                                  بدء الكشف
-                                </button>
-                              )}
                             </>
                           )}
                           {enableDocuments && row.visit && (

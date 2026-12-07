@@ -140,7 +140,7 @@ test('custom forms render safe typed widgets and retain the published snapshot a
   await page
     .getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })
     .selectOption(assignment.id);
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
   const panel = page.locator('.dynamic-medical-form');
   await expect(panel).toBeVisible();
   await page.getByRole('combobox', { name: 'المادة', exact: true }).selectOption({ index: 1 });

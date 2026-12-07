@@ -139,7 +139,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await page.getByRole('button', { name: 'تسجيل شراء المخزون', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toBeVisible();
   await go(page, 'جدول المراجعين');
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
   ).toBeVisible();

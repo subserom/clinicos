@@ -94,7 +94,7 @@ test('doctor manages templates, autosaves, retries offline, resolves two-tab con
   await expect(page.getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })).toHaveValue(
     pref.assignmentId,
   );
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
   const panel = page.locator('.dynamic-medical-form');
   await panel.getByLabel('سبب الزيارة', { exact: true }).fill('سبب صناعي');
   await panel.getByLabel('ملاحظة اختصاص صناعية', { exact: true }).fill('مسودة مؤكدة');
