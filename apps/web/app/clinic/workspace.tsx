@@ -432,7 +432,7 @@ export default function ClinicWorkspace({
                   enableDocuments={['ClinicOS', 'ClinicOS+'].includes(workspace.system || '')}
                   initialDay={initialScreen === 'queue' ? initialDay : undefined}
                   initialEntry={initialScreen === 'queue' ? initialEntry : undefined}
-                  parallelVisits={workspace.system === 'ClinicOS'}
+                  clinicOS={workspace.system === 'ClinicOS'}
                   waitingUrl={`/waiting?org=${org}&branch=${branch}`}
                   selection={booking}
                   clearSelection={() => setBooking(null)}

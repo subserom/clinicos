@@ -99,13 +99,10 @@ test('all specialty templates share one workspace; specialized widgets save and 
         })
       ).id;
     }
-    await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
-    await go(page, 'جدول المراجعين');
-    await page.getByText('اختيار خدمة أو قالب للكشف', { exact: true }).click();
-    await page
-      .getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })
-      .selectOption(assignment.id);
-    await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
+    const queued = await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
+    await post('queue/' + queued.id + '/start', { formAssignmentId: assignment.id });
+    await go(page, 'مساحة العمل');
+    await page.getByTitle(patient.name, { exact: true }).click();
     const panel = page.locator('.dynamic-medical-form');
     await expect(panel.getByRole('heading', { name: t.name, exact: true }).first()).toBeVisible();
     await panel.getByLabel('سبب الزيارة', { exact: true }).fill('بيانات اختصاص صناعية ' + t.code);

@@ -30,7 +30,7 @@ type Schedule = QueueData & {
 export default function QueuePanel({
   enableDocuments,
   waitingUrl,
-  parallelVisits = false,
+  clinicOS = false,
   initialDay,
   initialEntry,
   selection,
@@ -39,7 +39,7 @@ export default function QueuePanel({
 }: Actions & {
   enableDocuments?: boolean;
   waitingUrl?: string;
-  parallelVisits?: boolean;
+  clinicOS?: boolean;
   initialDay?: string;
   initialEntry?: string;
   selection?: BookingSelection | null;
@@ -170,7 +170,7 @@ export default function QueuePanel({
                 </select>
               </label>
             </div>
-            {a.can('clinical.manage') && (
+            {!clinicOS && a.can('clinical.manage') && (
               <VisitStartOptions
                 actions={a}
                 serviceName={serviceName}
@@ -179,22 +179,25 @@ export default function QueuePanel({
                 setFormAssignmentId={setFormAssignmentId}
               />
             )}
-            {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
-              <div className="clinic-actions">
-                {data.current?.visit && (!parallelVisits || !data.next) ? (
-                  <button
-                    className="button secondary"
-                    onClick={() => a.openVisit(data.current!.visit!.id)}
-                  >
-                    فتح الكشف الحالي
-                  </button>
-                ) : (
-                  <button className="button secondary" disabled={a.busy} onClick={startNext}>
-                    بدء كشف التالي
-                  </button>
-                )}
-              </div>
-            )}
+            {!clinicOS &&
+              a.can('clinical.manage') &&
+              day === baghdadDay() &&
+              (data?.next || data?.current) && (
+                <div className="clinic-actions">
+                  {data.current?.visit ? (
+                    <button
+                      className="button secondary"
+                      onClick={() => a.openVisit(data.current!.visit!.id)}
+                    >
+                      فتح الكشف الحالي
+                    </button>
+                  ) : (
+                    <button className="button secondary" disabled={a.busy} onClick={startNext}>
+                      بدء كشف التالي
+                    </button>
+                  )}
+                </div>
+              )}
             <div
               className="table-wrap reception-scroll"
               role="region"
@@ -363,7 +366,7 @@ export default function QueuePanel({
           <BookingForm
             key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
             actions={a}
-            clinicOS={parallelVisits}
+            clinicOS={clinicOS}
             selection={selection}
             done={clearSelection}
             hours={data?.hours}

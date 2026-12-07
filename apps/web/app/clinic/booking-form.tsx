@@ -68,7 +68,7 @@ export default function BookingForm({
               : {}),
             booking: {
               day: String(f.get('day')),
-              walkIn: bookingMode === 'queue' && arrived,
+              walkIn: !clinicOS && bookingMode === 'queue' && arrived,
               appointmentTime:
                 bookingMode === 'scheduled' ? String(f.get('appointmentTime')) : null,
               visitType: String(f.get('visitType')),
@@ -235,7 +235,7 @@ export default function BookingForm({
           </label>
           <Field label="ملاحظة الحجز (اختياري)" name="bookingNote" maxLength={1000} />
         </div>
-        {bookingMode === 'queue' ? (
+        {!clinicOS && bookingMode === 'queue' && (
           <>
             <small>رقم الدور يُخصّص تلقائياً لكل عيادة ولكل يوم، ولا يعني تسجيل الحضور.</small>
             <label className="clinic-check">
@@ -247,7 +247,8 @@ export default function BookingForm({
               حضور مباشر الآن (لليوم الحالي فقط)
             </label>
           </>
-        ) : (
+        )}
+        {bookingMode === 'scheduled' && (
           <small>
             أوقات العمل: {hours?.opensAt || '—'} – {hours?.closesAt || '—'} · الموعد لا يسجّل الحضور
             تلقائياً.

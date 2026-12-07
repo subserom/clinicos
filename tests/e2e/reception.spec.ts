@@ -79,6 +79,9 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     );
   }
   await expect(form.getByLabel('وقت الموعد', { exact: true })).toHaveCount(0);
+  await expect(form.getByRole('checkbox', { name: /حضور مباشر الآن/ })).toHaveCount(0);
+  await expect(form.getByText(/رقم الدور يُخصّص تلقائياً/)).toHaveCount(0);
+  await expect(page.getByText('اختيار خدمة أو قالب للكشف', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('تاريخ الميلاد', { exact: true })).toHaveCount(0);
   await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع جديد اصطناعي');
   await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');
@@ -143,7 +146,7 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(
     arrivedRows.getByRole('button', { name: 'نداء', exact: true }).first(),
   ).toBeVisible();
-  await expect(page.getByRole('button', { name: 'بدء كشف التالي', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بدء كشف التالي', exact: true })).toHaveCount(0);
   await expect(page.locator('.reception-stats')).toContainText('الحجوزات المطابقة');
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('');
   await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع جديد اصطناعي');
@@ -264,6 +267,9 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   });
   await expect(screen.locator('.waiting-person.called')).toContainText('مراجع اصطناعي 1');
   await screen.close();
+  await page.goto('/clinic?view=queue');
+  await expect(page.locator('.reception-table tbody')).toContainText('قيد الكشف');
+  await expect(page.getByRole('button', { name: 'فتح الكشف الحالي', exact: true })).toHaveCount(0);
   await secretary.screenshot({ path: info.outputPath('secretary-schedule.png'), fullPage: true });
   await reception.close();
 
@@ -301,4 +307,14 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     .click();
   await expect(page.locator('select[name="method"]')).toHaveValue('card');
   await expect(page.getByLabel('المبلغ المقبوض بالدينار', { exact: true })).toHaveValue('25000');
+
+  await page.goto('/clinic?view=queue');
+  await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع تسلسل اصطناعي');
+  await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000001');
+  await form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز', exact: true }).click();
+  await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع تسلسل اصطناعي');
+  const queueBooking = page.getByRole('row').filter({ hasText: 'مراجع تسلسل اصطناعي' });
+  await expect(queueBooking).toContainText('بانتظار الحضور');
+  await queueBooking.getByRole('button', { name: 'تسجيل الوصول', exact: true }).click();
+  await expect(queueBooking).toContainText('بانتظار الكشف');
 });
