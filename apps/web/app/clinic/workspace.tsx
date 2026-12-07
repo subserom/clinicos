@@ -35,6 +35,7 @@ import PatientsPanel from './patients';
 import QueuePanel from './queue';
 import VisitEditor from './visit-editor';
 import DoctorWorkbench from './doctor-workbench';
+import Intercom from './intercom';
 import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
@@ -148,7 +149,7 @@ export default function ClinicWorkspace({
       const res = await fetch(`${prefix}/${path}`, {
         method: method || (body === undefined ? 'GET' : 'POST'),
         cache: 'no-store',
-        signal: AbortSignal.timeout(15000),
+        signal: AbortSignal.timeout(path.startsWith('intercom') ? 4500 : 15000),
         headers:
           body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
         body: body === undefined ? undefined : JSON.stringify(body),
@@ -397,14 +398,22 @@ export default function ClinicWorkspace({
                   : sections.find((s) => s.id === (screen === 'visits' ? 'work' : screen))?.name}
               </h1>
             </div>
-            {['work', 'visits'].includes(screen) && can('clinical.manage') && (
-              <button
-                className="button secondary"
-                onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
-              >
-                {screen === 'visits' ? 'العودة إلى مساحة العمل' : 'سجل الزيارات'}
-              </button>
-            )}
+            <div className="clinic-work-title-actions">
+              {branch &&
+                workspace.system === 'ClinicOS' &&
+                ((screen === 'work' && can('clinical.manage')) ||
+                  (!can('clinical.manage') && can('queue.manage'))) && (
+                  <Intercom key={prefix} api={api} doctor={can('clinical.manage')} />
+                )}
+              {['work', 'visits'].includes(screen) && can('clinical.manage') && (
+                <button
+                  className="button secondary"
+                  onClick={() => navigate(screen === 'visits' ? 'work' : 'visits')}
+                >
+                  {screen === 'visits' ? 'العودة إلى مساحة العمل' : 'سجل الزيارات'}
+                </button>
+              )}
+            </div>
           </div>
           <ErrorBox message={error} />
           {!branch ? (

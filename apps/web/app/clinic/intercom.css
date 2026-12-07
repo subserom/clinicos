@@ -1,0 +1,47 @@
+.clinic-work-title-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.clinic-intercom {
+  position: relative;
+}
+.intercom-talk {
+  touch-action: none;
+  user-select: none;
+}
+.intercom-status {
+  display: block;
+  color: var(--ink);
+  font-size: var(--type-caption);
+}
+.intercom-status:empty {
+  display: none;
+}
+.clinic-title .intercom-talk.transmitting {
+  background: #157f81;
+  border-color: #53bfb9;
+  color: #fff;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intercom-talk.transmitting {
+    animation: intercom-pulse 1s ease-in-out infinite;
+  }
+  .intercom-talk.transmitting .intercom-wave {
+    animation: intercom-wave 420ms ease-in-out infinite alternate;
+  }
+}
+@keyframes intercom-pulse {
+  50% {
+    transform: scale(1.04);
+  }
+}
+@keyframes intercom-wave {
+  from {
+    transform: scaleY(0.55);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}

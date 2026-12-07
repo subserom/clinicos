@@ -51,6 +51,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { ClinicService } from './service';
 import { ClinicalService } from './clinic-service';
 import { ClinicalController } from './clinic-controller';
+import { ClinicIntercomController } from './clinic-intercom';
 import { resolveAppOrigin, secureCookies } from '../../../packages/config/src/origin';
 import { assertDeveloperConfiguration, developerDemoEmail } from './developer-config';
 
@@ -291,6 +292,7 @@ export class ApiController {
     LabAttachmentsController,
     ApiController,
     ClinicalController,
+    ClinicIntercomController,
     PlatformController,
     ClinicSitesController,
   ],
