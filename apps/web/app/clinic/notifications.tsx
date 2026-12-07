@@ -25,18 +25,38 @@ export function NotificationEntry({
     tick + readTick,
   );
   return (
-    <button
-      className="icon-button clinic-notification-entry"
+    <NotificationBell
       onClick={open}
-      aria-label={'الإشعارات' + (value ? ' · ' + num(value.unread) + ' غير مقروء' : '')}
+      label={'الإشعارات' + (value ? ' · ' + num(value.unread) + ' غير مقروء' : '')}
+      unread={value?.unread}
+    />
+  );
+}
+
+export function NotificationBell({
+  label,
+  unread = 0,
+  onClick,
+}: {
+  label: string;
+  unread?: number;
+  onClick?: () => void;
+}) {
+  const Trigger = onClick ? 'button' : 'summary';
+  return (
+    <Trigger
+      className="icon-button clinic-notification-entry"
+      type={onClick ? 'button' : undefined}
+      onClick={onClick}
+      aria-label={label}
     >
       <Bell size={18} />
-      {!!value?.unread && (
+      {unread > 0 && (
         <span className="clinic-notification-count" aria-hidden="true">
-          {num(value.unread)}
+          {num(unread)}
         </span>
       )}
-    </button>
+    </Trigger>
   );
 }
 export default function NotificationsPanel(a: Actions) {
