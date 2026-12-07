@@ -221,6 +221,8 @@ model QueueEntry {
   appointmentTime String?
   visitType String @default("initial")
   bookingNote String @default("")
+  consultationFee Int?
+  consultationPaymentMethod String?
   bookingRequests ClinicBookingRequest[]
   startedAt DateTime?
   completedAt DateTime?

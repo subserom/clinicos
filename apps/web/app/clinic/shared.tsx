@@ -171,6 +171,7 @@ export type Finance = {
     fee: number;
     discount: number;
     payments: { amount: number }[];
+    queue: { consultationPaymentMethod: string | null };
     materials: Material[];
   })[];
   inventory: Stock[];

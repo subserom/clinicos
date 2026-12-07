@@ -72,6 +72,7 @@ export class ClinicSummaryService {
               completedDay: true,
               materials: { select: { quantity: true, unitCost: true } },
               payments: { select: { amount: true } },
+              queue: { select: { consultationPaymentMethod: true } },
             },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 50,

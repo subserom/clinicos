@@ -188,6 +188,7 @@ export default function AccountsPanel({
                 key={visit.id}
                 actions={a}
                 visitId={visit.id}
+                bookingMethod={visit.queue.consultationPaymentMethod}
                 balance={
                   visit.fee - visit.discount - visit.payments.reduce((n, p) => n + p.amount, 0)
                 }
@@ -404,11 +405,13 @@ export default function AccountsPanel({
 function ReceiveForm({
   actions: a,
   visitId,
+  bookingMethod,
   balance,
   onDone,
 }: {
   actions: Actions;
   visitId: string;
+  bookingMethod: string | null;
   balance: number;
   onDone: () => void;
 }) {
@@ -450,7 +453,7 @@ function ReceiveForm({
         />
         <label className="field">
           <span>طريقة الدفع</span>
-          <select name="method">
+          <select name="method" defaultValue={bookingMethod ?? 'cash'}>
             <option value="cash">نقداً</option>
             <option value="card">بطاقة</option>
             <option value="transfer">تحويل</option>

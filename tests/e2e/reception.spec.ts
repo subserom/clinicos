@@ -66,7 +66,19 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const theme = page.locator('.appearance-toggles');
   expect((await bell.boundingBox())!.x).toBeLessThan((await theme.boundingBox())!.x);
   const form = page.locator('.reception-booking');
-  await form.getByRole('button', { name: 'مريض جديد', exact: true }).click();
+  const patientModes = form.getByRole('group', { name: 'نوع المريض' }).getByRole('button');
+  const bookingModes = form.getByRole('group', { name: 'طريقة الحجز' }).getByRole('button');
+  for (const [buttons, labels] of [
+    [patientModes, ['مريض جديد', 'مريض مسجّل']],
+    [bookingModes, ['دور بالتسلسل', 'موعد محدد']],
+  ] as const) {
+    await expect(buttons).toHaveText([...labels]);
+    await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
+    expect((await buttons.first().boundingBox())!.x).toBeGreaterThan(
+      (await buttons.last().boundingBox())!.x,
+    );
+  }
+  await expect(form.getByLabel('وقت الموعد', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('تاريخ الميلاد', { exact: true })).toHaveCount(0);
   await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع جديد اصطناعي');
   await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');
@@ -77,7 +89,12 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await form.getByLabel('الحالة المهنية', { exact: true }).selectOption('student');
   await form.getByLabel('العنوان', { exact: true }).fill('بغداد — عنوان اصطناعي');
   await form.getByLabel('ملاحظات التسجيل (اختياري)', { exact: true }).fill('تسجيل اصطناعي');
+  await form.getByRole('button', { name: 'موعد محدد', exact: true }).click();
   await form.getByLabel('وقت الموعد', { exact: true }).fill('18:30');
+  await form.getByLabel('سعر الكشفية (د.ع)', { exact: true }).fill('25000');
+  const paymentMethod = form.getByRole('combobox', { name: 'طريقة الدفع', exact: true });
+  await expect(paymentMethod).toHaveValue('cash');
+  await paymentMethod.selectOption('card');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('registration-before-save.png'), fullPage: true });
   expect(
@@ -97,6 +114,8 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const saved = await response.json();
   expect(saved.patient.ageUnit).toBe('months');
   expect(saved.status).toBe('booked');
+  expect(saved.consultationFee).toBe(25000);
+  expect(saved.consultationPaymentMethod).toBe('card');
   await expect(page.locator('.reception-table tbody')).toContainText('مراجع جديد اصطناعي');
   await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الحضور');
   for (let i = 0; i < 11; i++)
@@ -203,6 +222,13 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
   ).toBeVisible();
   await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(10);
+  await expect(secretary.getByRole('button', { name: 'مريض جديد', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(
+    secretary.getByRole('button', { name: 'دور بالتسلسل', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     secretary.locator('.clinic-sidebar').getByRole('button', { name: 'التقارير', exact: true }),
   ).toHaveCount(0);
@@ -240,4 +266,39 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await screen.close();
   await secretary.screenshot({ path: info.outputPath('secretary-schedule.png'), fullPage: true });
   await reception.close();
+
+  const started = await page.request.post(`${root}/queue/${saved.id}/start`, { headers, data: {} });
+  expect(started.status()).toBe(201);
+  const visit = await started.json();
+  expect(visit.fee).toBe(25000);
+  const draft = await page.request.patch(`${root}/visits/${visit.id}`, {
+    headers,
+    data: {
+      version: visit.version,
+      reason: 'سبب تجريبي',
+      examination: 'فحص تجريبي',
+      diagnosis: 'تشخيص تجريبي',
+      plan: 'خطة تجريبية',
+      prescription: '',
+      followUpPeriod: '',
+      followUpDay: null,
+      materials: [],
+    },
+  });
+  expect(draft.status()).toBe(200);
+  expect(
+    (
+      await page.request.post(`${root}/visits/${visit.id}/complete`, {
+        headers,
+        data: { version: (await draft.json()).version },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.goto('/clinic?view=accounts');
+  await page
+    .getByRole('row', { name: /مراجع جديد اصطناعي/ })
+    .getByRole('button', { name: 'دفعة / خصم', exact: true })
+    .click();
+  await expect(page.locator('select[name="method"]')).toHaveValue('card');
+  await expect(page.getByLabel('المبلغ المقبوض بالدينار', { exact: true })).toHaveValue('25000');
 });

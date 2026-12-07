@@ -74,6 +74,10 @@ export const bookingSchema = z.strictObject({
   visitType: z.enum(['initial', 'follow_up']).default('initial'),
   bookingNote: z.string().trim().max(1000).default(''),
 });
+const bookingConsultationSchema = z.strictObject({
+  fee: moneySchema,
+  method: z.enum(['cash', 'card']),
+});
 export const receptionBookingSchema = z
   .strictObject({
     requestKey: z.uuid(),
@@ -83,6 +87,7 @@ export const receptionBookingSchema = z
       .extend({ phone: z.string().trim().min(1).max(40) })
       .optional(),
     booking: bookingSchema.omit({ patientId: true }),
+    consultation: bookingConsultationSchema.optional(),
   })
   .refine((v) => !!v.patientId !== !!v.patient, {
     message: 'Choose an existing patient or register one',

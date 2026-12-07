@@ -148,7 +148,7 @@ export class ClinicalService {
         corrections: { orderBy: { createdAt: 'asc' } },
         medicalForm: { select: { id: true, template: { select: { builtInKey: true } } } },
         payments: true,
-        queue: true,
+        queue: { omit: { consultationFee: true, consultationPaymentMethod: true } },
       },
     });
     if (!visit) throw new NotFoundException();
@@ -336,6 +336,7 @@ export class ClinicalService {
     branch: string,
     data: z.infer<typeof c.bookingSchema>,
     actorId: string,
+    consultation?: z.infer<typeof c.receptionBookingSchema>['consultation'],
   ) {
     await this.patientIn(tx, branch, data.patientId);
     const today = baghdadDay();
@@ -349,7 +350,18 @@ export class ClinicalService {
         status: { in: ['booked', 'arrived', 'in_progress'] },
       },
     });
-    if (activeBooking && !data.followUpId) return activeBooking;
+    const reuse = (existing: NonNullable<typeof activeBooking>) => {
+      if (
+        consultation &&
+        (existing.consultationFee !== consultation.fee ||
+          existing.consultationPaymentMethod !== consultation.method)
+      )
+        throw new ConflictException(
+          'An active booking already exists with different payment details',
+        );
+      return existing;
+    };
+    if (activeBooking && !data.followUpId) return reuse(activeBooking);
     let followUp = null;
     if (data.followUpId) {
       followUp = await tx.followUp.findFirst({
@@ -361,14 +373,14 @@ export class ClinicalService {
           where: { id: followUp.bookedQueueId },
         });
         if (existing.day !== data.day) throw new ConflictException();
-        return existing;
+        return reuse(existing);
       }
       if (activeBooking) {
         await tx.followUp.update({
           where: { id: followUp.id },
           data: { bookedQueueId: activeBooking.id },
         });
-        return activeBooking;
+        return reuse(activeBooking);
       }
     }
     const profile = await this.config(branch, tx);
@@ -411,6 +423,8 @@ export class ClinicalService {
         appointmentTime: complexBooking?.slot || data.appointmentTime,
         visitType: data.visitType,
         bookingNote: data.bookingNote,
+        consultationFee: consultation?.fee,
+        consultationPaymentMethod: consultation?.method,
         status: data.walkIn ? 'arrived' : 'booked',
         arrivedAt: data.walkIn ? new Date() : null,
       },
@@ -429,6 +443,7 @@ export class ClinicalService {
   async receptionBooking(req: Request, org: string, branch: string, body: unknown) {
     const actor = await this.scope(req, org, branch, 'queue.manage');
     const data = parse(c.receptionBookingSchema, body);
+    if (data.consultation && actor.system !== 'ClinicOS') throw new ForbiddenException();
     if (data.patient) await this.scope(req, org, branch, 'patients.manage');
     const requestHash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
     return this.locked(branch, async (tx) => {
@@ -463,6 +478,7 @@ export class ClinicalService {
         branch,
         { ...data.booking, patientId: patientId! },
         actor.user.id,
+        data.consultation,
       );
       await tx.clinicBookingRequest.create({
         data: { branchId: branch, requestKey: data.requestKey, requestHash, queueId: row.id },
@@ -518,6 +534,7 @@ export class ClinicalService {
         ...(work ? { OR: [{ day: selected }, { status: 'in_progress' }] } : { day: selected }),
       },
       include: { patient: { select: contact }, visit: { select: { id: true, completedAt: true } } },
+      omit: { consultationFee: true, consultationPaymentMethod: true },
       orderBy: { number: 'asc' },
     });
     const profile = await this.config(branch);
@@ -650,7 +667,7 @@ export class ClinicalService {
           queueId: row.id,
           doctorId: actor.user.id,
           doctorName: actor.user.name,
-          fee: service?.price ?? profile.defaultFee,
+          fee: row.consultationFee ?? service?.price ?? profile.defaultFee,
           serviceName: service?.name || 'الكشف',
         },
       });

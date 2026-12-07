@@ -129,7 +129,7 @@ afterAll(async () => {
 });
 describe('reception bookings', () => {
   it('atomically creates a scheduled patient, preserves demographic fields, and replays concurrent requests once', async () => {
-    const body = input();
+    const body = { ...input(), consultation: { fee: 25000, method: 'card' } };
     const results = await Promise.all([
       send(root + '/reception-bookings', body),
       send(root + '/reception-bookings', body),
@@ -141,6 +141,8 @@ describe('reception bookings', () => {
     expect(row.arrivedAt).toBeNull();
     expect(row.appointmentTime).toBe('18:30');
     expect(row.bookingNote).toBe(body.booking.bookingNote);
+    expect(row.consultationFee).toBe(25000);
+    expect(row.consultationPaymentMethod).toBe('card');
     expect(row.patient).toMatchObject({
       ageValue: 30,
       ageUnit: 'years',
@@ -162,6 +164,12 @@ describe('reception bookings', () => {
   });
   it('rolls back registration on invalid appointments and validates age and required phone', async () => {
     const body = input('يجب ألا يحفظ');
+    for (const consultation of [
+      { fee: -1, method: 'cash' },
+      { fee: 1000, method: 'transfer' },
+    ]) {
+      await send(root + '/reception-bookings', { ...body, consultation }).expect(400);
+    }
     await send(root + '/reception-bookings', {
       ...body,
       booking: { ...body.booking, appointmentTime: '02:00' },
@@ -276,6 +284,7 @@ describe('reception bookings', () => {
       send(root + '/reception-bookings', {
         ...input(name),
         booking: { day, walkIn },
+        consultation: { fee: 25000, method: 'cash' },
       }).expect(201);
     const first = (await make('نداء اصطناعي أول')).body;
     const second = (await make('نداء اصطناعي ثان')).body;
@@ -313,6 +322,10 @@ describe('reception bookings', () => {
     });
     await send(root + '/queue/' + first.id + '/start', {}).expect(403);
     const firstVisit = await send(root + '/queue/' + first.id + '/start', {}, owner).expect(201);
+    expect(firstVisit.body.fee).toBe(25000);
+    expect(await service.db.clinicPayment.count({ where: { visitId: firstVisit.body.id } })).toBe(
+      0,
+    );
     const display = await get(
       '/api/organizations/' + org + '/waiting-display?branch=' + branch,
     ).expect(200);

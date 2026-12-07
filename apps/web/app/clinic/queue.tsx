@@ -363,6 +363,7 @@ export default function QueuePanel({
           <BookingForm
             key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
             actions={a}
+            clinicOS={parallelVisits}
             selection={selection}
             done={clearSelection}
             hours={data?.hours}

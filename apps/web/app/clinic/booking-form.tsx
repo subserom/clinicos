@@ -18,19 +18,25 @@ import {
 export type BookingSelection = { patient?: Patient; followUp?: FollowUp };
 export default function BookingForm({
   actions: a,
+  clinicOS,
   selection,
   done,
   hours,
 }: {
   actions: Actions;
+  clinicOS: boolean;
   selection?: BookingSelection | null;
   done: () => void;
   hours?: { opensAt: string; closesAt: string };
 }) {
-  const [mode, setMode] = useState<'existing' | 'new'>('existing'),
+  const [mode, setMode] = useState<'existing' | 'new'>(
+      clinicOS && !selection?.patient && a.can('patients.manage') ? 'new' : 'existing',
+    ),
     [query, setQuery] = useState(''),
     [chosen, setChosen] = useState<Patient | undefined>(selection?.patient),
-    [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>('scheduled'),
+    [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>(
+      clinicOS ? 'queue' : 'scheduled',
+    ),
     [arrived, setArrived] = useState(false),
     [notice, setNotice] = useState('');
   const pending = useRef(false),
@@ -54,8 +60,12 @@ export default function BookingForm({
             setNotice('اختر مريضاً مسجّلاً أولاً.');
             return;
           }
+          const fee = f.get('consultationFee');
           const payload = {
             ...(mode === 'new' ? { patient: registrationValues(f) } : { patientId: chosen!.id }),
+            ...(fee !== null && fee !== ''
+              ? { consultation: { fee: Number(fee), method: f.get('consultationPaymentMethod') } }
+              : {}),
             booking: {
               day: String(f.get('day')),
               walkIn: bookingMode === 'queue' && arrived,
@@ -93,16 +103,6 @@ export default function BookingForm({
         }}
       >
         <div className="reception-tabs" role="group" aria-label="نوع المريض">
-          <button
-            type="button"
-            aria-pressed={mode === 'existing'}
-            onClick={() => {
-              setMode('existing');
-              setNotice('');
-            }}
-          >
-            <Users size={17} /> مريض مسجّل
-          </button>
           {a.can('patients.manage') && (
             <button
               type="button"
@@ -115,6 +115,16 @@ export default function BookingForm({
               <UserPlus size={17} /> مريض جديد
             </button>
           )}
+          <button
+            type="button"
+            aria-pressed={mode === 'existing'}
+            onClick={() => {
+              setMode('existing');
+              setNotice('');
+            }}
+          >
+            <Users size={17} /> مريض مسجّل
+          </button>
         </div>
         <ErrorBox message={error} />
         {mode === 'new' ? (
@@ -172,6 +182,13 @@ export default function BookingForm({
         <div className="reception-tabs" role="group" aria-label="طريقة الحجز">
           <button
             type="button"
+            aria-pressed={bookingMode === 'queue'}
+            onClick={() => setBookingMode('queue')}
+          >
+            دور بالتسلسل
+          </button>
+          <button
+            type="button"
             aria-pressed={bookingMode === 'scheduled'}
             onClick={() => {
               setBookingMode('scheduled');
@@ -179,13 +196,6 @@ export default function BookingForm({
             }}
           >
             موعد محدد
-          </button>
-          <button
-            type="button"
-            aria-pressed={bookingMode === 'queue'}
-            onClick={() => setBookingMode('queue')}
-          >
-            دور بالتسلسل
           </button>
         </div>
         <div className="clinic-form-grid">
@@ -244,6 +254,29 @@ export default function BookingForm({
           </small>
         )}
         {selection?.followUp && <p>طلب المتابعة: {selection.followUp.period}</p>}
+        {clinicOS && (
+          <>
+            <div className="clinic-form-grid">
+              <Field
+                label="سعر الكشفية (د.ع)"
+                name="consultationFee"
+                type="number"
+                min={0}
+                max={1_000_000_000}
+                step={1}
+                placeholder="سعر العيادة الافتراضي"
+              />
+              <label className="field">
+                <span>طريقة الدفع</span>
+                <select name="consultationPaymentMethod" defaultValue="cash">
+                  <option value="cash">كاش</option>
+                  <option value="card">بطاقة</option>
+                </select>
+              </label>
+            </div>
+            <small>عند إدخال السعر، تُحفظ طريقة الدفع مع الحجز. يُسجَّل المقبوض من الحسابات.</small>
+          </>
+        )}
         <div className="clinic-actions">
           <button className="button primary" disabled={a.busy}>
             {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
