@@ -46,6 +46,7 @@ export default function BookingForm({
     [notice, setNotice] = useState('');
   const pending = useRef(false),
     request = useRef<{ signature: string; key: string } | null>(null);
+  const scheduled = bookingMode === 'scheduled';
   const { value: patients, error } = useLoad<Patient[]>(
     a.api,
     a.can('patients.manage')
@@ -74,8 +75,7 @@ export default function BookingForm({
             booking: {
               day: String(f.get('day')),
               walkIn: !clinicOS && bookingMode === 'queue' && arrived,
-              appointmentTime:
-                bookingMode === 'scheduled' ? String(f.get('appointmentTime')) : null,
+              appointmentTime: scheduled ? String(f.get('appointmentTime')) : null,
               visitType: String(f.get('visitType')),
               bookingNote: String(f.get('bookingNote') || ''),
               ...(selection?.followUp && mode === 'existing' && chosen?.id === selection.patient?.id
@@ -217,15 +217,19 @@ export default function BookingForm({
                 : baghdadDay()
             }
           />
-          {bookingMode === 'scheduled' && (
-            <Field
-              label="وقت الموعد"
-              name="appointmentTime"
-              type="time"
-              required
-              min={hours?.opensAt}
-              max={hours?.closesAt}
-            />
+          {(clinicOS || scheduled) && (
+            <div className="reception-reserved" aria-hidden={scheduled ? undefined : true}>
+              <Field
+                key={bookingMode}
+                label="وقت الموعد"
+                name="appointmentTime"
+                type="time"
+                required={scheduled}
+                disabled={!scheduled}
+                min={hours?.opensAt}
+                max={hours?.closesAt}
+              />
+            </div>
           )}
           <label className="field">
             <span>نوع الزيارة</span>
@@ -253,8 +257,8 @@ export default function BookingForm({
             </label>
           </>
         )}
-        {bookingMode === 'scheduled' && (
-          <small>
+        {(clinicOS || scheduled) && (
+          <small className="reception-reserved" aria-hidden={scheduled ? undefined : true}>
             أوقات العمل: {hours?.opensAt || '—'} – {hours?.closesAt || '—'} · الموعد لا يسجّل الحضور
             تلقائياً.
           </small>
@@ -283,21 +287,43 @@ export default function BookingForm({
             <small>عند إدخال السعر، تُحفظ طريقة الدفع مع الحجز. يُسجَّل المقبوض من الحسابات.</small>
           </>
         )}
-        <div className="clinic-actions">
-          <button className="button primary" disabled={a.busy}>
-            {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={a.busy}
-            onClick={(e) => {
-              e.currentTarget.form?.reset();
-              formReset();
-            }}
-          >
-            إلغاء
-          </button>
+        <div className="reception-footer">
+          <div className="clinic-actions">
+            <button className="button primary" disabled={a.busy}>
+              {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={a.busy}
+              onClick={(e) => {
+                e.currentTarget.form?.reset();
+                formReset();
+              }}
+            >
+              إلغاء
+            </button>
+          </div>
+          {clinicOS && (
+            <div className="clinic-actions" role="group" aria-label="تذكرة الحجز الأخير">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!lastBooking || a.busy}
+                onClick={() => openTicket('preview')}
+              >
+                معاينة
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!lastBooking || a.busy}
+                onClick={() => openTicket('print')}
+              >
+                طباعة
+              </button>
+            </div>
+          )}
         </div>
         {notice && (
           <p role="status" className="notice">
@@ -305,29 +331,11 @@ export default function BookingForm({
           </p>
         )}
         {clinicOS && (
-          <div className="clinic-actions" role="group" aria-label="تذكرة الحجز الأخير">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!lastBooking || a.busy}
-              onClick={() => openTicket('preview')}
-            >
-              معاينة
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!lastBooking || a.busy}
-              onClick={() => openTicket('print')}
-            >
-              طباعة
-            </button>
-            <small>
-              {lastBooking
-                ? `تذكرة الدور ${num(lastBooking.number)} · ${lastBooking.patient.name}`
-                : 'تتوفر التذكرة بعد تأكيد الحجز.'}
-            </small>
-          </div>
+          <small className="reception-ticket-note">
+            {lastBooking
+              ? `تذكرة الدور ${num(lastBooking.number)} · ${lastBooking.patient.name}`
+              : 'تتوفر التذكرة بعد تأكيد الحجز.'}
+          </small>
         )}
       </form>
     </Panel>

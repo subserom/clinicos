@@ -71,6 +71,15 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const printTicket = ticketActions.getByRole('button', { name: 'طباعة', exact: true });
   await expect(previewTicket).toBeDisabled();
   await expect(printTicket).toBeDisabled();
+  const saveBooking = form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز', exact: true });
+  const cancelBooking = form.getByRole('button', { name: 'إلغاء', exact: true });
+  const [saveBox, cancelBox, previewBox, printBox] = await Promise.all(
+    [saveBooking, cancelBooking, previewTicket, printTicket].map((button) => button.boundingBox()),
+  );
+  expect([cancelBox!.y, previewBox!.y, printBox!.y]).toEqual(Array(3).fill(saveBox!.y));
+  expect(Math.max(previewBox!.x + previewBox!.width, printBox!.x + printBox!.width)).toBeLessThan(
+    Math.min(saveBox!.x, cancelBox!.x),
+  );
   const patientModes = form.getByRole('group', { name: 'نوع المريض' }).getByRole('button');
   const bookingModes = form.getByRole('group', { name: 'طريقة الحجز' }).getByRole('button');
   for (const [buttons, labels] of [
@@ -83,7 +92,32 @@ test('reception registers, books, pages ten patients and retains privacy in ever
       (await buttons.last().boundingBox())!.x,
     );
   }
-  await expect(form.getByLabel('وقت الموعد', { exact: true })).toHaveCount(0);
+  const appointmentTime = form.getByLabel('وقت الموعد', { exact: true });
+  await expect(appointmentTime).toBeHidden();
+  await expect(appointmentTime).toBeDisabled();
+  const bookingLayout = () =>
+    form.evaluate((panel) => {
+      const card = panel.getBoundingClientRect();
+      const relativeRect = (selector: string) => {
+        const rect = panel.querySelector(selector)!.getBoundingClientRect();
+        return { top: rect.top - card.top, width: rect.width, height: rect.height };
+      };
+      return {
+        width: card.width,
+        height: card.height,
+        switcher: relativeRect('[aria-label="طريقة الحجز"]'),
+        fee: relativeRect('[name="consultationFee"]'),
+        ticket: relativeRect('[aria-label="تذكرة الحجز الأخير"]'),
+      };
+    });
+  const queueLayout = await bookingLayout();
+  await bookingModes.last().click();
+  await expect(appointmentTime).toBeVisible();
+  await expect(appointmentTime).toBeEnabled();
+  expect(await bookingLayout()).toEqual(queueLayout);
+  await bookingModes.first().click();
+  await expect(appointmentTime).toBeHidden();
+  expect(await bookingLayout()).toEqual(queueLayout);
   await expect(form.getByRole('checkbox', { name: /حضور مباشر الآن/ })).toHaveCount(0);
   await expect(form.getByText(/رقم الدور يُخصّص تلقائياً/)).toHaveCount(0);
   await expect(page.getByText('اختيار خدمة أو قالب للكشف', { exact: true })).toHaveCount(0);
