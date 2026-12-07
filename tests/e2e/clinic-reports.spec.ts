@@ -123,11 +123,11 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
       .locator('..'),
   ).toContainText('٢');
   await expect(
-    page
-      .getByRole('heading', { name: 'مرضى فريدون في الفترة', exact: true })
-      .locator('..')
-      .locator('..'),
-  ).toContainText('١');
+    page.getByRole('heading', { name: 'مرضى فريدون في الفترة', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('heading', { name: 'صافي الربح', exact: true }).locator('..').locator('..'),
+  ).toContainText('٦٬٠٠٠');
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
