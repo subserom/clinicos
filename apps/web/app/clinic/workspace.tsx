@@ -433,6 +433,7 @@ export default function ClinicWorkspace({
                   initialDay={initialScreen === 'queue' ? initialDay : undefined}
                   initialEntry={initialScreen === 'queue' ? initialEntry : undefined}
                   clinicOS={workspace.system === 'ClinicOS'}
+                  ticketContext={{ org, branch, clinicName }}
                   waitingUrl={`/waiting?org=${org}&branch=${branch}`}
                   selection={booking}
                   clearSelection={() => setBooking(null)}

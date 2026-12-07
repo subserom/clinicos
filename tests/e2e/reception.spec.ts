@@ -66,6 +66,11 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const theme = page.locator('.appearance-toggles');
   expect((await bell.boundingBox())!.x).toBeLessThan((await theme.boundingBox())!.x);
   const form = page.locator('.reception-booking');
+  const ticketActions = form.getByRole('group', { name: 'تذكرة الحجز الأخير' });
+  const previewTicket = ticketActions.getByRole('button', { name: 'معاينة', exact: true });
+  const printTicket = ticketActions.getByRole('button', { name: 'طباعة', exact: true });
+  await expect(previewTicket).toBeDisabled();
+  await expect(printTicket).toBeDisabled();
   const patientModes = form.getByRole('group', { name: 'نوع المريض' }).getByRole('button');
   const bookingModes = form.getByRole('group', { name: 'طريقة الحجز' }).getByRole('button');
   for (const [buttons, labels] of [
@@ -121,6 +126,52 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   expect(saved.consultationPaymentMethod).toBe('card');
   await expect(page.locator('.reception-table tbody')).toContainText('مراجع جديد اصطناعي');
   await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الحضور');
+  await previewTicket.click();
+  const ticket = page.getByRole('dialog', { name: 'معاينة تذكرة الحجز', exact: true });
+  await expect(ticket).toContainText('مراجع جديد اصطناعي');
+  await expect(ticket).toContainText('18:30');
+  await expect(ticket.getByRole('img', { name: 'رمز QR للحجز' })).toBeVisible();
+  const href = await ticket
+    .getByRole('link', { name: 'فتح الحجز في جدول المراجعين' })
+    .getAttribute('href');
+  const ticketUrl = new URL(href!);
+  expect(ticketUrl.origin).toBe(baseURL);
+  expect(Object.fromEntries(ticketUrl.searchParams)).toEqual({
+    org,
+    branch,
+    view: 'queue',
+    day: saved.day,
+    entry: saved.id,
+  });
+  if (info.project.name === 'desktop') {
+    for (const width of ['58mm', '80mm']) {
+      await page.pdf({
+        path: info.outputPath(`booking-ticket-${width}.pdf`),
+        width,
+        height: '105mm',
+      });
+    }
+    const scan = await page.context().newPage();
+    await scan.goto(ticketUrl.href);
+    await expect(scan.locator('.reception-table tbody tr')).toHaveCount(1);
+    await expect(scan.locator('.reception-table tbody')).toContainText(saved.patient.name);
+    await scan.close();
+    const guest = await browser.newPage();
+    await guest.goto(ticketUrl.href);
+    await expect(guest).toHaveURL(/\/login(?:[/?#]|$)/);
+    await guest.close();
+  }
+  await page.keyboard.press('Escape');
+  await expect(ticket).toHaveCount(0);
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.ticketPrint = 'called';
+    };
+  });
+  await printTicket.click();
+  await expect(ticket).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-ticket-print', 'called');
+  await ticket.getByRole('button', { name: 'إغلاق', exact: true }).click();
   for (let i = 0; i < 11; i++)
     expect(
       (
@@ -317,4 +368,7 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(queueBooking).toContainText('بانتظار الحضور');
   await queueBooking.getByRole('button', { name: 'تسجيل الوصول', exact: true }).click();
   await expect(queueBooking).toContainText('بانتظار الكشف');
+  await previewTicket.click();
+  await expect(ticket.locator('.booking-ticket')).toContainText('مراجع تسلسل اصطناعي');
+  await expect(ticket.locator('.booking-ticket')).toContainText('دور بالتسلسل');
 });

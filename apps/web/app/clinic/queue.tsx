@@ -5,9 +5,14 @@ import OrderAdministration from './order-administration';
 import VisitStartOptions from './visit-start-options';
 import { nextPatient } from './visit-actions';
 import BookingForm, { type BookingSelection } from './booking-form';
+import BookingTicket, {
+  type BookingTicketAction,
+  type BookingTicketContext,
+} from './booking-ticket';
 import {
   type Actions,
   type QueueData,
+  type QueueRow,
   type FollowUp,
   type Visit,
   Panel,
@@ -31,6 +36,7 @@ export default function QueuePanel({
   enableDocuments,
   waitingUrl,
   clinicOS = false,
+  ticketContext,
   initialDay,
   initialEntry,
   selection,
@@ -40,12 +46,15 @@ export default function QueuePanel({
   enableDocuments?: boolean;
   waitingUrl?: string;
   clinicOS?: boolean;
+  ticketContext: BookingTicketContext;
   initialDay?: string;
   initialEntry?: string;
   selection?: BookingSelection | null;
   clearSelection: () => void;
 }) {
   const [administration, setAdministration] = useState('');
+  const [lastBooking, setLastBooking] = useState<QueueRow>();
+  const [ticketAction, setTicketAction] = useState<BookingTicketAction>();
   const [day, setDay] = useState(initialDay || baghdadDay()),
     [entry, setEntry] = useState(initialEntry),
     [q, setQ] = useState(''),
@@ -368,9 +377,22 @@ export default function QueuePanel({
             actions={a}
             clinicOS={clinicOS}
             selection={selection}
-            done={clearSelection}
+            done={(booking) => {
+              if (booking) setLastBooking(booking);
+              clearSelection();
+            }}
+            lastBooking={lastBooking}
+            openTicket={setTicketAction}
             hours={data?.hours}
           />
+          {ticketAction && lastBooking && (
+            <BookingTicket
+              booking={lastBooking}
+              context={ticketContext}
+              action={ticketAction}
+              close={() => setTicketAction(undefined)}
+            />
+          )}
         </div>
       </div>
       <Panel title="متابعات تنتظر الحجز">

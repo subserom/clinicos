@@ -1039,6 +1039,60 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   background: var(--green);
   color: var(--on-accent, #fff);
 }
+.workbench-dialog:has(.booking-ticket) {
+  max-width: 23rem;
+}
+.booking-ticket {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 1mm;
+  width: 48mm;
+  max-width: 100%;
+  margin: 0 auto var(--space-12);
+  padding: 2mm 1mm;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: #000;
+  text-align: center;
+  font-size: 10pt;
+  overflow-wrap: anywhere;
+}
+.booking-ticket-number {
+  font-size: 24pt;
+  line-height: 1.2;
+}
+.booking-ticket-qr {
+  display: block;
+  width: 36mm;
+  max-width: 100%;
+}
+.booking-ticket-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media print {
+  .workbench-dialog:has(.booking-ticket) {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: white;
+  }
+  .booking-ticket,
+  .booking-ticket * {
+    visibility: visible !important;
+  }
+  .booking-ticket {
+    border: 0;
+    margin: 0 auto;
+    break-inside: avoid;
+  }
+}
 .reception-age {
   display: grid;
   grid-template-columns: 1fr 80px;

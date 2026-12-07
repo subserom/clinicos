@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { CalendarPlus, UserPlus, Users } from 'lucide-react';
+import type { BookingTicketAction } from './booking-ticket';
 import RegistrationFields, { registrationValues } from './registration';
 import {
   type Actions,
@@ -21,12 +22,16 @@ export default function BookingForm({
   clinicOS,
   selection,
   done,
+  lastBooking,
+  openTicket,
   hours,
 }: {
   actions: Actions;
   clinicOS: boolean;
   selection?: BookingSelection | null;
-  done: () => void;
+  done: (booking?: QueueRow) => void;
+  lastBooking?: QueueRow;
+  openTicket: (action: BookingTicketAction) => void;
   hours?: { opensAt: string; closesAt: string };
 }) {
   const [mode, setMode] = useState<'existing' | 'new'>(
@@ -94,7 +99,7 @@ export default function BookingForm({
               setChosen(undefined);
               setQuery('');
               setArrived(false);
-              done();
+              done(saved);
               setNotice(`تم تأكيد الحجز · ${saved.patient.name} · رقم الدور ${num(saved.number)}`);
             })
             .finally(() => {
@@ -298,6 +303,31 @@ export default function BookingForm({
           <p role="status" className="notice">
             {notice}
           </p>
+        )}
+        {clinicOS && (
+          <div className="clinic-actions" role="group" aria-label="تذكرة الحجز الأخير">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!lastBooking || a.busy}
+              onClick={() => openTicket('preview')}
+            >
+              معاينة
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!lastBooking || a.busy}
+              onClick={() => openTicket('print')}
+            >
+              طباعة
+            </button>
+            <small>
+              {lastBooking
+                ? `تذكرة الدور ${num(lastBooking.number)} · ${lastBooking.patient.name}`
+                : 'تتوفر التذكرة بعد تأكيد الحجز.'}
+            </small>
+          </div>
         )}
       </form>
     </Panel>
