@@ -1399,8 +1399,12 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 }
 .reception-list-actions {
   display: flex;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--space-8);
+}
+.reception-list-actions + .reception-scroll {
+  margin-block-start: var(--space-8);
 }
 .reception-booking-jump {
   display: none;

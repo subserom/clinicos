@@ -250,7 +250,7 @@ export default function Intercom({ api, doctor }: { api: Api; doctor: boolean })
           show('يتطلب النداء متصفحًا يدعم الصوت وصفحة آمنة (HTTPS).');
           return;
         }
-        if (doctor && !speakerReady) void wakeSpeaker().catch(() => {});
+        if (!speakerReady) void wakeSpeaker().catch(() => {});
         const first = !microphoneGranted;
         if (!first && !online) {
           show('الاتصال بالخدمة الصوتية غير متاح.');
@@ -355,15 +355,7 @@ export default function Intercom({ api, doctor }: { api: Api; doctor: boolean })
   return (
     <div className="clinic-intercom">
       <audio ref={speaker} playsInline hidden />
-      {!doctor && !enabled ? (
-        <button
-          type="button"
-          className="button secondary"
-          onClick={() => controls.current?.enable()}
-        >
-          <Volume2 size={17} /> تفعيل النداء الصوتي
-        </button>
-      ) : (
+      <div className="intercom-controls">
         <button
           type="button"
           className={
@@ -404,7 +396,16 @@ export default function Intercom({ api, doctor }: { api: Api; doctor: boolean })
               ? 'جارٍ تجهيز الاتصال…'
               : 'اضغط للتحدث'}
         </button>
-      )}
+        {!doctor && !enabled && (
+          <button
+            type="button"
+            className="button secondary intercom-enable"
+            onClick={() => controls.current?.enable()}
+          >
+            <Volume2 size={17} /> تفعيل النداء الصوتي
+          </button>
+        )}
+      </div>
       <span role="status" className="intercom-status">
         {phase === 'listening' ? (doctor ? 'السكرتير يتحدث' : 'الطبيب يتحدث') : message}
       </span>

@@ -401,10 +401,8 @@ export default function ClinicWorkspace({
             <div className="clinic-work-title-actions">
               {branch &&
                 workspace.system === 'ClinicOS' &&
-                ((screen === 'work' && can('clinical.manage')) ||
-                  (!can('clinical.manage') && can('queue.manage'))) && (
-                  <Intercom key={prefix} api={api} doctor={can('clinical.manage')} />
-                )}
+                screen === 'work' &&
+                can('clinical.manage') && <Intercom key={prefix} api={api} doctor />}
               {['work', 'visits'].includes(screen) && can('clinical.manage') && (
                 <button
                   className="button secondary"

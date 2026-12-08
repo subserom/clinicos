@@ -7,6 +7,24 @@
 .clinic-intercom {
   position: relative;
 }
+.intercom-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+}
+.clinic-shell .clinic-intercom :is(.intercom-talk, .intercom-enable) {
+  flex-shrink: 0;
+  gap: var(--space-8);
+  min-height: 34px;
+  padding: 6px var(--space-12);
+  font-size: var(--type-caption);
+}
+@media (max-width: 1149px) {
+  .clinic-shell .clinic-intercom :is(.intercom-talk, .intercom-enable) {
+    min-height: 40px;
+  }
+}
 .intercom-talk {
   touch-action: none;
   user-select: none;
@@ -19,7 +37,7 @@
 .intercom-status:empty {
   display: none;
 }
-.clinic-title .intercom-talk.transmitting {
+.clinic-shell .clinic-intercom .intercom-talk.transmitting {
   background: #157f81;
   border-color: #53bfb9;
   color: #fff;

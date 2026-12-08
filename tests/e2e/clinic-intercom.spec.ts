@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import { chromium, expect, test } from '@playwright/test';
+import { chromium, expect, test, type Page } from '@playwright/test';
 import { database } from '../../apps/api/src/database';
 import { digest, hashPassword, token } from '../../apps/api/src/security';
 import { baghdadDay } from '../../packages/config/src/clinic-time';
@@ -32,13 +32,34 @@ function installSyntheticMicrophone(denyFirst: boolean) {
   };
 }
 
+function observeVoicePeers(relayOnly: boolean) {
+  const peers: RTCPeerConnection[] = [];
+  Object.assign(window, { voicePeers: peers });
+  window.RTCPeerConnection = class extends RTCPeerConnection {
+    constructor(configuration?: RTCConfiguration) {
+      super(relayOnly ? { ...configuration, iceTransportPolicy: 'relay' } : configuration);
+      peers.push(this);
+    }
+  };
+}
+
+function receivedAudio(page: Page) {
+  return page.evaluate(async () => {
+    const { voicePeers } = window as unknown as { voicePeers: RTCPeerConnection[] };
+    const stats = await voicePeers.at(-1)?.getStats();
+    const audio = Array.from(stats?.values() || []).find(
+      (r) => r.type === 'inbound-rtp' && r.kind === 'audio',
+    );
+    return Number(audio?.totalAudioEnergy || 0);
+  });
+}
+
 test('ClinicOS intercom sends audio only while held and stays isolated to the active clinic', async ({
   baseURL,
 }, info) => {
-  test.skip(
-    info.project.name !== 'desktop',
-    'Audio statistics and pointer checks use desktop Chromium',
-  );
+  const mobile = info.project.name === 'mobile';
+  const relayOnly = process.env.CLINICOS_E2E_FORCE_RELAY === '1';
+  test.skip(info.project.name === 'tablet', 'The intercom uses the desktop and mobile projects');
   test.setTimeout(110_000);
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM_PATH,
@@ -46,7 +67,10 @@ test('ClinicOS intercom sends audio only while held and stays isolated to the ac
   });
   const db = database();
   try {
-    const doctor = await browser.newContext({ baseURL });
+    const device = mobile
+      ? { isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 } }
+      : {};
+    const doctor = await browser.newContext({ baseURL, ...device });
     await provisionTestClient(doctor, baseURL!, {
       name: 'طبيب النداء التجريبي',
       username: 'voice-doctor-' + crypto.randomUUID(),
@@ -89,25 +113,26 @@ test('ClinicOS intercom sends audio only while held and stays isolated to the ac
           expiresAt: new Date(Date.now() + 600_000),
         },
       });
-      const context = await browser.newContext({ baseURL });
+      const context = await browser.newContext({ baseURL, ...device });
       await context.addCookies([{ name: 'clinicos_session', value: raw, url: baseURL! }]);
       const page = await context.newPage();
       await page.addInitScript(installSyntheticMicrophone, false);
-      await page.addInitScript(() => {
-        const peers: RTCPeerConnection[] = [];
-        Object.assign(window, { voicePeers: peers });
-        window.RTCPeerConnection = class extends RTCPeerConnection {
-          constructor(configuration?: RTCConfiguration) {
-            super(configuration);
-            peers.push(this);
-          }
-        };
-      });
+      await page.addInitScript(observeVoicePeers, relayOnly);
       await page.goto('/clinic?org=' + org + '&branch=' + site);
       return page;
     };
     const receiver = await secretaryAt(branch);
     const outsider = await secretaryAt(sibling.id);
+    const tools = receiver.getByRole('group', { name: 'أدوات جدول المراجعين' });
+    const reply = tools.locator('.intercom-talk');
+    await expect(reply).toHaveText('اضغط للتحدث');
+    await expect(receiver.locator('.clinic-title .intercom-talk')).toHaveCount(0);
+    await expect(receiver.locator('table .intercom-talk')).toHaveCount(0);
+    const table = receiver.getByRole('region', { name: 'قائمة المراجعين' });
+    expect(
+      await table.evaluate((el) => el.previousElementSibling?.getAttribute('aria-label')),
+    ).toBe('أدوات جدول المراجعين');
+    expect((await reply.boundingBox())!.y).toBeLessThan((await table.boundingBox())!.y);
     await outsider.getByRole('button', { name: 'تفعيل النداء الصوتي' }).click();
     const root = '/api/organizations/' + org + '/clinic/' + branch;
     const headers = { Origin: baseURL!, 'X-Clinicos-CSRF': '1' };
@@ -130,8 +155,15 @@ test('ClinicOS intercom sends audio only while held and stays isolated to the ac
 
     const page = await doctor.newPage();
     await page.addInitScript(installSyntheticMicrophone, true);
+    await page.addInitScript(observeVoicePeers, relayOnly);
     await page.goto('/clinic?org=' + org + '&branch=' + branch);
-    const button = page.locator('.intercom-talk');
+    const button = page.locator('.clinic-work-title-actions .intercom-talk');
+    const styles = ['height', 'width', 'font-size', 'padding', 'background-color', 'color'];
+    for (const property of styles)
+      await expect(reply).toHaveCSS(
+        property,
+        await button.evaluate((el, prop) => getComputedStyle(el).getPropertyValue(prop), property),
+      );
     const press = async () => {
       await button.hover();
       await page.mouse.down();
@@ -196,20 +228,9 @@ test('ClinicOS intercom sends audio only while held and stays isolated to the ac
     await expect(button).toHaveText('جارٍ الإرسال', { timeout: 20000 });
     await expect(receiver.getByText('الطبيب يتحدث', { exact: true })).toBeVisible();
     await expect(button).toHaveCSS('animation-name', 'intercom-pulse');
-    await expect
-      .poll(
-        () =>
-          receiver.evaluate(async () => {
-            const { voicePeers } = window as unknown as { voicePeers: RTCPeerConnection[] };
-            const stats = await voicePeers.at(-1)?.getStats();
-            const audio = Array.from(stats?.values() || []).find(
-              (r) => r.type === 'inbound-rtp' && r.kind === 'audio',
-            );
-            return Number(audio?.totalAudioEnergy || 0);
-          }),
-        { timeout: 8000 },
-      )
-      .toBeGreaterThan(0);
+    await expect.poll(() => receivedAudio(receiver), { timeout: 8000 }).toBeGreaterThan(0);
+    const liveColor = await button.evaluate((el) => getComputedStyle(el).backgroundColor);
+    const pulseDuration = await button.evaluate((el) => getComputedStyle(el).animationDuration);
     save();
     expect((await autosave).ok()).toBeTruthy();
     await expect(title).toBeVisible();
@@ -237,21 +258,53 @@ test('ClinicOS intercom sends audio only while held and stays isolated to the ac
       document.documentElement.dataset.theme = 'dark';
     });
     await page.locator('.clinic-title').screenshot({ path: info.outputPath('intercom-dark.png') });
-    const reply = receiver.locator('.intercom-talk');
-    await reply.focus();
-    await receiver.keyboard.down('Space');
+    const touch = mobile ? await receiver.context().newCDPSession(receiver) : undefined;
+    const holdReply = async () => {
+      await reply.scrollIntoViewIfNeeded();
+      if (touch) {
+        const box = (await reply.boundingBox())!;
+        await touch.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }],
+        });
+      } else {
+        await reply.hover();
+        await receiver.mouse.down();
+      }
+    };
+    const releaseReply = async (cancel = false) => {
+      if (touch)
+        await touch.send('Input.dispatchTouchEvent', {
+          type: cancel ? 'touchCancel' : 'touchEnd',
+          touchPoints: [],
+        });
+      else await receiver.mouse.up();
+    };
+    const incomingReply = page.getByText('السكرتير يتحدث', { exact: true });
+    await holdReply();
     await expect(reply).toHaveText('اضغط للتحدث');
-    await receiver.keyboard.up('Space');
-    await reply.focus();
-    await receiver.keyboard.down('Space');
+    await releaseReply();
+    await holdReply();
     await expect(reply).toHaveText('جارٍ الإرسال', { timeout: 20000 });
-    await expect(page.getByText('السكرتير يتحدث', { exact: true })).toBeVisible();
-    await receiver.context().setOffline(true);
+    await expect(reply).toHaveCSS('background-color', liveColor);
+    await expect(reply).toHaveCSS('animation-name', 'intercom-pulse');
+    await expect(reply).toHaveCSS('animation-duration', pulseDuration);
+    await expect(incomingReply).toBeVisible();
+    await expect.poll(() => receivedAudio(page), { timeout: 8000 }).toBeGreaterThan(0);
+    await releaseReply();
     await expect(reply).toHaveText('اضغط للتحدث');
-    await expect(page.getByText('السكرتير يتحدث', { exact: true })).toHaveCount(0, {
-      timeout: 15000,
-    });
-    await receiver.keyboard.up('Space');
+    await expect(reply).toHaveCSS('animation-name', 'none');
+    await expect(incomingReply).toHaveCount(0);
+    await tools.screenshot({ path: info.outputPath('secretary-intercom-ready.png') });
+
+    await holdReply();
+    await expect(reply).toHaveText('جارٍ الإرسال', { timeout: 20000 });
+    if (mobile) await releaseReply(true);
+    else await receiver.context().setOffline(true);
+    await expect(reply).toHaveText('اضغط للتحدث');
+    await expect(reply).toHaveCSS('animation-name', 'none');
+    await expect(incomingReply).toHaveCount(0, { timeout: 15000 });
+    if (!mobile) await releaseReply();
   } finally {
     await browser.close();
     await db.$disconnect();

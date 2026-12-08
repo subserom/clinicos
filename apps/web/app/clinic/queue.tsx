@@ -5,6 +5,7 @@ import OrderAdministration from './order-administration';
 import VisitStartOptions from './visit-start-options';
 import { nextPatient } from './visit-actions';
 import BookingForm, { type BookingSelection } from './booking-form';
+import Intercom from './intercom';
 import BookingTicket, {
   type BookingTicketAction,
   type BookingTicketContext,
@@ -83,6 +84,20 @@ export default function QueuePanel({
     ['قيد الكشف', data?.summary.current, Stethoscope],
     ['زيارات مكتملة', data?.summary.completed, CircleCheck],
   ] as const;
+  const receptionIntercom = clinicOS && !a.can('clinical.manage');
+  const listTools = (
+    <div className="reception-list-actions" role="group" aria-label="أدوات جدول المراجعين">
+      {receptionIntercom && <Intercom api={a.api} doctor={false} />}
+      <a className="button secondary reception-booking-jump" href="#reception-booking">
+        نموذج الحجز
+      </a>
+      {waitingUrl && (
+        <a className="button secondary" href={waitingUrl} target="_blank" rel="noopener noreferrer">
+          شاشة الانتظار
+        </a>
+      )}
+    </div>
+  );
   return (
     <div className="reception-workspace">
       {administration && (
@@ -107,26 +122,7 @@ export default function QueuePanel({
       <ErrorBox message={error || followError} />
       <div className="reception-layout">
         <div className="reception-list">
-          <Panel
-            title="قائمة المراجعين"
-            action={
-              <div className="reception-list-actions">
-                <a className="button secondary reception-booking-jump" href="#reception-booking">
-                  نموذج الحجز
-                </a>
-                {waitingUrl && (
-                  <a
-                    className="button secondary"
-                    href={waitingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    شاشة الانتظار
-                  </a>
-                )}
-              </div>
-            }
-          >
+          <Panel title="قائمة المراجعين" action={receptionIntercom ? undefined : listTools}>
             {entry && (
               <button
                 className="button secondary"
@@ -207,6 +203,7 @@ export default function QueuePanel({
                   )}
                 </div>
               )}
+            {receptionIntercom && listTools}
             <div
               className="table-wrap reception-scroll"
               role="region"
