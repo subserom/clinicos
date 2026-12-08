@@ -75,7 +75,6 @@ export default function ClinicWorkspace({
   selectedSite?: {
     organizationId: string;
     branchId: string;
-    mode: string | null;
     name: string;
     address: string;
   };
@@ -217,7 +216,7 @@ export default function ClinicWorkspace({
   const registerFlush = useCallback((value: (() => Promise<unknown>) | null) => {
     flush.current = value;
   }, []);
-  const switchClinic = (portfolioAvailable || selectedSite?.mode === 'separate') && (
+  const switchClinic = (portfolioAvailable || complexReturn) && (
     <a
       className="clinic-nav-action"
       aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}

@@ -31,7 +31,6 @@ export default async function Doctor({ params }: { params: Promise<{ id: string 
           branchId: d.branchId,
           name: d.name,
           address: d.room,
-          mode: 'separate',
         }}
         complexReturn={'/complex?org=' + w.id}
       />

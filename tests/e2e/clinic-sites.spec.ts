@@ -418,8 +418,10 @@ test('portfolio shows live appointments, finances, comparisons and assignments i
     await scoped.addCookies([{ name: 'clinicos_session', value: staffCookie, url: baseURL! }]);
     const staffPage = await scoped.newPage();
     await staffPage.goto('/clinic');
-    await expect(staffPage.locator('.portfolio-sites .clinic-card')).toHaveCount(1);
-    await expect(staffPage.locator('.portfolio-sites .clinic-card')).toContainText('الناصرية');
+    await expect(
+      staffPage.getByRole('heading', { name: 'جدول المراجعين', level: 1 }),
+    ).toBeVisible();
+    await expect(staffPage.locator('.clinic-site-heading')).toContainText('الناصرية');
     await staffPage.goto(`/clinic?org=${owner.org}&branch=${second}`);
     await expect(
       staffPage.getByRole('heading', { name: 'ما عندك صلاحية لهذا الموقع' }),

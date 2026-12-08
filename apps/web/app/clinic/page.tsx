@@ -56,29 +56,36 @@ export default async function ClinicPage({
       </main>
     );
   const directory: SiteDirectory = await result.json();
+  const accessibleOrganizations = directory.organizations.filter((org) => org.sites.length > 0);
+  const [onlyOrganization] = accessibleOrganizations;
+  const singleReceptionClinic =
+    accessibleOrganizations.length === 1 &&
+    onlyOrganization.sites.length === 1 &&
+    allowed.some((w) => w.id === onlyOrganization.id && w.roleKey === 'receptionist');
   let selected = directory.organizations.find((o) => o.id === query.org),
     site = selected?.sites.find((b) => b.id === query.branch);
   if (
     !query.branch &&
-    !query.choose &&
-    directory.organizations.length === 1 &&
-    directory.organizations[0].mode === 'comprehensive' &&
-    directory.organizations[0].sites.length === 1
+    (singleReceptionClinic ||
+      (!query.choose &&
+        directory.organizations.length === 1 &&
+        onlyOrganization?.mode === 'comprehensive' &&
+        onlyOrganization.sites.length === 1))
   ) {
-    selected = directory.organizations[0];
+    selected = onlyOrganization;
     site = selected.sites[0];
   }
   if (query.branch && !site)
     return (
       <main className="ui-card">
         <h1>ما عندك صلاحية لهذا الموقع</h1>
-        <a className="ui-button" href="/clinic?choose=1">
-          العودة لاختيار العيادة
+        <a className="ui-button" href={singleReceptionClinic ? '/clinic' : '/clinic?choose=1'}>
+          {singleReceptionClinic ? 'العودة إلى عيادتك' : 'العودة لاختيار العيادة'}
         </a>
       </main>
     );
   if (!selected || !site)
-    return directory.organizations.some((org) => org.sites.length) ? (
+    return accessibleOrganizations.length ? (
       <ClinicPortfolio directory={directory} user={me.user} />
     ) : (
       <ClinicSelector directory={directory} />
@@ -96,14 +103,14 @@ export default async function ClinicPage({
       initialEntry={entry.data}
       initialKind={kind}
       portfolioAvailable={
-        directory.organizations.length > 1 ||
-        selected.sites.length > 1 ||
-        selected.mode === 'separate'
+        !singleReceptionClinic &&
+        (directory.organizations.length > 1 ||
+          selected.sites.length > 1 ||
+          selected.mode === 'separate')
       }
       selectedSite={{
         organizationId: selected.id,
         branchId: site.id,
-        mode: selected.mode,
         name: site.name,
         address: site.address,
       }}
