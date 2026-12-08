@@ -12,7 +12,7 @@ export async function generateMetadata({
   params: Promise<{ system: string }>;
 }): Promise<Metadata> {
   const system = selected((await params).system);
-  return { title: `تسجيل الدخول | ${system}`, description: loginCatalog[system].ar.subtitle };
+  return { title: `تسجيل الدخول | ${system}`, description: loginCatalog[system].ar.headline };
 }
 export default async function Page({
   params,

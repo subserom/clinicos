@@ -17,10 +17,9 @@ test('each system has its own branded login route, keeps selection on submit and
     await expect(
       page.locator('header').getByRole('link', { name: system, exact: true }),
     ).toBeVisible();
-    await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
-    await expect(page.getByText(loginCatalog[system].ar.subtitle, { exact: true })).toBeVisible();
-    if (system !== 'ClinicOS')
-      await expect(page.getByText('ادخل إلى مساحة عمل عيادتك', { exact: true })).toHaveCount(0);
+    const heading = page.getByRole('heading', { name: 'تسجيل الدخول', exact: true });
+    await expect(heading).toBeVisible();
+    await expect(heading.locator('..').locator('svg, h2, p')).toHaveCount(0);
     const lab = page.getByLabel('اختصاص LabOS');
     if (system === 'LabOS') await lab.selectOption('radiology');
     else await expect(lab).toHaveCount(0);
@@ -43,9 +42,11 @@ test('each system has its own branded login route, keeps selection on submit and
     await page.unroute('**/api/auth/login');
     await page.reload();
     await page.getByRole('button', { name: 'English', exact: true }).click();
-    await expect(page.getByText(loginCatalog[system].en.subtitle, { exact: true })).toBeVisible();
+    const englishHeading = page.getByRole('heading', { name: 'Sign in', exact: true });
+    await expect(englishHeading).toBeVisible();
+    await expect(englishHeading.locator('..').locator('svg, h2, p')).toHaveCount(0);
     await page.getByRole('button', { name: 'العربية', exact: true }).click();
-    for (const theme of ['light', 'dark', 'glass']) {
+    for (const theme of ['light', 'dark', 'glass-dark', 'glass']) {
       await setTheme(page, theme);
       await page.evaluate(() => document.fonts.ready);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
@@ -65,8 +66,60 @@ test('each system has its own branded login route, keeps selection on submit and
   }
   // An unrelated query cannot change the system selected by the dedicated route.
   await page.goto('/login/pharmaos?system=ClinicOS');
-  await expect(page.getByRole('heading', { name: 'PharmaOS', exact: true })).toBeVisible();
+  await expect(
+    page.locator('header').getByRole('link', { name: 'PharmaOS', exact: true }),
+  ).toBeVisible();
   const unknown = await page.request.get('/login/not-a-system');
   expect(unknown.status()).toBe(404);
   expect(errors).toEqual([]);
+});
+
+test('all login and invitation controls fit a 16:9 desktop and the shorter browser viewport', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Desktop viewport sizes');
+  test.setTimeout(90000);
+  await page.route('**/api/auth/developer-access', (r) => r.fulfill({ json: { enabled: true } }));
+  const fits = async () => {
+    await page.evaluate(() => document.fonts.ready);
+    const controls = [
+      page.getByRole('link', { name: 'العودة لاختيار النظام' }),
+      page.locator('form button[type="submit"]'),
+      page.getByRole('button', { name: 'English', exact: true }),
+    ];
+    if (process.env.DEV_LOGIN_E2E === 'enabled')
+      controls.push(page.getByRole('button', { name: 'دخول كمطوّر' }));
+    for (const control of controls) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+    }
+    expect(
+      await page.evaluate(() => ({
+        width: document.documentElement.scrollWidth - innerWidth,
+        height: document.documentElement.scrollHeight - innerHeight,
+      })),
+    ).toEqual({ width: 0, height: 0 });
+  };
+  const viewports = [
+    { width: 1024, height: 576 },
+    { width: 1280, height: 720 },
+    { width: 1366, height: 768 },
+    { width: 1920, height: 1080 },
+    { width: 1366, height: 640 },
+  ];
+  for (const system of systems) {
+    await page.goto(loginPath(system));
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await fits();
+      await page.getByRole('tab', { name: 'الدخول بدعوة' }).click();
+      await expect(page.getByRole('heading', { name: 'انضم إلى فريق العمل' })).toBeVisible();
+      await fits();
+      await page.getByRole('tab', { name: 'الدخول كمسؤول' }).click();
+    }
+  }
+  await page.setViewportSize(viewports[0]);
+  for (const path of ['/login', '/join']) {
+    await page.goto(path);
+    await fits();
+  }
 });
