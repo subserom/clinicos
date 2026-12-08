@@ -9,8 +9,8 @@ import {
   Wallet,
   Menu,
   X,
-  Bell,
   CircleUser,
+  ChevronDown,
 } from 'lucide-react';
 import { SystemIcon } from '../components/ui/system-icon';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
@@ -20,6 +20,7 @@ import type { Identity } from '../../../../packages/contracts/src';
 import type { ClinicSection, SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
 import { ErrorBox } from './shared';
 import PortfolioSection from './portfolio-section';
+import { NotificationBell } from './notifications';
 import { clinicApi, clinicLink, siteLabel, type Translate } from './portfolio-api';
 import './clinic.css';
 import './portfolio.css';
@@ -115,6 +116,49 @@ export default function ClinicPortfolio({
             {t(ar, en)}
           </button>
         ))}
+        <details className="portfolio-menu portfolio-account">
+          <summary title={user.name}>
+            <CircleUser size={18} />
+            <bdi>{user.name}</bdi>
+            <ChevronDown size={16} />
+          </summary>
+          <div className="clinic-card">
+            <button
+              className="text-button"
+              onClick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                setSection('security');
+                setMobile(false);
+                window.scrollTo(0, 0);
+              }}
+            >
+              {t('إعدادات الحساب', 'Account settings')}
+            </button>
+            <button
+              className="text-button"
+              onClick={(event) => {
+                event.currentTarget.closest('details')?.removeAttribute('open');
+                setLanguage(language === 'ar' ? 'en' : 'ar');
+                setMobile(false);
+              }}
+            >
+              {t('English', 'العربية')}
+            </button>
+            <button
+              className="text-button"
+              onClick={async () => {
+                try {
+                  await clinicApi('auth/logout', {});
+                  location.assign('/login');
+                } catch {
+                  setLogoutError(true);
+                }
+              }}
+            >
+              {t('تسجيل الخروج', 'Sign out')}
+            </button>
+          </div>
+        </details>
       </WorkspaceSidebar>
       <div className="clinic-main">
         <WorkspaceHeading>
@@ -126,14 +170,14 @@ export default function ClinicPortfolio({
           >
             {mobile ? <X /> : <Menu />}
           </button>
-          {notificationSites.length > 0 && (
-            <details className="portfolio-menu">
-              <summary
-                className="button secondary clinic-notification-entry"
-                aria-label={t('الإشعارات', 'Notifications')}
-              >
-                <Bell size={18} />
-              </summary>
+        </WorkspaceHeading>
+        {notificationSites.length > 0 && (
+          <WorkspaceHeading bell>
+            <details
+              className="portfolio-menu portfolio-notifications"
+              dir={language === 'ar' ? 'rtl' : 'ltr'}
+            >
+              <NotificationBell label={t('الإشعارات', 'Notifications')} />
               <div className="clinic-card">
                 {notificationSites.map((site) => (
                   <a
@@ -146,47 +190,8 @@ export default function ClinicPortfolio({
                 ))}
               </div>
             </details>
-          )}
-          <details className="portfolio-menu">
-            <summary className="button secondary">
-              <CircleUser size={18} />
-              {user.name}
-            </summary>
-            <div className="clinic-card">
-              <button
-                className="text-button"
-                onClick={(event) => {
-                  event.currentTarget.closest('details')?.removeAttribute('open');
-                  setSection('security');
-                }}
-              >
-                {t('إعدادات الحساب', 'Account settings')}
-              </button>
-              <button
-                className="text-button"
-                onClick={(event) => {
-                  event.currentTarget.closest('details')?.removeAttribute('open');
-                  setLanguage(language === 'ar' ? 'en' : 'ar');
-                }}
-              >
-                {t('English', 'العربية')}
-              </button>
-              <button
-                className="text-button"
-                onClick={async () => {
-                  try {
-                    await clinicApi('auth/logout', {});
-                    location.assign('/login');
-                  } catch {
-                    setLogoutError(true);
-                  }
-                }}
-              >
-                {t('تسجيل الخروج', 'Sign out')}
-              </button>
-            </div>
-          </details>
-        </WorkspaceHeading>
+          </WorkspaceHeading>
+        )}
         <main className="clinic-content workspace-content">
           <div className="clinic-title clinic-title-compact workspace-section-heading">
             <div>

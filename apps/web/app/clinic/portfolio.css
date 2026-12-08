@@ -97,23 +97,6 @@ body:has(.clinic-portfolio) .workspace-heading {
   flex-wrap: wrap;
 }
 
-html[dir='ltr'] body .clinic-portfolio .clinic-sidebar {
-  right: auto;
-}
-
-@media (min-width: 801px) {
-  html[dir='ltr'] body:has(.clinic-portfolio) .global-theme {
-    margin-left: 248px;
-    margin-right: 12px;
-  }
-}
-
-@media (max-width: 800px) {
-  html[dir='ltr'] .clinic-portfolio .clinic-sidebar:not(.is-open) {
-    transform: translateX(-100%);
-  }
-}
-
 @media (max-width: 650px) {
   .portfolio-filters {
     display: grid;
@@ -126,4 +109,57 @@ html[dir='ltr'] body .clinic-portfolio .clinic-sidebar {
     min-width: 0;
     width: 100%;
   }
+}
+
+.portfolio-notifications > .clinic-card {
+  left: 0;
+  right: auto;
+  border-color: var(--border);
+}
+
+.portfolio-account {
+  margin-block-start: auto;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-8);
+}
+
+.portfolio-account > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 46px;
+  padding: 11px 14px;
+  border-radius: var(--radius-sm);
+  font-size: var(--type-small);
+}
+
+.portfolio-account > summary:hover,
+.portfolio-account[open] > summary {
+  background: var(--surface);
+}
+
+.portfolio-account > summary:focus-visible {
+  outline: 2px solid var(--ink);
+}
+
+.portfolio-account > summary svg {
+  flex-shrink: 0;
+}
+
+.portfolio-account > summary bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portfolio-account > .clinic-card {
+  position: static;
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  overflow: visible;
+  margin: var(--space-4) 0 0;
+  padding: var(--space-12);
 }

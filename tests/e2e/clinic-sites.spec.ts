@@ -104,11 +104,26 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
     });
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
-  await page.locator('summary').filter({ hasText: 'Synthetic doctor' }).click();
+  const portfolioBell = page.locator('.workspace-bell-slot .clinic-notification-entry');
+  await expect(portfolioBell).toBeVisible();
+  await expect(page.locator('.global-theme')).not.toContainText('Synthetic doctor');
+  await expect(page.getByRole('heading', { name: 'ملخص اليوم', exact: true })).toHaveCount(0);
+  await portfolioBell.click();
+  await expect(page.locator('.portfolio-notifications').getByRole('link')).toHaveCount(2);
+  await portfolioBell.click();
+  const bellSize = await portfolioBell.boundingBox();
+
+  const account = page.locator('.clinic-sidebar summary').filter({ hasText: 'Synthetic doctor' });
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
+  await account.click();
+  await expect(page.getByRole('button', { name: 'إعدادات الحساب', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Choose a clinic', exact: true })).toBeVisible();
-  await page.locator('summary').filter({ hasText: 'Synthetic doctor' }).click();
+  if (info.project.name === 'mobile')
+    await page.getByRole('button', { name: 'Open menu', exact: true }).click();
+  await account.click();
   await page.getByRole('button', { name: 'العربية', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   for (const name of ['عيادة المنصور', 'عيادة البصرة']) {
@@ -118,6 +133,12 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
       .getByRole('link', { name: 'فتح العيادة', exact: true })
       .click();
     await expect(page.locator('.clinic-site-heading')).toContainText(name);
+    const clinicBell = page.locator('.workspace-bell-slot .clinic-notification-entry');
+    await expect(clinicBell).toBeVisible();
+    expect(await clinicBell.boundingBox()).toMatchObject({
+      width: bellSize?.width,
+      height: bellSize?.height,
+    });
     const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
     if (await menu.isVisible()) await menu.click();
     const sidebar = page.locator('.clinic-sidebar');

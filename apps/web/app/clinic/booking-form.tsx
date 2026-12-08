@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { CalendarPlus, UserPlus, Users } from 'lucide-react';
+import type { BookingTicketAction } from './booking-ticket';
 import RegistrationFields, { registrationValues } from './registration';
 import {
   type Actions,
@@ -18,23 +19,34 @@ import {
 export type BookingSelection = { patient?: Patient; followUp?: FollowUp };
 export default function BookingForm({
   actions: a,
+  clinicOS,
   selection,
   done,
+  lastBooking,
+  openTicket,
   hours,
 }: {
   actions: Actions;
+  clinicOS: boolean;
   selection?: BookingSelection | null;
-  done: () => void;
+  done: (booking?: QueueRow) => void;
+  lastBooking?: QueueRow;
+  openTicket: (action: BookingTicketAction) => void;
   hours?: { opensAt: string; closesAt: string };
 }) {
-  const [mode, setMode] = useState<'existing' | 'new'>('existing'),
+  const [mode, setMode] = useState<'existing' | 'new'>(
+      clinicOS && !selection?.patient && a.can('patients.manage') ? 'new' : 'existing',
+    ),
     [query, setQuery] = useState(''),
     [chosen, setChosen] = useState<Patient | undefined>(selection?.patient),
-    [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>('scheduled'),
+    [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>(
+      clinicOS ? 'queue' : 'scheduled',
+    ),
     [arrived, setArrived] = useState(false),
     [notice, setNotice] = useState('');
   const pending = useRef(false),
     request = useRef<{ signature: string; key: string } | null>(null);
+  const scheduled = bookingMode === 'scheduled';
   const { value: patients, error } = useLoad<Patient[]>(
     a.api,
     a.can('patients.manage')
@@ -54,13 +66,16 @@ export default function BookingForm({
             setNotice('اختر مريضاً مسجّلاً أولاً.');
             return;
           }
+          const fee = f.get('consultationFee');
           const payload = {
             ...(mode === 'new' ? { patient: registrationValues(f) } : { patientId: chosen!.id }),
+            ...(fee !== null && fee !== ''
+              ? { consultation: { fee: Number(fee), method: f.get('consultationPaymentMethod') } }
+              : {}),
             booking: {
               day: String(f.get('day')),
-              walkIn: bookingMode === 'queue' && arrived,
-              appointmentTime:
-                bookingMode === 'scheduled' ? String(f.get('appointmentTime')) : null,
+              walkIn: !clinicOS && bookingMode === 'queue' && arrived,
+              appointmentTime: scheduled ? String(f.get('appointmentTime')) : null,
               visitType: String(f.get('visitType')),
               bookingNote: String(f.get('bookingNote') || ''),
               ...(selection?.followUp && mode === 'existing' && chosen?.id === selection.patient?.id
@@ -84,7 +99,7 @@ export default function BookingForm({
               setChosen(undefined);
               setQuery('');
               setArrived(false);
-              done();
+              done(saved);
               setNotice(`تم تأكيد الحجز · ${saved.patient.name} · رقم الدور ${num(saved.number)}`);
             })
             .finally(() => {
@@ -93,16 +108,6 @@ export default function BookingForm({
         }}
       >
         <div className="reception-tabs" role="group" aria-label="نوع المريض">
-          <button
-            type="button"
-            aria-pressed={mode === 'existing'}
-            onClick={() => {
-              setMode('existing');
-              setNotice('');
-            }}
-          >
-            <Users size={17} /> مريض مسجّل
-          </button>
           {a.can('patients.manage') && (
             <button
               type="button"
@@ -115,6 +120,16 @@ export default function BookingForm({
               <UserPlus size={17} /> مريض جديد
             </button>
           )}
+          <button
+            type="button"
+            aria-pressed={mode === 'existing'}
+            onClick={() => {
+              setMode('existing');
+              setNotice('');
+            }}
+          >
+            <Users size={17} /> مريض مسجّل
+          </button>
         </div>
         <ErrorBox message={error} />
         {mode === 'new' ? (
@@ -172,6 +187,13 @@ export default function BookingForm({
         <div className="reception-tabs" role="group" aria-label="طريقة الحجز">
           <button
             type="button"
+            aria-pressed={bookingMode === 'queue'}
+            onClick={() => setBookingMode('queue')}
+          >
+            دور بالتسلسل
+          </button>
+          <button
+            type="button"
             aria-pressed={bookingMode === 'scheduled'}
             onClick={() => {
               setBookingMode('scheduled');
@@ -179,13 +201,6 @@ export default function BookingForm({
             }}
           >
             موعد محدد
-          </button>
-          <button
-            type="button"
-            aria-pressed={bookingMode === 'queue'}
-            onClick={() => setBookingMode('queue')}
-          >
-            دور بالتسلسل
           </button>
         </div>
         <div className="clinic-form-grid">
@@ -202,15 +217,19 @@ export default function BookingForm({
                 : baghdadDay()
             }
           />
-          {bookingMode === 'scheduled' && (
-            <Field
-              label="وقت الموعد"
-              name="appointmentTime"
-              type="time"
-              required
-              min={hours?.opensAt}
-              max={hours?.closesAt}
-            />
+          {(clinicOS || scheduled) && (
+            <div className="reception-reserved" aria-hidden={scheduled ? undefined : true}>
+              <Field
+                key={bookingMode}
+                label="وقت الموعد"
+                name="appointmentTime"
+                type="time"
+                required={scheduled}
+                disabled={!scheduled}
+                min={hours?.opensAt}
+                max={hours?.closesAt}
+              />
+            </div>
           )}
           <label className="field">
             <span>نوع الزيارة</span>
@@ -225,7 +244,7 @@ export default function BookingForm({
           </label>
           <Field label="ملاحظة الحجز (اختياري)" name="bookingNote" maxLength={1000} />
         </div>
-        {bookingMode === 'queue' ? (
+        {!clinicOS && bookingMode === 'queue' && (
           <>
             <small>رقم الدور يُخصّص تلقائياً لكل عيادة ولكل يوم، ولا يعني تسجيل الحضور.</small>
             <label className="clinic-check">
@@ -237,33 +256,86 @@ export default function BookingForm({
               حضور مباشر الآن (لليوم الحالي فقط)
             </label>
           </>
-        ) : (
-          <small>
+        )}
+        {(clinicOS || scheduled) && (
+          <small className="reception-reserved" aria-hidden={scheduled ? undefined : true}>
             أوقات العمل: {hours?.opensAt || '—'} – {hours?.closesAt || '—'} · الموعد لا يسجّل الحضور
             تلقائياً.
           </small>
         )}
         {selection?.followUp && <p>طلب المتابعة: {selection.followUp.period}</p>}
-        <div className="clinic-actions">
-          <button className="button primary" disabled={a.busy}>
-            {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
-          </button>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={a.busy}
-            onClick={(e) => {
-              e.currentTarget.form?.reset();
-              formReset();
-            }}
-          >
-            إلغاء
-          </button>
+        {clinicOS && (
+          <>
+            <div className="clinic-form-grid">
+              <Field
+                label="سعر الكشفية (د.ع)"
+                name="consultationFee"
+                type="number"
+                min={0}
+                max={1_000_000_000}
+                step={1}
+                placeholder="سعر العيادة الافتراضي"
+              />
+              <label className="field">
+                <span>طريقة الدفع</span>
+                <select name="consultationPaymentMethod" defaultValue="cash">
+                  <option value="cash">كاش</option>
+                  <option value="card">بطاقة</option>
+                </select>
+              </label>
+            </div>
+            <small>عند إدخال السعر، تُحفظ طريقة الدفع مع الحجز. يُسجَّل المقبوض من الحسابات.</small>
+          </>
+        )}
+        <div className="reception-footer">
+          <div className="clinic-actions">
+            <button className="button primary" disabled={a.busy}>
+              {mode === 'new' ? 'حفظ المريض وتأكيد الحجز' : 'تأكيد الحجز'}
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={a.busy}
+              onClick={(e) => {
+                e.currentTarget.form?.reset();
+                formReset();
+              }}
+            >
+              إلغاء
+            </button>
+          </div>
+          {clinicOS && (
+            <div className="clinic-actions" role="group" aria-label="تذكرة الحجز الأخير">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!lastBooking || a.busy}
+                onClick={() => openTicket('preview')}
+              >
+                معاينة
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!lastBooking || a.busy}
+                onClick={() => openTicket('print')}
+              >
+                طباعة
+              </button>
+            </div>
+          )}
         </div>
         {notice && (
           <p role="status" className="notice">
             {notice}
           </p>
+        )}
+        {clinicOS && (
+          <small className="reception-ticket-note">
+            {lastBooking
+              ? `تذكرة الدور ${num(lastBooking.number)} · ${lastBooking.patient.name}`
+              : 'تتوفر التذكرة بعد تأكيد الحجز.'}
+          </small>
         )}
       </form>
     </Panel>

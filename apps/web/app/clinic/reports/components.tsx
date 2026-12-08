@@ -180,7 +180,7 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
           [
             ['المقبوض في الفترة', f.received, ArrowDownLeft],
             ['المدفوع في الفترة', f.paid, ArrowUpLeft],
-            ['صافي المقبوضات', f.net, Wallet],
+            ['صافي الربح', f.net, Wallet],
           ].map(([label, value, Icon]) => {
             const I = Icon as typeof Wallet;
             return (
@@ -193,7 +193,6 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
         {a &&
           [
             ['زيارات مكتملة في الفترة', a.completedVisits],
-            ['مرضى فريدون في الفترة', a.uniquePatients],
             ['مرضى جدد في الفترة', a.newPatients],
             ['مرضى عائدون في الفترة', a.returningPatients],
           ].map(([label, value]) => (

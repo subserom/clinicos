@@ -117,14 +117,13 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   ).toBeVisible();
   await secretary.getByRole('button', { name: 'حجز دور للمريض', exact: true }).click();
   await secretary.getByRole('button', { name: 'دور بالتسلسل', exact: true }).click();
-  await secretary.getByRole('checkbox', { name: /حضور مباشر/ }).check();
   await secretary.getByRole('button', { name: 'تأكيد الحجز', exact: true }).click();
   await expect(
     secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
   ).toBeVisible();
-  await expect(
-    secretary.getByRole('row').filter({ hasText: 'مريض الدليل التجريبي' }),
-  ).toContainText('بانتظار الكشف');
+  const appointmentRow = secretary.getByRole('row').filter({ hasText: 'مريض الدليل التجريبي' });
+  await appointmentRow.getByRole('button', { name: 'تسجيل الوصول', exact: true }).click();
+  await expect(appointmentRow).toContainText('بانتظار الكشف');
   expect((await reception.request.get(`${root}/visits`)).status()).toBe(403);
   expect((await reception.request.get(`${root}/finance?from=${today}&to=${today}`)).status()).toBe(
     403,
@@ -138,8 +137,8 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await page.getByLabel('المدفوع من الشراء بالدينار', { exact: true }).fill('2000');
   await page.getByRole('button', { name: 'تسجيل شراء المخزون', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toBeVisible();
-  await go(page, 'جدول المراجعين');
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await go(page, 'مساحة العمل');
+  await page.getByTitle('مريض الدليل التجريبي', { exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'مساحة العمل', level: 1, exact: true }),
   ).toBeVisible();

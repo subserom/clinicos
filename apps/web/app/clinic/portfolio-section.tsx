@@ -416,7 +416,6 @@ export default function PortfolioSection({
         <>
           {show && (
             <section aria-label={t('ملخص اليوم', 'Today’s summary')}>
-              <h2>{t('ملخص اليوم', 'Today’s summary')}</h2>
               <Metrics
                 entries={todayMetrics.map(([key, label]) => {
                   const values = show.today.flatMap((site) =>

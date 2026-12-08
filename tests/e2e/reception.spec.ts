@@ -66,7 +66,61 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const theme = page.locator('.appearance-toggles');
   expect((await bell.boundingBox())!.x).toBeLessThan((await theme.boundingBox())!.x);
   const form = page.locator('.reception-booking');
-  await form.getByRole('button', { name: 'مريض جديد', exact: true }).click();
+  const ticketActions = form.getByRole('group', { name: 'تذكرة الحجز الأخير' });
+  const previewTicket = ticketActions.getByRole('button', { name: 'معاينة', exact: true });
+  const printTicket = ticketActions.getByRole('button', { name: 'طباعة', exact: true });
+  await expect(previewTicket).toBeDisabled();
+  await expect(printTicket).toBeDisabled();
+  const saveBooking = form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز', exact: true });
+  const cancelBooking = form.getByRole('button', { name: 'إلغاء', exact: true });
+  const [saveBox, cancelBox, previewBox, printBox] = await Promise.all(
+    [saveBooking, cancelBooking, previewTicket, printTicket].map((button) => button.boundingBox()),
+  );
+  expect([cancelBox!.y, previewBox!.y, printBox!.y]).toEqual(Array(3).fill(saveBox!.y));
+  expect(Math.max(previewBox!.x + previewBox!.width, printBox!.x + printBox!.width)).toBeLessThan(
+    Math.min(saveBox!.x, cancelBox!.x),
+  );
+  const patientModes = form.getByRole('group', { name: 'نوع المريض' }).getByRole('button');
+  const bookingModes = form.getByRole('group', { name: 'طريقة الحجز' }).getByRole('button');
+  for (const [buttons, labels] of [
+    [patientModes, ['مريض جديد', 'مريض مسجّل']],
+    [bookingModes, ['دور بالتسلسل', 'موعد محدد']],
+  ] as const) {
+    await expect(buttons).toHaveText([...labels]);
+    await expect(buttons.first()).toHaveAttribute('aria-pressed', 'true');
+    expect((await buttons.first().boundingBox())!.x).toBeGreaterThan(
+      (await buttons.last().boundingBox())!.x,
+    );
+  }
+  const appointmentTime = form.getByLabel('وقت الموعد', { exact: true });
+  await expect(appointmentTime).toBeHidden();
+  await expect(appointmentTime).toBeDisabled();
+  const bookingLayout = () =>
+    form.evaluate((panel) => {
+      const card = panel.getBoundingClientRect();
+      const relativeRect = (selector: string) => {
+        const rect = panel.querySelector(selector)!.getBoundingClientRect();
+        return { top: rect.top - card.top, width: rect.width, height: rect.height };
+      };
+      return {
+        width: card.width,
+        height: card.height,
+        switcher: relativeRect('[aria-label="طريقة الحجز"]'),
+        fee: relativeRect('[name="consultationFee"]'),
+        ticket: relativeRect('[aria-label="تذكرة الحجز الأخير"]'),
+      };
+    });
+  const queueLayout = await bookingLayout();
+  await bookingModes.last().click();
+  await expect(appointmentTime).toBeVisible();
+  await expect(appointmentTime).toBeEnabled();
+  expect(await bookingLayout()).toEqual(queueLayout);
+  await bookingModes.first().click();
+  await expect(appointmentTime).toBeHidden();
+  expect(await bookingLayout()).toEqual(queueLayout);
+  await expect(form.getByRole('checkbox', { name: /حضور مباشر الآن/ })).toHaveCount(0);
+  await expect(form.getByText(/رقم الدور يُخصّص تلقائياً/)).toHaveCount(0);
+  await expect(page.getByText('اختيار خدمة أو قالب للكشف', { exact: true })).toHaveCount(0);
   await expect(form.getByLabel('تاريخ الميلاد', { exact: true })).toHaveCount(0);
   await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع جديد اصطناعي');
   await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000000');
@@ -77,7 +131,12 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await form.getByLabel('الحالة المهنية', { exact: true }).selectOption('student');
   await form.getByLabel('العنوان', { exact: true }).fill('بغداد — عنوان اصطناعي');
   await form.getByLabel('ملاحظات التسجيل (اختياري)', { exact: true }).fill('تسجيل اصطناعي');
+  await form.getByRole('button', { name: 'موعد محدد', exact: true }).click();
   await form.getByLabel('وقت الموعد', { exact: true }).fill('18:30');
+  await form.getByLabel('سعر الكشفية (د.ع)', { exact: true }).fill('25000');
+  const paymentMethod = form.getByRole('combobox', { name: 'طريقة الدفع', exact: true });
+  await expect(paymentMethod).toHaveValue('cash');
+  await paymentMethod.selectOption('card');
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: info.outputPath('registration-before-save.png'), fullPage: true });
   expect(
@@ -97,8 +156,56 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   const saved = await response.json();
   expect(saved.patient.ageUnit).toBe('months');
   expect(saved.status).toBe('booked');
+  expect(saved.consultationFee).toBe(25000);
+  expect(saved.consultationPaymentMethod).toBe('card');
   await expect(page.locator('.reception-table tbody')).toContainText('مراجع جديد اصطناعي');
   await expect(page.locator('.reception-table tbody')).toContainText('بانتظار الحضور');
+  await previewTicket.click();
+  const ticket = page.getByRole('dialog', { name: 'معاينة تذكرة الحجز', exact: true });
+  await expect(ticket).toContainText('مراجع جديد اصطناعي');
+  await expect(ticket).toContainText('18:30');
+  await expect(ticket.getByRole('img', { name: 'رمز QR للحجز' })).toBeVisible();
+  const href = await ticket
+    .getByRole('link', { name: 'فتح الحجز في جدول المراجعين' })
+    .getAttribute('href');
+  const ticketUrl = new URL(href!);
+  expect(ticketUrl.origin).toBe(baseURL);
+  expect(Object.fromEntries(ticketUrl.searchParams)).toEqual({
+    org,
+    branch,
+    view: 'queue',
+    day: saved.day,
+    entry: saved.id,
+  });
+  if (info.project.name === 'desktop') {
+    for (const width of ['58mm', '80mm']) {
+      await page.pdf({
+        path: info.outputPath(`booking-ticket-${width}.pdf`),
+        width,
+        height: '105mm',
+      });
+    }
+    const scan = await page.context().newPage();
+    await scan.goto(ticketUrl.href);
+    await expect(scan.locator('.reception-table tbody tr')).toHaveCount(1);
+    await expect(scan.locator('.reception-table tbody')).toContainText(saved.patient.name);
+    await scan.close();
+    const guest = await browser.newPage();
+    await guest.goto(ticketUrl.href);
+    await expect(guest).toHaveURL(/\/login(?:[/?#]|$)/);
+    await guest.close();
+  }
+  await page.keyboard.press('Escape');
+  await expect(ticket).toHaveCount(0);
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.ticketPrint = 'called';
+    };
+  });
+  await printTicket.click();
+  await expect(ticket).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-ticket-print', 'called');
+  await ticket.getByRole('button', { name: 'إغلاق', exact: true }).click();
   for (let i = 0; i < 11; i++)
     expect(
       (
@@ -119,6 +226,12 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(12);
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('arrived');
   await expect(page.locator('.reception-table tbody tr')).toHaveCount(2);
+  const arrivedRows = page.locator('.reception-table tbody');
+  await expect(arrivedRows.getByRole('button', { name: 'بدء الكشف', exact: true })).toHaveCount(0);
+  await expect(
+    arrivedRows.getByRole('button', { name: 'نداء', exact: true }).first(),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: 'بدء كشف التالي', exact: true })).toHaveCount(0);
   await expect(page.locator('.reception-stats')).toContainText('الحجوزات المطابقة');
   await page.getByLabel('حالة الحجز', { exact: true }).selectOption('');
   await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع جديد اصطناعي');
@@ -197,6 +310,13 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     secretary.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true }),
   ).toBeVisible();
   await expect(secretary.locator('.reception-table tbody tr')).toHaveCount(10);
+  await expect(secretary.getByRole('button', { name: 'مريض جديد', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(
+    secretary.getByRole('button', { name: 'دور بالتسلسل', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
   await expect(
     secretary.locator('.clinic-sidebar').getByRole('button', { name: 'التقارير', exact: true }),
   ).toHaveCount(0);
@@ -232,6 +352,57 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   });
   await expect(screen.locator('.waiting-person.called')).toContainText('مراجع اصطناعي 1');
   await screen.close();
+  await page.goto('/clinic?view=queue');
+  await expect(page.locator('.reception-table tbody')).toContainText('قيد الكشف');
+  await expect(page.getByRole('button', { name: 'فتح الكشف الحالي', exact: true })).toHaveCount(0);
   await secretary.screenshot({ path: info.outputPath('secretary-schedule.png'), fullPage: true });
   await reception.close();
+
+  const started = await page.request.post(`${root}/queue/${saved.id}/start`, { headers, data: {} });
+  expect(started.status()).toBe(201);
+  const visit = await started.json();
+  expect(visit.fee).toBe(25000);
+  const draft = await page.request.patch(`${root}/visits/${visit.id}`, {
+    headers,
+    data: {
+      version: visit.version,
+      reason: 'سبب تجريبي',
+      examination: 'فحص تجريبي',
+      diagnosis: 'تشخيص تجريبي',
+      plan: 'خطة تجريبية',
+      prescription: '',
+      followUpPeriod: '',
+      followUpDay: null,
+      materials: [],
+    },
+  });
+  expect(draft.status()).toBe(200);
+  expect(
+    (
+      await page.request.post(`${root}/visits/${visit.id}/complete`, {
+        headers,
+        data: { version: (await draft.json()).version },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.goto('/clinic?view=accounts');
+  await page
+    .getByRole('row', { name: /مراجع جديد اصطناعي/ })
+    .getByRole('button', { name: 'دفعة / خصم', exact: true })
+    .click();
+  await expect(page.locator('select[name="method"]')).toHaveValue('card');
+  await expect(page.getByLabel('المبلغ المقبوض بالدينار', { exact: true })).toHaveValue('25000');
+
+  await page.goto('/clinic?view=queue');
+  await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع تسلسل اصطناعي');
+  await form.getByLabel('رقم الهاتف', { exact: true }).fill('07000000001');
+  await form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز', exact: true }).click();
+  await page.getByLabel('ابحث في قائمة المراجعين', { exact: true }).fill('مراجع تسلسل اصطناعي');
+  const queueBooking = page.getByRole('row').filter({ hasText: 'مراجع تسلسل اصطناعي' });
+  await expect(queueBooking).toContainText('بانتظار الحضور');
+  await queueBooking.getByRole('button', { name: 'تسجيل الوصول', exact: true }).click();
+  await expect(queueBooking).toContainText('بانتظار الكشف');
+  await previewTicket.click();
+  await expect(ticket.locator('.booking-ticket')).toContainText('مراجع تسلسل اصطناعي');
+  await expect(ticket.locator('.booking-ticket')).toContainText('دور بالتسلسل');
 });

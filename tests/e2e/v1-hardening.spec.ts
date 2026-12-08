@@ -109,22 +109,19 @@ test('v1 complete synthetic clinic journey, scoped files, late result, receipts,
     await rp.getByRole('button', { name: 'حفظ بيانات المريض', exact: true }).click();
     await rp.getByRole('button', { name: 'حجز دور للمريض', exact: true }).click();
     await rp.getByRole('button', { name: 'دور بالتسلسل', exact: true }).click();
-    await rp.getByRole('checkbox', { name: /حضور مباشر/ }).check();
     await rp.getByRole('button', { name: 'تأكيد الحجز', exact: true }).click();
-    await expect(rp.getByRole('row').filter({ hasText: 'مراجع V1 صناعي فقط' })).toContainText(
-      'بانتظار الكشف',
-    );
+    const appointmentRow = rp.getByRole('row').filter({ hasText: 'مراجع V1 صناعي فقط' });
+    await appointmentRow.getByRole('button', { name: 'تسجيل الوصول', exact: true }).click();
+    await expect(appointmentRow).toContainText('بانتظار الكشف');
     const cardiac = specialtyTemplates.find((t) => t.code === 'cardiology')!;
     const assignment = await post('medical-forms/assignments', {
       versionId: cardiac.versionId,
       doctorId: me.user.id,
     });
-    await reportGo(page, 'جدول المراجعين');
-    await page.getByText('اختيار خدمة أو قالب للكشف', { exact: true }).click();
-    await page
-      .getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })
-      .selectOption(assignment.id);
-    await page.getByRole('button', { name: 'بدء كشف التالي', exact: true }).click();
+    const queue = await (await page.request.get(root + '/queue')).json();
+    await post('queue/' + queue.next.id + '/start', { formAssignmentId: assignment.id });
+    await reportGo(page, 'مساحة العمل');
+    await page.getByTitle('مراجع V1 صناعي فقط', { exact: true }).click();
     const form = page.locator('.dynamic-medical-form');
     await form.getByLabel('سبب الزيارة', { exact: true }).fill('مراجعة قلب صناعية');
     await form

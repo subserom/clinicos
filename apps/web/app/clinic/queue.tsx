@@ -5,9 +5,15 @@ import OrderAdministration from './order-administration';
 import VisitStartOptions from './visit-start-options';
 import { nextPatient } from './visit-actions';
 import BookingForm, { type BookingSelection } from './booking-form';
+import Intercom from './intercom';
+import BookingTicket, {
+  type BookingTicketAction,
+  type BookingTicketContext,
+} from './booking-ticket';
 import {
   type Actions,
   type QueueData,
+  type QueueRow,
   type FollowUp,
   type Visit,
   Panel,
@@ -30,7 +36,8 @@ type Schedule = QueueData & {
 export default function QueuePanel({
   enableDocuments,
   waitingUrl,
-  parallelVisits = false,
+  clinicOS = false,
+  ticketContext,
   initialDay,
   initialEntry,
   selection,
@@ -39,13 +46,16 @@ export default function QueuePanel({
 }: Actions & {
   enableDocuments?: boolean;
   waitingUrl?: string;
-  parallelVisits?: boolean;
+  clinicOS?: boolean;
+  ticketContext: BookingTicketContext;
   initialDay?: string;
   initialEntry?: string;
   selection?: BookingSelection | null;
   clearSelection: () => void;
 }) {
   const [administration, setAdministration] = useState('');
+  const [lastBooking, setLastBooking] = useState<QueueRow>();
+  const [ticketAction, setTicketAction] = useState<BookingTicketAction>();
   const [day, setDay] = useState(initialDay || baghdadDay()),
     [entry, setEntry] = useState(initialEntry),
     [q, setQ] = useState(''),
@@ -60,10 +70,9 @@ export default function QueuePanel({
     loading,
   } = useLoad<Schedule>(a.api, `${filters}&page=${page}&throughPage=1`, a.tick, filters);
   const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
-  const start = (id?: string) =>
+  const startNext = () =>
     void a.run(async () => {
       const visit = await nextPatient(a.api, a.can('forms.view') && a.can('forms.use'), {
-        queueId: id,
         serviceName,
         formAssignmentId,
       });
@@ -75,6 +84,20 @@ export default function QueuePanel({
     ['قيد الكشف', data?.summary.current, Stethoscope],
     ['زيارات مكتملة', data?.summary.completed, CircleCheck],
   ] as const;
+  const receptionIntercom = clinicOS && !a.can('clinical.manage');
+  const listTools = (
+    <div className="reception-list-actions" role="group" aria-label="أدوات جدول المراجعين">
+      {receptionIntercom && <Intercom api={a.api} doctor={false} />}
+      <a className="button secondary reception-booking-jump" href="#reception-booking">
+        نموذج الحجز
+      </a>
+      {waitingUrl && (
+        <a className="button secondary" href={waitingUrl} target="_blank" rel="noopener noreferrer">
+          شاشة الانتظار
+        </a>
+      )}
+    </div>
+  );
   return (
     <div className="reception-workspace">
       {administration && (
@@ -99,26 +122,7 @@ export default function QueuePanel({
       <ErrorBox message={error || followError} />
       <div className="reception-layout">
         <div className="reception-list">
-          <Panel
-            title="قائمة المراجعين"
-            action={
-              <div className="reception-list-actions">
-                <a className="button secondary reception-booking-jump" href="#reception-booking">
-                  نموذج الحجز
-                </a>
-                {waitingUrl && (
-                  <a
-                    className="button secondary"
-                    href={waitingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    شاشة الانتظار
-                  </a>
-                )}
-              </div>
-            }
-          >
+          <Panel title="قائمة المراجعين" action={receptionIntercom ? undefined : listTools}>
             {entry && (
               <button
                 className="button secondary"
@@ -171,7 +175,7 @@ export default function QueuePanel({
                 </select>
               </label>
             </div>
-            {a.can('clinical.manage') && (
+            {!clinicOS && a.can('clinical.manage') && (
               <VisitStartOptions
                 actions={a}
                 serviceName={serviceName}
@@ -180,22 +184,26 @@ export default function QueuePanel({
                 setFormAssignmentId={setFormAssignmentId}
               />
             )}
-            {a.can('clinical.manage') && day === baghdadDay() && (data?.next || data?.current) && (
-              <div className="clinic-actions">
-                {data.current?.visit && (!parallelVisits || !data.next) ? (
-                  <button
-                    className="button secondary"
-                    onClick={() => a.openVisit(data.current!.visit!.id)}
-                  >
-                    فتح الكشف الحالي
-                  </button>
-                ) : (
-                  <button className="button secondary" disabled={a.busy} onClick={() => start()}>
-                    بدء كشف التالي
-                  </button>
-                )}
-              </div>
-            )}
+            {!clinicOS &&
+              a.can('clinical.manage') &&
+              day === baghdadDay() &&
+              (data?.next || data?.current) && (
+                <div className="clinic-actions">
+                  {data.current?.visit ? (
+                    <button
+                      className="button secondary"
+                      onClick={() => a.openVisit(data.current!.visit!.id)}
+                    >
+                      فتح الكشف الحالي
+                    </button>
+                  ) : (
+                    <button className="button secondary" disabled={a.busy} onClick={startNext}>
+                      بدء كشف التالي
+                    </button>
+                  )}
+                </div>
+              )}
+            {receptionIntercom && listTools}
             <div
               className="table-wrap reception-scroll"
               role="region"
@@ -314,19 +322,6 @@ export default function QueuePanel({
                               >
                                 إلغاء الحجز
                               </button>
-                              {a.can('clinical.manage') && (
-                                <button
-                                  className="button primary"
-                                  disabled={
-                                    a.busy ||
-                                    (!parallelVisits && !!data.current) ||
-                                    day !== baghdadDay()
-                                  }
-                                  onClick={() => start(row.id)}
-                                >
-                                  بدء الكشف
-                                </button>
-                              )}
                             </>
                           )}
                           {enableDocuments && row.visit && (
@@ -377,10 +372,24 @@ export default function QueuePanel({
           <BookingForm
             key={(selection?.patient?.id || '') + (selection?.followUp?.id || '')}
             actions={a}
+            clinicOS={clinicOS}
             selection={selection}
-            done={clearSelection}
+            done={(booking) => {
+              if (booking) setLastBooking(booking);
+              clearSelection();
+            }}
+            lastBooking={lastBooking}
+            openTicket={setTicketAction}
             hours={data?.hours}
           />
+          {ticketAction && lastBooking && (
+            <BookingTicket
+              booking={lastBooking}
+              context={ticketContext}
+              action={ticketAction}
+              close={() => setTicketAction(undefined)}
+            />
+          )}
         </div>
       </div>
       <Panel title="متابعات تنتظر الحجز">

@@ -126,7 +126,7 @@ test('custom forms render safe typed widgets and retain the published snapshot a
     mime: 'application/pdf',
     contentBase64: Buffer.from('%PDF-1.4\nSynthetic only').toString('base64'),
   });
-  await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
+  const queued = await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
   await post('inventory', {
     requestKey: randomUUID(),
     name: 'مادة نموذج صناعية',
@@ -136,11 +136,9 @@ test('custom forms render safe typed widgets and retain the published snapshot a
     expiresOn: null,
     paid: 0,
   });
-  await page.goto('/clinic?view=queue');
-  await page
-    .getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })
-    .selectOption(assignment.id);
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await post('queue/' + queued.id + '/start', { formAssignmentId: assignment.id });
+  await page.goto('/clinic?view=work');
+  await page.getByTitle('مراجع نموذج صناعي', { exact: true }).click();
   const panel = page.locator('.dynamic-medical-form');
   await expect(panel).toBeVisible();
   await page.getByRole('combobox', { name: 'المادة', exact: true }).selectOption({ index: 1 });

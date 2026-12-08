@@ -69,7 +69,9 @@ export default function WorkspaceSidebar({
       }
       if (event.key === 'Tab') {
         const controls = Array.from(
-          node.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),select:not(:disabled)'),
+          node.querySelectorAll<HTMLElement>(
+            'a[href],button:not(:disabled),select:not(:disabled),summary:first-of-type',
+          ),
         ).filter((el) => el.getClientRects().length);
         const first = controls[0],
           last = controls.at(-1);

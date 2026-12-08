@@ -90,11 +90,8 @@ test('doctor manages templates, autosaves, retries offline, resolves two-tab con
     ageUnit: 'years',
   });
   await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
-  await go('جدول المراجعين');
-  await expect(page.getByLabel('النموذج الطبي للزيارة الجديدة', { exact: true })).toHaveValue(
-    pref.assignmentId,
-  );
-  await page.getByRole('button', { name: 'بدء الكشف', exact: true }).click();
+  await go('مساحة العمل');
+  await page.getByTitle('مراجع مساحة صناعي', { exact: true }).click();
   const panel = page.locator('.dynamic-medical-form');
   await panel.getByLabel('سبب الزيارة', { exact: true }).fill('سبب صناعي');
   await panel.getByLabel('ملاحظة اختصاص صناعية', { exact: true }).fill('مسودة مؤكدة');

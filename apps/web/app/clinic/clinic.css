@@ -993,6 +993,36 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .reception-form {
   gap: 12px;
 }
+.reception-form .reception-reserved[aria-hidden='true'] {
+  visibility: hidden;
+}
+.reception-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-8);
+}
+.reception-form .reception-footer .clinic-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-8);
+  min-width: 0;
+  margin: 0;
+}
+.reception-footer .clinic-actions[role='group'] {
+  flex-shrink: 0;
+}
+.reception-form .reception-footer .clinic-actions .button {
+  min-width: 0;
+  flex: 0 1 auto;
+  padding-inline: clamp(5px, 1.6vw, var(--space-12));
+  line-height: 1.4;
+}
+.reception-form .reception-footer .clinic-actions .secondary {
+  flex-shrink: 0;
+}
+.reception-ticket-note {
+  text-align: end;
+}
 .reception-form h3 {
   font-size: 14px;
   border-radius: 8px;
@@ -1038,6 +1068,60 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .reception-tabs button[aria-pressed='true'] {
   background: var(--green);
   color: var(--on-accent, #fff);
+}
+.workbench-dialog:has(.booking-ticket) {
+  max-width: 23rem;
+}
+.booking-ticket {
+  box-sizing: border-box;
+  display: grid;
+  justify-items: center;
+  gap: 1mm;
+  width: 48mm;
+  max-width: 100%;
+  margin: 0 auto var(--space-12);
+  padding: 2mm 1mm;
+  border: 1px solid var(--border);
+  background: #fff;
+  color: #000;
+  text-align: center;
+  font-size: 10pt;
+  overflow-wrap: anywhere;
+}
+.booking-ticket-number {
+  font-size: 24pt;
+  line-height: 1.2;
+}
+.booking-ticket-qr {
+  display: block;
+  width: 36mm;
+  max-width: 100%;
+}
+.booking-ticket-qr svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+@media print {
+  .workbench-dialog:has(.booking-ticket) {
+    position: static;
+    inset: auto;
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    background: white;
+  }
+  .booking-ticket,
+  .booking-ticket * {
+    visibility: visible !important;
+  }
+  .booking-ticket {
+    border: 0;
+    margin: 0 auto;
+    break-inside: avoid;
+  }
 }
 .reception-age {
   display: grid;
@@ -1315,8 +1399,12 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 }
 .reception-list-actions {
   display: flex;
+  align-items: flex-start;
   flex-wrap: wrap;
   gap: var(--space-8);
+}
+.reception-list-actions + .reception-scroll {
+  margin-block-start: var(--space-8);
 }
 .reception-booking-jump {
   display: none;
