@@ -76,7 +76,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
       'المشتريات والموردون',
       'العملاء والديون',
       'الحسابات والتقارير',
-      'الإعدادات',
+      'إعدادات الصيدلية',
     ]) {
       await nav(page, label);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
@@ -167,7 +167,7 @@ test('LabOS runs all four specialty workspaces and preserves drafts through appr
     'مساحة الاختصاص',
     'النتائج والتقارير',
     'الحسابات',
-    'الإعدادات',
+    'إعدادات المختبر',
   ]) {
     await nav(page, label);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
@@ -177,8 +177,8 @@ test('LabOS runs all four specialty workspaces and preserves drafts through appr
     await page.waitForTimeout(250);
     await page.screenshot({ path: info.outputPath('lab-' + label + '.png'), fullPage: true });
   }
-  await nav(page, 'الإعدادات');
-  await page.getByRole('button', { name: 'الفريق والصلاحيات', exact: true }).click();
+  await nav(page, 'إعدادات المختبر');
+  await page.getByRole('tab', { name: 'الفريق والصلاحيات', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'اختصاصات LabOS المصرّح بها لحسابك', exact: true }),
   ).toBeVisible();

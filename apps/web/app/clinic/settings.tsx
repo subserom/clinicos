@@ -6,51 +6,92 @@ import { useState } from 'react';
 import DataExport from '../components/ui/data-export';
 import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
+import SettingsTabs from '../components/ui/settings-tabs';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
 const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export default function ClinicSettings(
   a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
+  const canManage = a.can('settings.manage');
   return (
-    <>
-      {a.clinicOS && a.can('staff.manage') && (
-        <SecretarySettings
-          key={a.organizationId + a.branchId}
-          organizationId={a.organizationId}
-          branchId={a.branchId}
-        />
-      )}
-      {a.can('clinical.manage') && a.can('forms.view') && <TemplateManager {...a} />}
-      {a.can('settings.manage') ? (
-        <GeneralSettings {...a} />
-      ) : (
-        <Panel title="الحساب والأمان">
-          <PasswordChange />
-        </Panel>
-      )}
-    </>
+    <SettingsTabs
+      label="تبويبات إعدادات العيادات"
+      tabs={[
+        ...(canManage
+          ? [
+              {
+                id: 'profile',
+                label: 'العيادة والدوام والأسعار',
+                content: <ClinicProfile actions={a} clinicOS={a.clinicOS} />,
+              },
+            ]
+          : []),
+        ...(a.can('clinical.manage') && a.can('forms.view')
+          ? [{ id: 'templates', label: 'القوالب الطبية', content: <TemplateManager {...a} /> }]
+          : []),
+        ...(a.clinicOS && a.can('staff.manage')
+          ? [
+              {
+                id: 'staff',
+                label: 'الفريق والدعوات',
+                content: (
+                  <SecretarySettings
+                    key={a.organizationId + a.branchId}
+                    organizationId={a.organizationId}
+                    branchId={a.branchId}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...(a.clinicOS && canManage
+          ? [
+              {
+                id: 'sites',
+                label: 'إدارة العيادات',
+                content: <SiteManagement organizationId={a.organizationId} />,
+              },
+            ]
+          : []),
+        ...(canManage && a.owner
+          ? [
+              {
+                id: 'connections',
+                label: 'الربط مع الأنظمة',
+                content: (
+                  <ConnectionSettings org={a.organizationId} branch={a.branchId} mode="source" />
+                ),
+              },
+              {
+                id: 'export',
+                label: 'تصدير البيانات',
+                content: <DataExport organizationId={a.organizationId} />,
+              },
+            ]
+          : []),
+        { id: 'security', label: 'الحساب والأمان', content: <PasswordChange /> },
+      ]}
+    />
   );
 }
-function GeneralSettings(
-  a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
-) {
-  const { value: profile, error } = useLoad<Profile>(a.api, 'profile');
+
+function ClinicProfile({ actions, clinicOS }: { actions: Actions; clinicOS: boolean }) {
+  const { value: profile, error } = useLoad<Profile>(actions.api, 'profile');
   return (
     <>
       <ErrorBox message={error} />
-
       {profile && (
-        <SettingsForm key={profile.version} initial={profile} actions={a} clinicOS={a.clinicOS} />
+        <SettingsForm
+          key={profile.version}
+          initial={profile}
+          actions={actions}
+          clinicOS={clinicOS}
+        />
       )}
-      {a.clinicOS && <SiteManagement organizationId={a.organizationId} />}
-      <Panel title="الحساب والأمان">
-        <PasswordChange />
-      </Panel>
-      {a.owner && <ConnectionSettings org={a.organizationId} branch={a.branchId} mode="source" />}
-      {a.owner && <DataExport organizationId={a.organizationId} />}
     </>
   );
 }
+
 function SettingsForm({
   initial,
   actions: a,

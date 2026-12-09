@@ -38,7 +38,6 @@ import Intercom from './intercom';
 import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
-import PasswordChange from '../components/ui/password-change';
 import Overview from './overview';
 import VisitsPanel from './visit-list';
 import ReportsPanel from './reports/panel';
@@ -52,7 +51,7 @@ const sections = [
   { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', name: 'التقارير', icon: ChartNoAxesCombined, permission: 'reports.access' },
-  { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'account.settings' },
+  { id: 'settings', name: 'إعدادات العيادات', icon: Settings, permission: 'account.settings' },
 ] as const;
 export default function ClinicWorkspace({
   identity,
@@ -454,20 +453,15 @@ export default function ClinicWorkspace({
               {screen === 'notifications' && can('notifications.access') && (
                 <NotificationsPanel {...actions} />
               )}
-              {screen === 'settings' &&
-                (can('settings.manage') || (can('clinical.manage') && can('forms.view')) ? (
-                  <ClinicSettings
-                    {...actions}
-                    organizationId={org}
-                    branchId={branch}
-                    owner={workspace.roleKey === 'owner'}
-                    clinicOS={workspace.system !== 'ClinicOS+'}
-                  />
-                ) : (
-                  <Panel title="الحساب والأمان">
-                    <PasswordChange />
-                  </Panel>
-                ))}
+              {screen === 'settings' && (
+                <ClinicSettings
+                  {...actions}
+                  organizationId={org}
+                  branchId={branch}
+                  owner={workspace.roleKey === 'owner'}
+                  clinicOS={workspace.system !== 'ClinicOS+'}
+                />
+              )}
             </div>
           )}
           <footer className="clinic-footer">

@@ -42,8 +42,9 @@ test('clinic settings invite a secretary to the selected clinic and preserve rec
   if (await menu.isVisible()) await menu.click();
   await page
     .locator('.clinic-sidebar')
-    .getByRole('button', { name: 'الإعدادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
     .click();
+  await page.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
   const form = page.getByRole('region', { name: 'إضافة سكرتير', exact: true });
   await expect(form).toBeVisible();
   await expect(

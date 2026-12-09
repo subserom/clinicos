@@ -47,7 +47,7 @@ async function settings(page: Page) {
   if (await menu.isVisible()) await menu.click();
   await page
     .locator('.clinic-sidebar')
-    .getByRole('button', { name: 'الإعدادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
     .click();
 }
 test('first comprehensive clinic opens the work area immediately and bypasses selection after another login', async ({
@@ -244,6 +244,7 @@ test('owner previews split from clinic settings and keeps historic patient, visi
   }
   await page.goto('/clinic');
   await settings(page);
+  await page.getByRole('tab', { name: 'إدارة العيادات', exact: true }).click();
   await page.getByRole('button', { name: 'فصل العيادات', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('الافتراضي: الاحتفاظ بكل السجلات الحالية ضمن موقع واحد');

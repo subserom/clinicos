@@ -157,6 +157,30 @@ body .workspace-sidebar .workspace-sidebar-nav {
 .workspace-account-dialog header h1 {
   font-size: var(--type-h2);
 }
+.workspace-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-block-end: var(--space-16);
+}
+.workspace-settings-tabs > button {
+  padding: var(--space-8) var(--space-12);
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+.workspace-settings-tabs > button:hover {
+  background: var(--surface);
+}
+.workspace-settings-tabs > button[aria-selected='true'] {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--on-primary);
+  font-weight: 700;
+}
 body .workspace-sidebar-nav > :is(button, a) {
   box-sizing: border-box;
   display: flex;

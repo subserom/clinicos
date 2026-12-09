@@ -89,7 +89,9 @@ for (const system of systems) {
       await expect(page).toHaveURL(baseURL + resume);
     }
     await changePassword(page, temporary, replacement);
-    await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
+    await expect(
+      page.locator('header').getByRole('link', { name: system, exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL(baseURL + resume);
     expect((await page.request.get('/api/auth/me')).status()).toBe(401);
     await page.reload();
@@ -123,6 +125,7 @@ for (const system of systems) {
 
     if (system === 'ClinicOS') {
       await page.goto('/clinic?view=settings');
+      await page.getByRole('tab', { name: 'الحساب والأمان', exact: true }).click();
       await expect(
         page.getByRole('heading', { name: 'تغيير كلمة المرور', exact: true }),
       ).toBeVisible();

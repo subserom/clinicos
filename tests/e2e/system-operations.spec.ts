@@ -168,6 +168,7 @@ test('LabOS publishes a versioned manual report, books a capacity-limited appoin
   const { branch } = await scopes(page),
     base = '/api/specialist/LabOS/' + branch;
   await page.goto('/systems/LabOS?specialty=pathology&view=settings');
+  await page.getByRole('tab', { name: 'إعدادات الاختصاص', exact: true }).click();
   await expect(
     page.getByRole('heading', { name: 'الخدمات وقوالب التقارير', exact: true }),
   ).toBeVisible();
