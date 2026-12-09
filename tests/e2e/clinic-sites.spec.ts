@@ -73,6 +73,7 @@ test('first comprehensive clinic opens the work area immediately and bypasses se
   await expect(page.getByRole('link', { name: 'اختيار عيادة أخرى', exact: true })).toHaveCount(0);
   const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
   if (await menu.isVisible()) await menu.click();
+  await page.locator('.workspace-sidebar-account > summary').click();
   await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(d.username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(d.password);
@@ -160,6 +161,7 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
       expect(
         await navigation.evaluate((nav) => nav.scrollHeight - nav.clientHeight),
       ).toBeGreaterThan(0);
+      await navigation.locator('.workspace-sidebar-account > summary').click();
       await logout.scrollIntoViewIfNeeded();
       await expect(logout).toBeInViewport();
       expect(await navigation.evaluate((nav) => nav.scrollTop)).toBeGreaterThan(0);

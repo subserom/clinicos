@@ -11,7 +11,6 @@ import {
   Wallet,
   ChartNoAxesCombined,
   Settings,
-  LogOut,
   Menu,
   X,
   ArrowRight,
@@ -131,7 +130,6 @@ export default function ClinicWorkspace({
   }, [screen, org, branch]);
   useEffect(() => {
     document.documentElement.dir = 'rtl';
-    document.documentElement.lang = 'ar';
     setReady(true);
     const poll = setInterval(() => setTick((v) => v + 1), 15000);
     return () => {
@@ -236,25 +234,6 @@ export default function ClinicWorkspace({
       <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
     </a>
   );
-  const logout = (
-    <button
-      onClick={() =>
-        void run(async () => {
-          await flush.current?.();
-          const response = await fetch('/api/auth/logout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-            body: '{}',
-          });
-          if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-          location.href = '/login';
-        })
-      }
-    >
-      <LogOut size={19} aria-hidden="true" />
-      تسجيل الخروج
-    </button>
-  );
   return (
     <div inert={!ready} className="clinic-shell unified-workspace" dir="rtl">
       {mobile && (
@@ -268,6 +247,12 @@ export default function ClinicWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        account={{
+          name: identity.user.name,
+          beforeLogout: () => flush.current?.(),
+          logoutTo: '/login',
+          logoutDisabled: busy,
+        }}
         identity={clinicName}
         label="التنقل داخل العيادة"
         brand={
@@ -302,7 +287,6 @@ export default function ClinicWorkspace({
             </button>
           ))}
         {switchClinic}
-        {logout}
       </WorkspaceSidebar>
       <div className="clinic-main">
         {branch && can('notifications.access') && (

@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
 
 export default function WorkspaceSidebar({
   className,
@@ -8,6 +9,7 @@ export default function WorkspaceSidebar({
   close,
   onClose,
   label,
+  account,
   children,
 }: {
   className: string;
@@ -16,6 +18,7 @@ export default function WorkspaceSidebar({
   close?: ReactNode;
   onClose: () => void;
   label: string;
+  account: SidebarAccountProps;
   children: ReactNode;
 }) {
   const sidebar = useRef<HTMLElement>(null);
@@ -112,6 +115,7 @@ export default function WorkspaceSidebar({
       </header>
       <nav className="workspace-sidebar-nav" aria-label={label}>
         {children}
+        <SidebarAccount {...account} closeDrawer={onClose} />
       </nav>
     </aside>
   );

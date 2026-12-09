@@ -87,6 +87,76 @@ body .workspace-sidebar .workspace-sidebar-nav {
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--surface);
 }
+.workspace-sidebar-account {
+  flex-shrink: 0;
+  margin-block-start: auto;
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--border);
+}
+.workspace-sidebar-account > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 46px;
+  padding: 11px 14px;
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-small);
+  cursor: pointer;
+  list-style: none;
+}
+.workspace-sidebar-account > summary::-webkit-details-marker {
+  display: none;
+}
+.workspace-sidebar-account > summary:hover,
+.workspace-sidebar-account[open] > summary {
+  background: var(--surface);
+}
+.workspace-sidebar-account > summary svg {
+  flex: none;
+}
+.workspace-sidebar-account > summary bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-sidebar-account-actions {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+  padding: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.workspace-sidebar-account-actions button {
+  min-height: 38px;
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--green);
+  font-size: var(--type-caption);
+  text-align: start;
+}
+.workspace-sidebar-account-actions button:hover {
+  background: var(--surface);
+}
+.workspace-sidebar-account-actions button:disabled {
+  opacity: 0.6;
+}
+.workspace-sidebar-account-actions p {
+  color: var(--danger);
+  font-size: var(--type-caption);
+}
+.workspace-account-dialog {
+  max-width: 34rem;
+}
+.workspace-account-dialog header h1 {
+  font-size: var(--type-h2);
+}
 body .workspace-sidebar-nav > :is(button, a) {
   box-sizing: border-box;
   display: flex;

@@ -16,7 +16,6 @@ import {
   Microscope,
   FileText,
   Wallet,
-  LogOut,
   Menu,
   X,
   RefreshCw,
@@ -142,6 +141,7 @@ export default function SpecialistWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`special-sidebar ${mobile ? 'open' : ''}`}
+        account={{ name: identity.user.name, logoutDisabled: busy || operationPending }}
         identity={data.branch.name || data.organization.name}
         label={'تنقل ' + system}
         brand={
@@ -179,23 +179,6 @@ export default function SpecialistWorkspace({
             العودة إلى المجمع
           </a>
         )}
-        <button
-          disabled={busy || operationPending}
-          onClick={async () => {
-            setBusy(true);
-            setError('');
-            try {
-              await api('/api/auth/logout', {});
-              location.assign('/');
-            } catch (e) {
-              setError((e as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          <LogOut size={19} />
-          تسجيل الخروج
-        </button>
       </WorkspaceSidebar>
       <WorkspaceHeading>
         <button

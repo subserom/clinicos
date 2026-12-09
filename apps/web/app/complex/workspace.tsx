@@ -15,7 +15,6 @@ import {
   Package,
   History,
   Settings,
-  LogOut,
   Menu,
   X,
   Plus,
@@ -331,6 +330,7 @@ export default function ComplexWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`cx-sidebar ${mobile ? 'open' : ''}`}
+        account={{ name: identity.user.name, logoutDisabled: busy }}
         identity={data.organization.name}
         label="تنقل المجمع"
         brand={
@@ -361,22 +361,6 @@ export default function ComplexWorkspace({
             {label}
           </button>
         ))}
-        <button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await api('/api/auth/logout', {});
-              location.assign('/');
-            } catch (e) {
-              setError((e as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          <LogOut size={20} />
-          تسجيل الخروج
-        </button>
       </WorkspaceSidebar>
       <main className="cx-main workspace-content">
         <header className="cx-heading workspace-section-heading">

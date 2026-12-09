@@ -44,7 +44,7 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   ).toBeVisible();
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
-  await expect(page.locator('.clinic-sidebar nav button')).toHaveText([
+  await expect(page.locator('.clinic-sidebar nav > button')).toHaveText([
     'نظرة عامة',
     'مساحة العمل',
     'المرضى',
@@ -52,7 +52,6 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     'الحسابات',
     'التقارير',
     'الإعدادات',
-    'تسجيل الخروج',
   ]);
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'إغلاق القائمة', exact: true }).click();

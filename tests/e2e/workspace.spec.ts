@@ -25,6 +25,10 @@ test('admin-provisioned account, persisted branch, RTL/LTR, responsive navigatio
   await expect(page.getByRole('heading', { name: 'فرع الاختبار الجديد' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
+  if (testInfo.project.name === 'mobile')
+    await page.getByRole('button', { name: 'مساحة العمل', exact: true }).click();
+  const account = page.locator('.workspace-sidebar-account > summary');
+  await account.click();
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
@@ -36,6 +40,7 @@ test('admin-provisioned account, persisted branch, RTL/LTR, responsive navigatio
   expect(overflow).toBe(false);
   if (testInfo.project.name === 'mobile')
     await page.getByRole('button', { name: 'Workspace', exact: true }).click();
+  await account.click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Sign in', exact: true }).last()).toBeVisible();
 });

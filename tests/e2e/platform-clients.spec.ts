@@ -49,6 +49,14 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
     await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
     if (await menu.isVisible()) await expect(menu).toHaveAttribute('aria-expanded', 'false');
   };
+  const account = page.locator('.workspace-sidebar-account > summary');
+  await expect(account).toHaveText('Synthetic owner UI');
+  const accountDrawer = page.locator('.workspace-drawer-toggle');
+  if (await accountDrawer.isVisible()) await accountDrawer.click();
+  await account.click();
+  await page.getByRole('button', { name: 'إعدادات الحساب', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'الجلسات المفتوحة', exact: true })).toBeVisible();
+  await navigate('نظرة عامة');
   await page.getByRole('button', { name: 'إضافة جهة', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('النظام', { exact: true }).selectOption('LabOS');
