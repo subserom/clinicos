@@ -1165,6 +1165,17 @@ export default function ComplexWorkspace({
                     },
                   ]
                 : []),
+              {
+                id: 'notifications',
+                label: 'الإشعارات',
+                content: (
+                  <section className="cx-panel">
+                    <h2>إعدادات الإشعارات</h2>
+                    <p>لا توجد إعدادات إشعارات لهذا النظام حالياً.</p>
+                  </section>
+                ),
+              },
+              { id: 'contact', label: 'التواصل', content: null },
               { id: 'security', label: 'الحساب والأمان', content: <PasswordChange /> },
               ...(data.owner
                 ? [

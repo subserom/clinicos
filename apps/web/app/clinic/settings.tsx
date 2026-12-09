@@ -13,6 +13,37 @@ export default function ClinicSettings(
   a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
   const canManage = a.can('settings.manage');
+  const { value: loaded, error } = useLoad<Profile>(a.api, canManage ? 'profile' : '');
+  const [savedProfile, setSavedProfile] = useState<Profile>();
+  const profile = savedProfile ?? loaded;
+  async function save(next: Profile) {
+    const result = await a.api<Profile>(
+      'profile',
+      {
+        doctorName: next.doctorName,
+        specialty: next.specialty,
+        address: next.address,
+        phone: next.phone,
+        logo: next.logo,
+        workdays: next.workdays,
+        opensAt: next.opensAt,
+        closesAt: next.closesAt,
+        holidays: next.holidays,
+        capacity: next.capacity,
+        waitingAlertMinutes: next.waitingAlertMinutes ?? 30,
+        debtAlertDays: next.debtAlertDays ?? 1,
+        latePriority: next.latePriority,
+        defaultFee: next.defaultFee,
+        services: next.services,
+        printFooter: next.printFooter,
+        version: next.version,
+      },
+      'PATCH',
+    );
+    const saved = { ...next, ...result };
+    setSavedProfile(saved);
+    return saved;
+  }
   return (
     <SettingsTabs
       label="تبويبات إعدادات العيادات"
@@ -22,7 +53,26 @@ export default function ClinicSettings(
               {
                 id: 'profile',
                 label: 'العيادة والدوام والأسعار',
-                content: <ClinicProfile actions={a} clinicOS={a.clinicOS} />,
+                content: (
+                  <>
+                    <ErrorBox message={error} />
+                    {profile && (
+                      <SettingsForm
+                        initial={profile}
+                        actions={a}
+                        clinicOS={a.clinicOS}
+                        save={(draft) =>
+                          save({
+                            ...draft,
+                            version: profile.version,
+                            waitingAlertMinutes: profile.waitingAlertMinutes,
+                            debtAlertDays: profile.debtAlertDays,
+                          })
+                        }
+                      />
+                    )}
+                  </>
+                ),
               },
             ]
           : []),
@@ -69,26 +119,98 @@ export default function ClinicSettings(
               },
             ]
           : []),
+        {
+          id: 'notifications',
+          label: 'الإشعارات',
+          content: (
+            <Panel title="إعدادات الإشعارات">
+              {a.clinicOS && canManage ? (
+                <>
+                  <ErrorBox message={error} />
+                  {profile && <NotificationSettings actions={a} profile={profile} save={save} />}
+                </>
+              ) : (
+                <p>لا توجد إعدادات إشعارات متاحة لهذا الحساب.</p>
+              )}
+              {a.can('notifications.access') && (
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => a.go('notifications')}
+                >
+                  عرض الإشعارات
+                </button>
+              )}
+            </Panel>
+          ),
+        },
+        { id: 'contact', label: 'التواصل', content: null },
         { id: 'security', label: 'الحساب والأمان', content: <PasswordChange /> },
       ]}
     />
   );
 }
 
-function ClinicProfile({ actions, clinicOS }: { actions: Actions; clinicOS: boolean }) {
-  const { value: profile, error } = useLoad<Profile>(actions.api, 'profile');
+function NotificationSettings({
+  actions: a,
+  profile,
+  save,
+}: {
+  actions: Actions;
+  profile: Profile;
+  save: (profile: Profile) => Promise<Profile>;
+}) {
+  const [saved, setSaved] = useState(false);
   return (
-    <>
-      <ErrorBox message={error} />
-      {profile && (
-        <SettingsForm
-          key={profile.version}
-          initial={profile}
-          actions={actions}
-          clinicOS={clinicOS}
+    <form
+      className="form"
+      onChange={() => setSaved(false)}
+      onSubmit={(event) => {
+        event.preventDefault();
+        const fields = new FormData(event.currentTarget);
+        void a.run(async () => {
+          await save({
+            ...profile,
+            waitingAlertMinutes: Number(fields.get('waitingAlertMinutes')),
+            debtAlertDays: Number(fields.get('debtAlertDays')),
+          });
+          setSaved(true);
+        });
+      }}
+    >
+      <div className="clinic-form-grid">
+        <Field
+          label="تنبيه الانتظار بعد دقائق"
+          name="waitingAlertMinutes"
+          type="number"
+          min={0}
+          max={1440}
+          defaultValue={profile.waitingAlertMinutes ?? 30}
+          required
         />
+        <Field
+          label="تنبيه المستحقات بعد أيام"
+          name="debtAlertDays"
+          type="number"
+          min={0}
+          max={365}
+          defaultValue={profile.debtAlertDays ?? 1}
+          required
+        />
+      </div>
+      <p>
+        الصفر يعطّل التنبيه. المستحقات حسب الأيام التقويمية بتوقيت بغداد. القراءة والأرشفة محفوظتان
+        لكل حساب.
+      </p>
+      <button className="button primary" disabled={a.busy}>
+        حفظ إعدادات الإشعارات
+      </button>
+      {saved && (
+        <p role="status" className="notice success">
+          تم حفظ إعدادات الإشعارات.
+        </p>
       )}
-    </>
+    </form>
   );
 }
 
@@ -96,10 +218,12 @@ function SettingsForm({
   initial,
   actions: a,
   clinicOS,
+  save,
 }: {
   initial: Profile;
   actions: Actions;
   clinicOS: boolean;
+  save: (profile: Profile) => Promise<Profile>;
 }) {
   const [profile, setProfile] = useState(initial),
     [saved, setSaved] = useState(false);
@@ -116,60 +240,12 @@ function SettingsForm({
           onSubmit={(e) => {
             e.preventDefault();
             void a.run(async () => {
-              const { clinicName: _, name: __, branchName: ___, ...body } = profile;
-              const result = await a.api<Profile>(
-                'profile',
-                {
-                  doctorName: body.doctorName,
-                  specialty: body.specialty,
-                  address: body.address,
-                  phone: body.phone,
-                  logo: body.logo,
-                  workdays: body.workdays,
-                  opensAt: body.opensAt,
-                  closesAt: body.closesAt,
-                  holidays: body.holidays,
-                  capacity: body.capacity,
-                  waitingAlertMinutes: body.waitingAlertMinutes ?? 30,
-                  debtAlertDays: body.debtAlertDays ?? 1,
-                  latePriority: body.latePriority,
-                  defaultFee: body.defaultFee,
-                  services: body.services,
-                  printFooter: body.printFooter,
-                  version: body.version,
-                },
-                'PATCH',
-              );
-              setProfile((p) => ({ ...p, ...result }));
+              setProfile(await save(profile));
               setSaved(true);
             });
           }}
         >
           <div className="clinic-form-grid">
-            {clinicOS && (
-              <>
-                <Field
-                  label="تنبيه الانتظار بعد دقائق"
-                  type="number"
-                  min={0}
-                  max={1440}
-                  value={profile.waitingAlertMinutes ?? 30}
-                  onChange={(e) => update('waitingAlertMinutes', Number(e.target.value))}
-                />
-                <Field
-                  label="تنبيه المستحقات بعد أيام"
-                  type="number"
-                  min={0}
-                  max={365}
-                  value={profile.debtAlertDays ?? 1}
-                  onChange={(e) => update('debtAlertDays', Number(e.target.value))}
-                />
-                <p>
-                  الصفر يعطّل التنبيه. المستحقات حسب الأيام التقويمية بتوقيت بغداد. القراءة والأرشفة
-                  محفوظتان لكل حساب.
-                </p>
-              </>
-            )}
             <Field
               label="اسم الطبيب"
               maxLength={120}

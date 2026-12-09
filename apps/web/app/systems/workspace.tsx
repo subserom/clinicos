@@ -526,6 +526,17 @@ function WorkspaceSettings({
               },
             ]
           : []),
+        {
+          id: 'notifications',
+          label: 'الإشعارات',
+          content: (
+            <section className="ui-card">
+              <h2>إعدادات الإشعارات</h2>
+              <p>لا توجد إعدادات إشعارات لهذا النظام حالياً.</p>
+            </section>
+          ),
+        },
+        { id: 'contact', label: 'التواصل', content: null },
         { id: 'security', label: 'حسابي والأمان', content: <PasswordChange /> },
       ]}
     />
