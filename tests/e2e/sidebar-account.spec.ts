@@ -32,7 +32,10 @@ for (const system of ['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS'] as const) {
     const trigger = sidebar.locator('.workspace-sidebar-account > summary');
     const drawer = page.locator('.workspace-drawer-toggle').first();
     const openMenu = async () => {
-      if (await drawer.isVisible()) await drawer.click();
+      if (page.viewportSize()!.width <= 1149) {
+        await expect(drawer).toBeVisible();
+        if ((await drawer.getAttribute('aria-expanded')) !== 'true') await drawer.click();
+      }
       await trigger.click();
     };
     const signOut = sidebar.getByRole('button', { name: 'تسجيل الخروج', exact: true });
