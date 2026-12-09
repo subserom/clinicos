@@ -75,7 +75,7 @@
   --glass-blur: 22px;
   --glass-material: linear-gradient(145deg, var(--glass-highlight), transparent 48%), var(--panel);
 }
-html[data-theme^='glass'] body {
+:root[data-theme^='glass'] {
   background:
     radial-gradient(ellipse at 8% 10%, var(--glass-aqua), transparent 58%),
     radial-gradient(ellipse at 88% 24%, var(--glass-blue), transparent 60%),
@@ -191,6 +191,7 @@ html[data-theme^='glass'] .special-warning {
     --border: #bbb;
     --glass-highlight: transparent;
   }
+  :root[data-theme^='glass'],
   html[data-theme^='glass'] body {
     background: white;
   }

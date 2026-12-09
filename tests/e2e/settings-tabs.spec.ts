@@ -40,6 +40,7 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       .getByRole('button', { name: label, exact: true })
       .click();
     await expect(page.getByRole('heading', { name: label, level: 1, exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
     const tablist = page.getByRole('tablist', { name: 'تبويبات ' + label });
     const initial = tablist.getByRole('tab', { name: firstTab, exact: true });
     await expect(initial).toHaveAttribute('aria-selected', 'true');
