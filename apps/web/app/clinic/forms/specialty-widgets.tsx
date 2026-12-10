@@ -202,6 +202,7 @@ export default function SpecialtyWidget(p: Props) {
           <label className="field">
             الإجراء
             <input
+              dir="auto"
               aria-label={'إجراء السن ' + tooth}
               value={current.procedure}
               maxLength={1000}
@@ -211,6 +212,7 @@ export default function SpecialtyWidget(p: Props) {
           <label className="field">
             ملاحظة
             <input
+              dir="auto"
               aria-label={'ملاحظة السن ' + tooth}
               value={current.note}
               maxLength={1000}
@@ -328,6 +330,8 @@ export default function SpecialtyWidget(p: Props) {
             <label className="field">
               {bodyRegions[r.region]} · {r.view === 'front' ? 'أمام' : 'خلف'}
               <textarea
+                dir="auto"
+                rows={1}
                 aria-label={'وصف الموضع ' + (i + 1)}
                 disabled={p.disabled}
                 maxLength={1000}
@@ -488,6 +492,7 @@ export default function SpecialtyWidget(p: Props) {
         <label className="field">
           ملاحظات الصور
           <input
+            dir="auto"
             value={v.note}
             maxLength={1000}
             onChange={(e) => p.onChange({ ...v, note: e.target.value })}

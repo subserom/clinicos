@@ -915,7 +915,7 @@ function PurchaseDialog({
             </label>
             <label>
               رقم التشغيلة
-              <input name={'batch' + i} minLength={2} maxLength={160} required />
+              <input dir="auto" name={'batch' + i} minLength={2} maxLength={160} required />
             </label>
             <label>
               تاريخ الصلاحية

@@ -286,8 +286,6 @@
 }
 .special-result textarea {
   width: 100%;
-  resize: vertical;
-  min-height: 110px;
 }
 .special-permissions {
   display: flex;

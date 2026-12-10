@@ -99,6 +99,7 @@ export default function Shifts({ a }: { a: OpsProps }) {
           <label>
             سبب فرق الصندوق أو ملاحظة
             <input
+              dir="auto"
               aria-label="سبب فرق الصندوق أو ملاحظة"
               value={note}
               required={!!selected && counted !== selected.expectedCash}

@@ -574,8 +574,9 @@ function ResultEditor({
             <label key={f.key}>
               {f.label}
               <textarea
+                dir="auto"
                 aria-label={f.label}
-                rows={3}
+                rows={1}
                 value={details[f.key] || ''}
                 disabled={locked || busy}
                 maxLength={5000}

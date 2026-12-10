@@ -274,6 +274,7 @@ export default function SignIn({
           <label className={styles.field}>
             <span>{t.name}</span>
             <input
+              dir="auto"
               name="name"
               required
               minLength={2}

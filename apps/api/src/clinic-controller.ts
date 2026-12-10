@@ -16,6 +16,21 @@ export class ClinicalController {
   ) {
     return this.service.profile(r, o, b, v);
   }
+  @Get('communication-settings') communicationSettings(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    return this.service.communicationSettings(r, o, b);
+  }
+  @Patch('communication-settings') saveCommunicationSettings(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Body() v: unknown,
+  ) {
+    return this.service.communicationSettings(r, o, b, v);
+  }
   @Get('patients') patients(
     @Req() r: Request,
     @Param('org') o: string,

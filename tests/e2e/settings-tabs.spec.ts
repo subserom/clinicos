@@ -20,6 +20,7 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
   test(`${system} labels settings and switches between distinct settings panels`, async ({
     page,
     baseURL,
+    request,
   }) => {
     if (system === 'PharmaOS' || system === 'LabOS') {
       await provisionSpecialist(page.context(), baseURL!, system);
@@ -74,7 +75,31 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
     await expect(initial).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByRole('tabpanel', { name: firstTab, exact: true })).toBeVisible();
     await tablist.getByRole('tab', { name: 'التواصل', exact: true }).click();
-    await expect(page.getByRole('tabpanel', { name: 'التواصل', exact: true })).toBeEmpty();
+    const contact = page.getByRole('tabpanel', { name: 'التواصل', exact: true });
+    if (system === 'ClinicOS') {
+      const me = await (await page.request.get('/api/auth/me')).json();
+      const org = me.workspaces[0];
+      const path = `/api/organizations/${org.id}/clinic/${org.branches[0].id}/communication-settings`;
+      expect((await request.get(path)).status()).toBe(401);
+      await expect(contact.getByRole('heading', { name: 'إعدادات التواصل' })).toBeVisible();
+      const prescription = contact.getByRole('checkbox', { name: 'الوصفة الطبية', exact: true });
+      const receipt = contact.getByRole('checkbox', { name: 'وصل الدفع', exact: true });
+      await expect(prescription).not.toBeChecked();
+      await prescription.check();
+      await receipt.check();
+      await contact.getByRole('button', { name: 'حفظ إعدادات التواصل' }).click();
+      await expect(contact.getByRole('status')).toHaveText('تم حفظ إعدادات التواصل.');
+      expect(await (await page.request.get(path)).json()).toEqual({
+        documentTypes: ['prescription', 'receipt'],
+      });
+      const bad = await page.request.patch(path, {
+        headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+        data: { documentTypes: ['prescription', 'unknown'] },
+      });
+      expect(bad.status()).toBe(400);
+    } else {
+      await expect(contact).toBeEmpty();
+    }
     await tablist.getByRole('tab', { name: 'الإشعارات', exact: true }).click();
     const notifications = page.getByRole('tabpanel', { name: 'الإشعارات', exact: true });
     await expect(notifications.getByRole('heading', { name: 'إعدادات الإشعارات' })).toBeVisible();

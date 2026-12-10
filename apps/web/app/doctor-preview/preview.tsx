@@ -306,6 +306,7 @@ export default function DoctorPreview() {
               <label className={styles.search}>
                 <Search size={17} />
                 <input
+                  dir="auto"
                   disabled={!ready}
                   aria-label={t.search}
                   placeholder={t.search}

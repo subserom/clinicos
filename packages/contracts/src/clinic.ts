@@ -10,6 +10,15 @@ export const daySchema = z
 const text = z.string().trim().max(4000);
 const label = z.string().trim().min(2).max(120);
 export const moneySchema = z.number().int().min(0).max(1_000_000_000);
+const communicationDocumentType = z.enum(['prescription', 'exams', 'treatment_plan', 'receipt']);
+export type CommunicationDocumentType = z.infer<typeof communicationDocumentType>;
+export const clinicCommunicationSettingsSchema = z.strictObject({
+  documentTypes: z
+    .array(communicationDocumentType)
+    .max(4)
+    .refine((types) => new Set(types).size === types.length),
+});
+export type ClinicCommunicationSettings = z.infer<typeof clinicCommunicationSettingsSchema>;
 export const patientSchema = z.strictObject({
   name: label,
   phone: z.string().trim().max(40).default(''),

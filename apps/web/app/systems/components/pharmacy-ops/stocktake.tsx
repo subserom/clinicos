@@ -64,6 +64,7 @@ export default function StockCount({ a }: { a: OpsProps }) {
         <label>
           سبب تسوية المخزون
           <input
+            dir="auto"
             aria-label="سبب تسوية المخزون"
             value={reason}
             required

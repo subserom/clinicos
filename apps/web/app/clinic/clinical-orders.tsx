@@ -99,6 +99,8 @@ export default function ClinicalOrders({
           <label className="field">
             التفاصيل السريرية
             <textarea
+              dir="auto"
+              rows={1}
               aria-label="تفاصيل طلب الفحص"
               value={details}
               maxLength={4000}
@@ -325,6 +327,8 @@ function OrderCard({
               <label className="field">
                 نص النتيجة
                 <textarea
+                  dir="auto"
+                  rows={1}
                   aria-label={'نص النتيجة — ' + row.title}
                   maxLength={4000}
                   value={text}
@@ -407,6 +411,8 @@ function OrderCard({
           <label className="field">
             تعليق الطبيب
             <textarea
+              dir="auto"
+              rows={1}
               aria-label={'تعليق الطبيب — ' + row.title}
               maxLength={4000}
               value={comment}

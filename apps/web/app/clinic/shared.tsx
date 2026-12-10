@@ -310,7 +310,10 @@ export function Field({
   return (
     <label className="field">
       <span>{label}</span>
-      <input {...props} />
+      <input
+        dir={!props.type || props.type === 'text' || props.type === 'search' ? 'auto' : undefined}
+        {...props}
+      />
     </label>
   );
 }

@@ -1042,9 +1042,6 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   min-width: 0;
   width: 100%;
 }
-.reception-form textarea {
-  min-height: 55px;
-}
 .reception-tabs {
   display: flex;
   border: 1px solid var(--border);

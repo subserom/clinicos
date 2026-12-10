@@ -111,6 +111,7 @@ function CatalogEditor({
           <label>
             اسم الخدمة
             <input
+              dir="auto"
               name="name"
               aria-label="اسم الخدمة"
               defaultValue={entry?.name || ''}
@@ -134,6 +135,7 @@ function CatalogEditor({
           <label>
             عنوان التقرير
             <input
+              dir="auto"
               aria-label="عنوان التقرير"
               value={definition.title}
               onChange={(e) => setDefinition({ ...definition, title: e.target.value })}
@@ -148,6 +150,7 @@ function CatalogEditor({
                 <label>
                   المفتاح الإنجليزي
                   <input
+                    dir="auto"
                     value={f.id}
                     aria-label={'مفتاح الحقل ' + (i + 1)}
                     pattern="[A-Za-z][A-Za-z0-9_]{0,63}"
@@ -158,6 +161,7 @@ function CatalogEditor({
                 <label>
                   عنوان الحقل
                   <input
+                    dir="auto"
                     value={f.label}
                     required
                     maxLength={160}
@@ -196,6 +200,7 @@ function CatalogEditor({
                   <label>
                     وحدة القياس
                     <input
+                      dir="auto"
                       aria-label={'وحدة الحقل ' + (i + 1)}
                       value={f.units[0]}
                       required
@@ -206,6 +211,7 @@ function CatalogEditor({
                 <label>
                   المجال المرجعي أو وصف الحقل
                   <input
+                    dir="auto"
                     value={f.description || ''}
                     maxLength={500}
                     onChange={(e) => change(i, { ...f, description: e.target.value })}

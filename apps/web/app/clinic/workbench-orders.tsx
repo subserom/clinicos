@@ -218,7 +218,13 @@ export function RequestExams({
           ))}
           <label className="field">
             <span>ملاحظات للجهة المنفّذة</span>
-            <textarea maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} />
+            <textarea
+              dir="auto"
+              rows={1}
+              maxLength={4000}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+            />
           </label>
         </fieldset>
         <ErrorBox message={error} />
