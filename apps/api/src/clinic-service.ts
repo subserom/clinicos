@@ -175,6 +175,31 @@ export class ClinicalService {
       return row;
     });
   }
+  async communicationSettings(req: Request, org: string, branch: string, body?: unknown) {
+    const actor = await this.scope(req, org, branch, 'settings.manage');
+    if (actor.system !== 'ClinicOS') throw new ForbiddenException();
+    const where = { organizationId_branchId: { organizationId: org, branchId: branch } };
+    const select = { documentTypes: true };
+    if (body === undefined)
+      return (
+        (await this.db.clinicCommunicationSettings.findUnique({ where, select })) ?? {
+          documentTypes: [],
+        }
+      );
+    const data = parse(c.clinicCommunicationSettingsSchema, body);
+    return this.locked(branch, async (tx) => {
+      const settings = await tx.clinicCommunicationSettings.upsert({
+        where,
+        create: { ...data, organizationId: org, branchId: branch },
+        update: data,
+        select,
+      });
+      await audit(tx, org, actor.user.id, 'clinic.communication.updated', branch, {
+        branchId: branch,
+      });
+      return settings;
+    });
+  }
   async patients(req: Request, org: string, branch: string, query: unknown) {
     await this.scope(req, org, branch, 'patients.manage');
     const q = parse(c.searchSchema, query);

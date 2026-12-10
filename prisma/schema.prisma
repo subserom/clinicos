@@ -69,6 +69,7 @@ model Branch {
   medicalFormTemplates MedicalFormTemplate[]
   medicalFormAssignments MedicalFormAssignment[]
   clinicProfile ClinicProfile?
+  clinicCommunicationSettings ClinicCommunicationSettings?
   patients Patient[]
   queueEntries QueueEntry[]
   visits Visit[]
@@ -174,6 +175,13 @@ model ClinicProfile {
   services Json @default("[]")
   printFooter String @default("")
   version Int @default(0)
+  @@unique([organizationId, branchId])
+}
+model ClinicCommunicationSettings {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  documentTypes String[] @default([])
   @@unique([organizationId, branchId])
 }
 model Patient {

@@ -3,6 +3,10 @@ import TemplateManager from './forms/template-manager';
 import SecretarySettings from './secretary-settings';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
+import type {
+  ClinicCommunicationSettings,
+  CommunicationDocumentType,
+} from '../../../../packages/contracts/src/clinic';
 import DataExport from '../components/ui/data-export';
 import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
@@ -144,10 +148,93 @@ export default function ClinicSettings(
             </Panel>
           ),
         },
-        { id: 'contact', label: 'التواصل', content: null },
+        {
+          id: 'contact',
+          label: 'التواصل',
+          content: a.clinicOS ? (
+            <Panel title="إعدادات التواصل">
+              {canManage ? (
+                <CommunicationSettings actions={a} />
+              ) : (
+                <p>إعدادات التواصل متاحة للحسابات المخوّلة بإدارة إعدادات العيادة.</p>
+              )}
+            </Panel>
+          ) : null,
+        },
         { id: 'security', label: 'الحساب والأمان', content: <PasswordChange /> },
       ]}
     />
+  );
+}
+
+const communicationDocuments = {
+  prescription: 'الوصفة الطبية',
+  exams: 'طلبات الفحوص ونتائجها المعتمدة',
+  treatment_plan: 'الخطة العلاجية',
+  receipt: 'وصل الدفع',
+} satisfies Record<CommunicationDocumentType, string>;
+
+function CommunicationSettings({ actions: a }: { actions: Actions }) {
+  const path = 'communication-settings';
+  const { value, error, loading } = useLoad<ClinicCommunicationSettings>(a.api, path);
+  const [selection, setSelection] = useState<string[]>();
+  const [saved, setSaved] = useState(false);
+  const documentTypes = selection ?? value?.documentTypes ?? [];
+  return (
+    <>
+      <p>حدّد الوثائق التي تريد إتاحتها للمشاركة مع المريض في هذه العيادة.</p>
+      <small>سيُحدّد أسلوب الإرسال لاحقاً.</small>
+      <ErrorBox message={error} />
+      {loading && <p role="status">جارٍ تحميل إعدادات التواصل…</p>}
+      {value && (
+        <form
+          className="form"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void a.run(async () => {
+              const result = await a.api<ClinicCommunicationSettings>(
+                path,
+                { documentTypes },
+                'PATCH',
+              );
+              setSelection(result.documentTypes);
+              setSaved(true);
+            });
+          }}
+        >
+          <fieldset disabled={a.busy}>
+            <legend>الوثائق المتاحة للمشاركة</legend>
+            <div className="clinic-form-grid">
+              {Object.entries(communicationDocuments).map(([type, label]) => (
+                <label className="clinic-check" key={type}>
+                  <input
+                    type="checkbox"
+                    checked={documentTypes.includes(type)}
+                    onChange={(event) => {
+                      setSelection(
+                        event.target.checked
+                          ? [...documentTypes, type]
+                          : documentTypes.filter((item) => item !== type),
+                      );
+                      setSaved(false);
+                    }}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <button type="submit" className="button primary" disabled={a.busy || !selection || saved}>
+            حفظ إعدادات التواصل
+          </button>
+          {saved && (
+            <p role="status" className="notice success">
+              تم حفظ إعدادات التواصل.
+            </p>
+          )}
+        </form>
+      )}
+    </>
   );
 }
 
