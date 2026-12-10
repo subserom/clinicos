@@ -218,7 +218,22 @@ export class ClinicalService {
   }
   async patientSearch(req: Request, org: string, branch: string, query: unknown) {
     await this.scope(req, org, branch, 'queue.manage');
-    const q = parse(c.searchSchema, query);
+    const q = parse(c.bookingPatientSearchSchema, query);
+    if (q.phone) {
+      const localMobile = /^(?:0|(?:00)?964)(7\d{9})$/.exec(q.phone)?.[1];
+      const numbers = localMobile
+        ? ['0' + localMobile, '964' + localMobile, '00964' + localMobile]
+        : [q.phone];
+      return this.db.$queryRaw<{ id: string; name: string; fileNumber: number }[]>`
+        SELECT id, name, "fileNumber"
+        FROM "Patient"
+        WHERE "organizationId" = ${org}::uuid AND "branchId" = ${branch}::uuid
+          AND regexp_replace(translate(phone, '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹', '01234567890123456789'),
+            '[[:space:]()+.\\-]', '', 'g') IN (${Prisma.join(numbers)})
+        ORDER BY "fileNumber" DESC
+        LIMIT 50
+      `;
+    }
     return this.db.patient.findMany({
       where: {
         branchId: branch,
@@ -232,6 +247,24 @@ export class ClinicalService {
       orderBy: { fileNumber: 'desc' },
       take: 50,
     });
+  }
+  async patientExamResults(req: Request, org: string, branch: string, patientId: string) {
+    const actor = await this.scope(req, org, branch, 'clinical.manage');
+    await this.patientIn(this.db, branch, patientId);
+    const canReadRestricted = actor.member.role.permissions.includes('clinical.mental.read');
+    return this.db.$queryRaw`
+      SELECT r.id, r."visitId", o.kind, o.title, r."createdAt", r.text, r."numericValue",
+        r.unit, (r."attachmentId" IS NOT NULL) AS "hasAttachment"
+      FROM "ClinicalOrder" o
+      JOIN "ClinicalOrderResult" r ON r."orderId" = o.id
+        AND r."organizationId" = o."organizationId" AND r."branchId" = o."branchId"
+        AND r."patientId" = o."patientId" AND r."visitId" = o."visitId"
+      JOIN "Visit" v ON v.id = o."visitId" AND v."organizationId" = o."organizationId"
+        AND v."branchId" = o."branchId" AND v."patientId" = o."patientId"
+      WHERE o."organizationId" = ${org}::uuid AND o."branchId" = ${branch}::uuid
+        AND o."patientId" = ${patientId}::uuid AND (${canReadRestricted} OR NOT v."mentalHealth")
+      ORDER BY r."createdAt" DESC, r.id DESC
+    `;
   }
   async savePatient(req: Request, org: string, branch: string, body: unknown, id?: string) {
     const actor = await this.scope(req, org, branch, 'patients.manage');
@@ -497,9 +530,11 @@ export class ClinicalService {
       (row) =>
         (!q.entry || row.id === q.entry) &&
         (!q.status ||
-          (q.status === 'called'
-            ? row.status === 'arrived' && !!row.calledAt
-            : row.status === q.status && (q.status !== 'arrived' || !row.calledAt))) &&
+          (q.status === 'present'
+            ? row.status === 'arrived' || row.status === 'in_progress'
+            : q.status === 'called'
+              ? row.status === 'arrived' && !!row.calledAt
+              : row.status === q.status && (q.status !== 'arrived' || !row.calledAt))) &&
         (!needle ||
           row.patient.name.toLocaleLowerCase().includes(needle) ||
           row.patient.phone.includes(needle) ||

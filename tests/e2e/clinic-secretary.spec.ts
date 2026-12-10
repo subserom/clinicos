@@ -30,6 +30,7 @@ test('clinic settings invite a secretary to the selected clinic and preserve rec
   const db = database();
   let sibling: string;
   try {
+    await db.organization.update({ where: { id: org }, data: { clinicMode: 'separate' } });
     sibling = (
       await db.branch.create({ data: { organizationId: org, name: 'عيادة ثانية غير مخوّلة' } })
     ).id;
@@ -41,8 +42,9 @@ test('clinic settings invite a secretary to the selected clinic and preserve rec
   if (await menu.isVisible()) await menu.click();
   await page
     .locator('.clinic-sidebar')
-    .getByRole('button', { name: 'الإعدادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
     .click();
+  await page.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
   const form = page.getByRole('region', { name: 'إضافة سكرتير', exact: true });
   await expect(form).toBeVisible();
   await expect(
@@ -102,12 +104,17 @@ test('clinic settings invite a secretary to the selected clinic and preserve rec
     await staff.getByLabel('رمز الدعوة', { exact: true }).fill(token);
     await staff.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
     const chooser = staff.getByRole('heading', { name: 'اختيار العيادة', exact: true });
-    await expect(chooser.or(staff.locator('.clinic-main'))).toBeVisible();
-    if (await chooser.isVisible())
-      await staff.getByRole('link', { name: 'فتح العيادة', exact: true }).click();
+    const schedule = staff.getByRole('heading', { name: 'جدول المراجعين', level: 1, exact: true });
+    await expect(schedule).toBeVisible();
+    await expect(chooser).toHaveCount(0);
+    await staff.goto('/clinic?choose=1');
+    await expect(schedule).toBeVisible();
+    await expect(chooser).toHaveCount(0);
     const staffMenu = staff.getByRole('button', { name: 'فتح القائمة', exact: true });
     if (await staffMenu.isVisible()) await staffMenu.click();
-    await expect(staff.locator('.clinic-sidebar')).toContainText('مساحة السكرتير');
+    await expect(staff.locator('.clinic-sidebar-name')).toHaveText('عيادة السكرتير المسموحة');
+    const switchClinic = staff.locator('.clinic-sidebar a[href="/clinic?choose=1"]');
+    await expect(switchClinic).toHaveCount(0);
     const me = await (await staff.request.get('/api/auth/me')).json(),
       workspace = me.workspaces.find((w: any) => w.id === org);
     expect(workspace.roleKey).toBe('receptionist');
@@ -133,6 +140,35 @@ test('clinic settings invite a secretary to the selected clinic and preserve rec
     ).toBe(403);
     await expect(staff.getByRole('button', { name: 'جدول المراجعين', exact: true })).toBeVisible();
     await expect(staff.getByRole('button', { name: 'مساحة العمل', exact: true })).toHaveCount(0);
+    await staff.goto(`/clinic?org=${org}&branch=${sibling}`);
+    await expect(staff.getByRole('heading', { name: 'ما عندك صلاحية لهذا الموقع' })).toBeVisible();
+    await staff.getByRole('link', { name: 'العودة إلى عيادتك' }).click();
+    await expect(schedule).toBeVisible();
+
+    const { organizations } = await (await page.request.get('/api/clinic-sites')).json();
+    const organization = organizations.find((item: any) => item.id === org);
+    const member = organization.staff.find((item: any) => item.username === username);
+    const grant = await page.request.patch(`/api/clinic-sites/${org}/grants`, {
+      headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+      data: {
+        version: organization.version,
+        grants: [{ memberId: member.id, branchIds: [branch, sibling] }],
+      },
+    });
+    expect(grant.ok()).toBe(true);
+    await staff.goto('/clinic');
+    await expect(chooser).toBeVisible();
+    const clinicCards = staff.locator('.portfolio-sites .clinic-card');
+    await expect(clinicCards).toHaveCount(2);
+    await clinicCards
+      .filter({ has: staff.getByRole('heading', { name: 'عيادة ثانية غير مخوّلة', exact: true }) })
+      .getByRole('link', { name: 'فتح العيادة', exact: true })
+      .click();
+    await expect(schedule).toBeVisible();
+    if (await staffMenu.isVisible()) await staffMenu.click();
+    await expect(switchClinic).toBeVisible();
+    await switchClinic.click();
+    await expect(chooser).toBeVisible();
   } finally {
     await context.close();
   }

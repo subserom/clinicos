@@ -47,7 +47,7 @@ async function settings(page: Page) {
   if (await menu.isVisible()) await menu.click();
   await page
     .locator('.clinic-sidebar')
-    .getByRole('button', { name: 'الإعدادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
     .click();
 }
 test('first comprehensive clinic opens the work area immediately and bypasses selection after another login', async ({
@@ -73,6 +73,7 @@ test('first comprehensive clinic opens the work area immediately and bypasses se
   await expect(page.getByRole('link', { name: 'اختيار عيادة أخرى', exact: true })).toHaveCount(0);
   const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
   if (await menu.isVisible()) await menu.click();
+  await page.locator('.workspace-sidebar-account > summary').click();
   await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(d.username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(d.password);
@@ -160,6 +161,7 @@ test('separate mode keeps its chooser with a single clinic, adds another last, a
       expect(
         await navigation.evaluate((nav) => nav.scrollHeight - nav.clientHeight),
       ).toBeGreaterThan(0);
+      await navigation.locator('.workspace-sidebar-account > summary').click();
       await logout.scrollIntoViewIfNeeded();
       await expect(logout).toBeInViewport();
       expect(await navigation.evaluate((nav) => nav.scrollTop)).toBeGreaterThan(0);
@@ -242,6 +244,7 @@ test('owner previews split from clinic settings and keeps historic patient, visi
   }
   await page.goto('/clinic');
   await settings(page);
+  await page.getByRole('tab', { name: 'إدارة العيادات', exact: true }).click();
   await page.getByRole('button', { name: 'فصل العيادات', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('الافتراضي: الاحتفاظ بكل السجلات الحالية ضمن موقع واحد');
@@ -418,8 +421,10 @@ test('portfolio shows live appointments, finances, comparisons and assignments i
     await scoped.addCookies([{ name: 'clinicos_session', value: staffCookie, url: baseURL! }]);
     const staffPage = await scoped.newPage();
     await staffPage.goto('/clinic');
-    await expect(staffPage.locator('.portfolio-sites .clinic-card')).toHaveCount(1);
-    await expect(staffPage.locator('.portfolio-sites .clinic-card')).toContainText('الناصرية');
+    await expect(
+      staffPage.getByRole('heading', { name: 'جدول المراجعين', level: 1 }),
+    ).toBeVisible();
+    await expect(staffPage.locator('.clinic-site-heading')).toContainText('الناصرية');
     await staffPage.goto(`/clinic?org=${owner.org}&branch=${second}`);
     await expect(
       staffPage.getByRole('heading', { name: 'ما عندك صلاحية لهذا الموقع' }),

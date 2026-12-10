@@ -261,6 +261,7 @@ test('v1 complete synthetic clinic journey, scoped files, late result, receipts,
     await expect(page.getByText('نتيجة V1 بعد إكمال الزيارة', { exact: true })).toBeVisible();
     const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
     if (await menu.isVisible()) await menu.click();
+    await page.locator('.workspace-sidebar-account > summary').click();
     await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
     await expect(page.getByLabel('اسم المستخدم', { exact: true })).toBeVisible();
     expect((await page.request.get(root + '/' + url + '/orders')).status()).toBe(401);

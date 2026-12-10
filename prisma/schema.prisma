@@ -987,6 +987,8 @@ model ClinicalOrderResult {
  orderId String @db.Uuid
  attachmentId String? @db.Uuid
  text String
+ numericValue Float?
+ unit String?
  comment String @default("")
  actorId String @db.Uuid
  actorName String

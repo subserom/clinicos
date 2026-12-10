@@ -11,9 +11,7 @@ import {
   Check,
   ChevronDown,
   ClipboardList,
-  Globe,
   LayoutDashboard,
-  LogOut,
   Menu,
   Plus,
   Settings,
@@ -341,12 +339,6 @@ export default function Application({
       )}
     </>
   );
-  const languageButton = (
-    <button className="language" onClick={() => setLocale(locale === 'ar' ? 'en' : 'ar')}>
-      <Globe size={17} />
-      {t('language')}
-    </button>
-  );
   const Arrow = locale === 'ar' ? ArrowUpLeft : ArrowUpRight;
   const acceptForm = (
     <form
@@ -418,6 +410,13 @@ export default function Application({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`sidebar ${mobile ? 'open' : ''}`}
+        account={{
+          name: identity.user.name,
+          language: locale,
+          onLanguageChange: setLocale,
+          onLoggedOut: () => setIdentity(null),
+          logoutDisabled: busy,
+        }}
         identity={
           workspace?.branches.find((site) => site.id === branch)?.name ||
           workspace?.name ||
@@ -483,18 +482,6 @@ export default function Application({
             </select>
           </label>
         </div>
-        <button
-          aria-label={t('logout')}
-          title={t('logout')}
-          onClick={() =>
-            void perform(async () => {
-              await api('auth/logout', {});
-              setIdentity(null);
-            }, false)
-          }
-        >
-          <LogOut size={18} /> {t('logout')}
-        </button>
       </WorkspaceSidebar>
       <div className="main-column">
         <WorkspaceHeading>
@@ -511,10 +498,6 @@ export default function Application({
               <strong>{workspace?.name || t('workspace')}</strong>
               <small>{workspace?.branches.find((b) => b.id === branch)?.address}</small>
             </div>
-          </div>
-          <div className="topbar-actions">
-            {languageButton}
-            <span className="avatar small">{identity.user.name.slice(0, 1)}</span>
           </div>
         </WorkspaceHeading>
         <main className="content workspace-content">

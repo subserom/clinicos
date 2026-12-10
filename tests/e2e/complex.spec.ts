@@ -140,7 +140,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
   await dialog.getByLabel('الكمية', { exact: true }).fill('4');
   await save(page);
   await expect(page.getByRole('row').filter({ hasText: 'قفازات تجريبية' })).toHaveCount(2);
-  await nav(page, 'الإعدادات');
+  await nav(page, 'إعدادات المجمع');
   await page.getByRole('button', { name: 'تعديل وحفظ الإعدادات', exact: true }).click();
   await dialog.getByLabel('اسم المجمع', { exact: true }).fill('مجمع الرافدين — تجربة محفوظة');
   await dialog.getByLabel('الغرف', { exact: true }).fill('١،٢،٣ والمختبر');
@@ -193,7 +193,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
       'الحسابات',
       'المخزون والمشتريات',
       'سجل النشاط',
-      'الإعدادات',
+      'إعدادات المجمع',
     ]) {
       await nav(page, label);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
@@ -209,7 +209,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
       });
     }
   }
-  await nav(page, 'الإعدادات');
+  await nav(page, 'إعدادات المجمع');
   await page.getByRole('tab', { name: 'المظهر', exact: true }).click();
   const controls = page.locator('.cx-panel');
   await controls.getByRole('button', { name: 'الوضع الداكن', exact: true }).click();

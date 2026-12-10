@@ -15,7 +15,6 @@ import {
   Package,
   History,
   Settings,
-  LogOut,
   Menu,
   X,
   Plus,
@@ -44,6 +43,7 @@ import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 import { SystemIcon } from '../components/ui/system-icon';
 import ThemeSwitch from '../components/ui/theme';
 import PasswordChange from '../components/ui/password-change';
+import SettingsTabs from '../components/ui/settings-tabs';
 import DataExport from '../components/ui/data-export';
 import { EntryDialog, Empty, api, money, date, number } from '../systems/components/shared';
 import './workspace.css';
@@ -57,7 +57,7 @@ const navigation = [
   ['accounts', 'الحسابات', Wallet, 'finance.manage'],
   ['inventory', 'المخزون والمشتريات', Package, 'stock'],
   ['activity', 'سجل النشاط', History, 'audit.view'],
-  ['settings', 'الإعدادات', Settings, 'account.settings'],
+  ['settings', 'إعدادات المجمع', Settings, 'account.settings'],
 ] as const;
 const statuses: Record<string, string> = {
   arrived: 'بانتظار الدخول',
@@ -331,6 +331,7 @@ export default function ComplexWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`cx-sidebar ${mobile ? 'open' : ''}`}
+        account={{ name: identity.user.name, logoutDisabled: busy }}
         identity={data.organization.name}
         label="تنقل المجمع"
         brand={
@@ -355,28 +356,13 @@ export default function ComplexWorkspace({
           <button
             key={key}
             aria-current={active === key ? 'page' : undefined}
+            title={label}
             onClick={() => go(key)}
           >
             <Icon size={22} />
             {label}
           </button>
         ))}
-        <button
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            try {
-              await api('/api/auth/logout', {});
-              location.assign('/');
-            } catch (e) {
-              setError((e as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          <LogOut size={20} />
-          تسجيل الخروج
-        </button>
       </WorkspaceSidebar>
       <main className="cx-main workspace-content">
         <header className="cx-heading workspace-section-heading">
@@ -1111,65 +1097,98 @@ export default function ComplexWorkspace({
           </section>
         )}
         {active === 'settings' && (
-          <>
-            <Tabs
-              values={
-                can('settings.manage')
-                  ? [
-                      'بيانات المجمع',
-                      'الغرف والدوام',
-                      'قواعد الدور',
-                      'المظهر',
-                      'الحساب والأمان',
-                      ...(data.owner ? ['تصدير البيانات'] : []),
-                    ]
-                  : ['الحساب والأمان']
-              }
-              value={tab || (can('settings.manage') ? 'بيانات المجمع' : 'الحساب والأمان')}
-              set={setTab}
-            />
-            <section className="cx-panel">
-              {!can('settings.manage') ? (
-                <PasswordChange />
-              ) : tab === 'المظهر' ? (
-                <>
-                  <h2>معاينة المظهر</h2>
-                  <p>نفس التفضيل المستخدم في الشريط العلوي، ويُحفظ بعد التحديث.</p>
-                  <ThemeSwitch label="مظهر المجمع" />
-                  <div className="cx-doctor">
-                    <h3>بطاقة معاينة</h3>
-                    <p>مثال للنص والحقول والبطاقات بالمظهر المختار.</p>
-                    <button className="cx-button">إجراء رئيسي</button>
-                  </div>
-                </>
-              ) : tab === 'تصدير البيانات' && data.owner ? (
-                <DataExport organizationId={organizationId} />
-              ) : tab === 'الحساب والأمان' ? (
-                <PasswordChange />
-              ) : (
-                <>
-                  <h2>{tab || 'بيانات المجمع'}</h2>
-                  <p>
-                    {tab === 'الغرف والدوام'
-                      ? data.profile?.rooms || 'لم تُحدد الغرف بعد'
-                      : tab === 'قواعد الدور'
-                        ? data.profile?.queueNote ||
-                          'تسلسل يومي مستقل لكل وجهة؛ الإضافة تكون بحالة وصل.'
-                        : data.organization.name}
-                  </p>
-                  {tab === 'الغرف والدوام' && <p>{data.profile?.hours || 'الدوام غير محدد'}</p>}
-                  <button className="cx-button" onClick={() => action('profile')}>
-                    تعديل وحفظ الإعدادات
-                  </button>
-                  {tab === 'الغرف والدوام' && (
-                    <p className="cx-help">
-                      عيّن الغرفة والدوام لكل طبيب من صفحة الأطباء والعيادات.
-                    </p>
-                  )}
-                </>
-              )}
-            </section>
-          </>
+          <SettingsTabs
+            label="تبويبات إعدادات المجمع"
+            tabs={[
+              ...(can('settings.manage')
+                ? [
+                    {
+                      id: 'profile',
+                      label: 'بيانات المجمع',
+                      content: (
+                        <section className="cx-panel">
+                          <h2>بيانات المجمع</h2>
+                          <p>{data.organization.name}</p>
+                          <button className="cx-button" onClick={() => action('profile')}>
+                            تعديل وحفظ الإعدادات
+                          </button>
+                        </section>
+                      ),
+                    },
+                    {
+                      id: 'hours',
+                      label: 'الغرف والدوام',
+                      content: (
+                        <section className="cx-panel">
+                          <h2>الغرف والدوام</h2>
+                          <p>{data.profile?.rooms || 'لم تُحدد الغرف بعد'}</p>
+                          <p>{data.profile?.hours || 'الدوام غير محدد'}</p>
+                          <button className="cx-button" onClick={() => action('profile')}>
+                            تعديل وحفظ الإعدادات
+                          </button>
+                          <p className="cx-help">
+                            عيّن الغرفة والدوام لكل طبيب من صفحة الأطباء والعيادات.
+                          </p>
+                        </section>
+                      ),
+                    },
+                    {
+                      id: 'queue',
+                      label: 'قواعد الدور',
+                      content: (
+                        <section className="cx-panel">
+                          <h2>قواعد الدور</h2>
+                          <p>
+                            {data.profile?.queueNote ||
+                              'تسلسل يومي مستقل لكل وجهة؛ الإضافة تكون بحالة وصل.'}
+                          </p>
+                          <button className="cx-button" onClick={() => action('profile')}>
+                            تعديل وحفظ الإعدادات
+                          </button>
+                        </section>
+                      ),
+                    },
+                    {
+                      id: 'appearance',
+                      label: 'المظهر',
+                      content: (
+                        <section className="cx-panel">
+                          <h2>معاينة المظهر</h2>
+                          <p>نفس التفضيل المستخدم في الشريط العلوي، ويُحفظ بعد التحديث.</p>
+                          <ThemeSwitch label="مظهر المجمع" />
+                          <div className="cx-doctor">
+                            <h3>بطاقة معاينة</h3>
+                            <p>مثال للنص والحقول والبطاقات بالمظهر المختار.</p>
+                            <button className="cx-button">إجراء رئيسي</button>
+                          </div>
+                        </section>
+                      ),
+                    },
+                  ]
+                : []),
+              {
+                id: 'notifications',
+                label: 'الإشعارات',
+                content: (
+                  <section className="cx-panel">
+                    <h2>إعدادات الإشعارات</h2>
+                    <p>لا توجد إعدادات إشعارات لهذا النظام حالياً.</p>
+                  </section>
+                ),
+              },
+              { id: 'contact', label: 'التواصل', content: null },
+              { id: 'security', label: 'الحساب والأمان', content: <PasswordChange /> },
+              ...(data.owner
+                ? [
+                    {
+                      id: 'export',
+                      label: 'تصدير البيانات',
+                      content: <DataExport organizationId={organizationId} />,
+                    },
+                  ]
+                : []),
+            ]}
+          />
         )}
       </main>
       {modal === 'person' && (

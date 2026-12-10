@@ -97,7 +97,16 @@ export const scheduleQuerySchema = z.object({
   day: daySchema.optional(),
   q: z.string().trim().max(120).default(''),
   status: z
-    .enum(['booked', 'arrived', 'called', 'in_progress', 'completed', 'cancelled', 'no_show'])
+    .enum([
+      'booked',
+      'arrived',
+      'called',
+      'present',
+      'in_progress',
+      'completed',
+      'cancelled',
+      'no_show',
+    ])
     .optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
   throughPage: z.literal('1').optional(),
@@ -190,3 +199,15 @@ export const searchSchema = z.object({
   status: z.enum(['draft', 'completed']).optional(),
   page: z.coerce.number().int().min(1).max(10000).default(1),
 });
+export const bookingPatientSearchSchema = searchSchema.extend({
+  phone: z
+    .string()
+    .regex(/^\d{7,15}$/)
+    .optional(),
+});
+
+export function bookingPhoneDigits(value: string) {
+  return value
+    .replace(/[٠-٩۰-۹]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹'.indexOf(digit) % 10))
+    .replace(/[\s()+.\-]/g, '');
+}

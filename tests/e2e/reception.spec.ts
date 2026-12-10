@@ -44,15 +44,14 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   ).toBeVisible();
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
-  await expect(page.locator('.clinic-sidebar nav button')).toHaveText([
+  await expect(page.locator('.clinic-sidebar nav > button')).toHaveText([
     'نظرة عامة',
     'مساحة العمل',
     'المرضى',
     'جدول المراجعين',
     'الحسابات',
     'التقارير',
-    'الإعدادات',
-    'تسجيل الخروج',
+    'إعدادات العيادات',
   ]);
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'إغلاق القائمة', exact: true }).click();
@@ -249,6 +248,23 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await booking.getByRole('button', { name: 'مريض جديد', exact: true }).click();
   for (const theme of ['light', 'dark', 'glass', 'glass-dark'] as const) {
     await setTheme(page, theme);
+    const root = page.locator('html');
+    await expect(root).toHaveCSS('overscroll-behavior-y', 'none');
+    await expect(page.locator('body')).toHaveCSS('overscroll-behavior-y', 'none');
+    if (theme.startsWith('glass')) {
+      await expect(root).toHaveCSS('background-attachment', /^fixed(?:, fixed)*$/);
+      await expect(page.locator('body')).toHaveCSS('background-image', 'none');
+    }
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const top = await page
+      .locator('.global-theme')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    await page.evaluate(() => window.scrollTo(0, 150));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+    const scrolledTop = await page
+      .locator('.global-theme')
+      .evaluate((el) => el.getBoundingClientRect().top);
+    expect(Math.abs(scrolledTop - top)).toBeLessThanOrEqual(2);
     await page.evaluate(() => window.scrollTo(0, 0));
     await page.screenshot({ path: info.outputPath('schedule-' + theme + '.png'), fullPage: true });
     await page.reload();

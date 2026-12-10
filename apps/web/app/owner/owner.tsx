@@ -7,8 +7,6 @@ import {
   CreditCard,
   History,
   Settings,
-  UserRound,
-  LogOut,
   Plus,
   X,
   Layers,
@@ -581,14 +579,6 @@ export default function Owner({ name }: { name: string }) {
     setSystem('');
     setError('');
   };
-  const logout = async () => {
-    await fetch('/api/auth/logout', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-      body: '{}',
-    });
-    location.assign('/');
-  };
   const close = () => setModal('');
   return (
     <div className="admin-shell unified-workspace">
@@ -602,6 +592,14 @@ export default function Owner({ name }: { name: string }) {
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`admin-side ${mobile ? 'open' : ''}`}
+        account={{
+          name,
+          onSettings: () => {
+            nav('settings');
+            setSettingsTab('security');
+          },
+          logoutDisabled: busy,
+        }}
         identity="إدارة المنصّة"
         label="إدارة المنصة"
         brand={
@@ -633,17 +631,6 @@ export default function Owner({ name }: { name: string }) {
             {label}
           </button>
         ))}
-        <button
-          onClick={() => {
-            nav('settings');
-            setSettingsTab('security');
-          }}
-        >
-          <UserRound /> مالك المنصّة
-        </button>
-        <button onClick={() => void logout()}>
-          <LogOut /> تسجيل الخروج
-        </button>
       </WorkspaceSidebar>
       <WorkspaceHeading>
         <button
@@ -656,7 +643,6 @@ export default function Owner({ name }: { name: string }) {
         </button>
         <div>
           <strong>إدارة المنصّة</strong>
-          <small>{name}</small>
         </div>
       </WorkspaceHeading>
       <main className="admin-main workspace-content">

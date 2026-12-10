@@ -5,6 +5,21 @@
   --workspace-frame-radius: 22px;
   --workspace-card-padding: 22px;
   --workspace-heading-size: 18px;
+  --workspace-button-height: 38px;
+}
+:root[data-theme='dark']:has(.unified-workspace) {
+  --bg: #101e2a;
+  --panel: #182a38;
+  --surface: #203746;
+  --surface-strong: #294957;
+  --ink: #e7f2f5;
+  --muted: #bacdd5;
+  --control-border: #8baab7;
+  --focus-ring: #7fdcda;
+  --green: #76cecc;
+  --green-hover: #9ae1df;
+  --border: #395662;
+  --on-primary: #102e36;
 }
 body .unified-workspace {
   background: var(--panel);
@@ -87,6 +102,100 @@ body .workspace-sidebar .workspace-sidebar-nav {
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--surface);
 }
+.workspace-sidebar-account {
+  flex-shrink: 0;
+  margin-block-start: auto;
+  padding-block-start: var(--space-8);
+  border-block-start: 1px solid var(--border);
+}
+.workspace-sidebar-account > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-12);
+  min-height: 46px;
+  padding: 11px 14px;
+  color: var(--ink);
+  border-radius: var(--radius-sm);
+  font-size: var(--type-small);
+  cursor: pointer;
+  list-style: none;
+}
+.workspace-sidebar-account > summary::-webkit-details-marker {
+  display: none;
+}
+.workspace-sidebar-account > summary:hover,
+.workspace-sidebar-account[open] > summary {
+  background: var(--surface);
+}
+.workspace-sidebar-account > summary svg {
+  flex: none;
+}
+.workspace-sidebar-account > summary bdi {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.workspace-sidebar-account-actions {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+  padding: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.workspace-sidebar-account-actions button {
+  min-height: 38px;
+  padding-inline: var(--space-8);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--green);
+  font-size: var(--type-caption);
+  text-align: start;
+}
+.workspace-sidebar-account-actions button:hover {
+  background: var(--surface);
+}
+.workspace-sidebar-account-actions button:disabled {
+  opacity: 0.6;
+}
+.workspace-sidebar-account-actions p {
+  color: var(--danger);
+  font-size: var(--type-caption);
+}
+.workspace-account-dialog {
+  max-width: 34rem;
+}
+.workspace-account-dialog header h1 {
+  font-size: var(--type-h2);
+}
+.workspace-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-8);
+  margin-block-end: var(--space-16);
+}
+.workspace-settings-tabs > button {
+  padding: var(--space-8) var(--space-12);
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--type-small);
+}
+.workspace-settings-tabs > button:hover {
+  background: var(--surface);
+}
+.workspace-settings-tabs > button[aria-selected='true'] {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--on-primary);
+  font-weight: 700;
+}
 body .workspace-sidebar-nav > :is(button, a) {
   box-sizing: border-box;
   display: flex;
@@ -97,6 +206,7 @@ body .workspace-sidebar-nav > :is(button, a) {
   margin: 0;
   padding: 11px 14px;
   border: 0;
+  border-inline-start: 2px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--ink);
@@ -113,13 +223,17 @@ body .workspace-sidebar-nav > :is(button, a) {
 body .workspace-sidebar-nav > :is(button, a):hover {
   background: var(--surface);
 }
+.workspace-sidebar-toggle {
+  display: none;
+}
 body
   .workspace-sidebar
   .workspace-sidebar-nav
   > :is(button, a):is(.active, .selected, [aria-current='page']) {
   background: var(--surface);
   font-weight: bold;
-  box-shadow: var(--shadow);
+  border-inline-start-color: var(--green);
+  box-shadow: none;
 }
 body .workspace-sidebar :is(button, a, select):focus-visible {
   outline: 2px solid var(--ink);
@@ -178,16 +292,58 @@ body .unified-workspace :is(.clinic-card, .ui-card, .cx-panel) > h2 {
 }
 body .unified-workspace :is(.cx-button, .ui-button, .button) {
   border-radius: var(--radius-sm);
+  min-height: var(--workspace-button-height);
 }
 body .unified-workspace :is(.cx-table, .table-wrap) {
   overflow-x: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--muted) var(--surface);
 }
+html[data-theme^='glass']
+  body
+  .unified-workspace
+  :is(.workbench-main, .workbench-patient, .workbench-queue, .cx-table, .table-wrap) {
+  background: var(--glass-solid);
+  box-shadow: none;
+  backdrop-filter: none;
+}
 body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-scrim) {
   display: none;
 }
 @media (min-width: 1150px) {
+  body:has(.unified-workspace .workspace-sidebar[data-compact='true']) {
+    --workspace-sidebar-width: 76px;
+    --workspace-sidebar-offset: calc(var(--workspace-sidebar-width) + 28px);
+  }
+  body .unified-workspace .workspace-sidebar[data-compact='true'] {
+    padding-inline: var(--space-8);
+  }
+  body .workspace-sidebar-toggle {
+    display: inline-grid;
+    place-self: center;
+    width: 36px;
+    min-height: 36px;
+  }
+  .workspace-sidebar[data-compact='true'] .workspace-sidebar-heading {
+    padding-block-end: var(--space-8);
+  }
+  body
+    .workspace-sidebar[data-compact='true']
+    :is(.workspace-sidebar-brand, .workspace-sidebar-nav > :is(button, a)) {
+    font-size: 0;
+    gap: 0;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  body
+    .workspace-sidebar[data-compact='true']
+    :is(.workspace-sidebar-name, summary bdi, summary svg:last-child) {
+    display: none;
+  }
+  body .workspace-sidebar[data-compact='true'] .workspace-sidebar-account > summary {
+    justify-content: center;
+    padding-inline: 0;
+  }
   body .unified-workspace .workspace-sidebar {
     visibility: visible;
     transform: none;

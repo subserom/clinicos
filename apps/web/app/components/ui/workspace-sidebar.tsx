@@ -1,5 +1,7 @@
 'use client';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { PanelRightClose, PanelRightOpen } from 'lucide-react';
+import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
 
 export default function WorkspaceSidebar({
   className,
@@ -8,6 +10,7 @@ export default function WorkspaceSidebar({
   close,
   onClose,
   label,
+  account,
   children,
 }: {
   className: string;
@@ -16,11 +19,29 @@ export default function WorkspaceSidebar({
   close?: ReactNode;
   onClose: () => void;
   label: string;
+  account: SidebarAccountProps;
   children: ReactNode;
 }) {
   const sidebar = useRef<HTMLElement>(null);
   const dismiss = useRef(onClose);
   const [modal, setModal] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const navigationId = useId();
+  const english = account.language === 'en';
+  const toggleLabel = compact
+    ? english
+      ? 'Expand navigation'
+      : 'توسيع القائمة'
+    : english
+      ? 'Collapse navigation'
+      : 'طيّ القائمة';
+  useEffect(() => {
+    setCompact(localStorage.getItem('clinicos_sidebar_compact') === 'true');
+  }, []);
+  function updateCompact(next: boolean) {
+    setCompact(next);
+    localStorage.setItem('clinicos_sidebar_compact', String(next));
+  }
   const open = Boolean(close);
   useEffect(() => {
     dismiss.current = onClose;
@@ -99,6 +120,7 @@ export default function WorkspaceSidebar({
     <aside
       ref={sidebar}
       className={`workspace-sidebar ${className}`}
+      data-compact={compact || undefined}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-label={modal ? label : undefined}
@@ -109,9 +131,31 @@ export default function WorkspaceSidebar({
         <b className="workspace-sidebar-name clinic-sidebar-name" title={identity}>
           {identity}
         </b>
+        <button
+          type="button"
+          className="icon-button workspace-sidebar-toggle"
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          aria-controls={navigationId}
+          aria-expanded={!compact}
+          onClick={() => updateCompact(!compact)}
+        >
+          {compact ? (
+            <PanelRightOpen size={18} aria-hidden="true" />
+          ) : (
+            <PanelRightClose size={18} aria-hidden="true" />
+          )}
+        </button>
       </header>
-      <nav className="workspace-sidebar-nav" aria-label={label}>
+      <nav id={navigationId} className="workspace-sidebar-nav" aria-label={label}>
         {children}
+        <SidebarAccount
+          {...account}
+          closeDrawer={onClose}
+          onOpen={() => {
+            if (compact && matchMedia('(min-width: 1150px)').matches) updateCompact(false);
+          }}
+        />
       </nav>
     </aside>
   );

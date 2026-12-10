@@ -1141,6 +1141,19 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   padding: 8px;
   border-radius: 9px;
 }
+.reception-phone-matches ul {
+  display: grid;
+  gap: var(--space-4);
+  max-block-size: 14rem;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.reception-phone-matches li {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
 .reception-form small {
   color: var(--muted);
   font-size: 12px;
@@ -1153,6 +1166,12 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 }
 .reception-filters .field {
   font-size: 12px;
+}
+.reception-filter-controls .reception-filters {
+  margin-block-end: var(--space-8);
+}
+.reception-filter-controls .reception-quick-filters {
+  margin-block: 0 var(--space-12);
 }
 .reception-filters :is(input, select) {
   padding: 8px;

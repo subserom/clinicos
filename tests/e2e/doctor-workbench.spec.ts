@@ -165,13 +165,26 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
   });
   await expect(active.getByRole('button', { name: 'إكمال الزيارة', exact: true })).toBeInViewport();
   if (info.project.name === 'desktop') {
-    expect(await form.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    const savedPosition = await form.evaluate((node) => node.scrollTop);
+    expect(savedPosition).toBeGreaterThan(0);
+    await zaidRow.locator('.workbench-queue-name').click();
+    await expect(
+      active.getByRole('heading', { name: 'الزيارة الحالية — زيد عادل حسن' }),
+    ).toBeVisible();
+    await pick('سامر عادل');
+    await expect.poll(() => form.evaluate((node) => node.scrollTop)).toBeCloseTo(savedPosition, -1);
     await expect(page.locator('.workbench-queue h2')).toBeInViewport();
     await expect(active.getByRole('heading', { name: 'ملف المريض', exact: true })).toBeInViewport();
+    await page.getByRole('button', { name: 'طيّ القائمة', exact: true }).click();
+    await page.screenshot({ path: info.outputPath('workbench-compact-dark.png'), fullPage: true });
+    await page.getByRole('button', { name: 'توسيع القائمة', exact: true }).click();
   }
   await setTheme(page, 'glass-dark');
+  await page.screenshot({ path: info.outputPath('workbench-glass-dark.png'), fullPage: true });
   await setTheme(page, 'glass');
+  await page.screenshot({ path: info.outputPath('workbench-glass.png'), fullPage: true });
   await setTheme(page, 'light');
+  await page.screenshot({ path: info.outputPath('workbench-light.png'), fullPage: true });
   await active.getByRole('button', { name: 'طلب فحص', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'طلب فحص — سامر عادل محمود' });
   await expect(dialog.getByLabel('البحث في دليل الفحوص')).toBeFocused();

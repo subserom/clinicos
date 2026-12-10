@@ -97,8 +97,10 @@ test('owner compares same-name clinics, exports linked data and opens a private 
   await expect(page.getByRole('heading', { name: 'المرضى', level: 1, exact: true })).toBeVisible();
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'فتح القائمة', exact: true }).click();
-  await page.getByRole('button', { name: 'الإعدادات', exact: true }).click();
+  await page.getByRole('button', { name: 'إعدادات العيادات', exact: true }).click();
+  await page.getByRole('tab', { name: 'الحساب والأمان', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'تغيير كلمة المرور', exact: true })).toBeVisible();
+  await page.getByRole('tab', { name: 'تصدير البيانات', exact: true }).click();
   const event = page.waitForEvent('download');
   await page.getByRole('button', { name: 'تنزيل ملف البيانات', exact: true }).click();
   const file = await event;

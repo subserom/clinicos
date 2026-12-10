@@ -37,6 +37,9 @@ test('developer entry follows runtime gate and opens metadata-only Platform Admi
   await expect(
     page.getByRole('heading', { name: 'نظرة عامة', level: 1, exact: true }),
   ).toBeVisible();
+  const drawer = page.locator('.workspace-drawer-toggle');
+  if (await drawer.isVisible()) await drawer.click();
+  await page.locator('.workspace-sidebar-account > summary').click();
   await page.getByRole('button', { name: 'تسجيل الخروج', exact: true }).click();
   await expect(page.getByRole('button', { name: 'دخول كمطوّر', exact: true })).toBeVisible();
   expect((await page.request.get('/api/auth/me')).status()).toBe(401);

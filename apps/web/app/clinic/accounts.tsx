@@ -33,6 +33,7 @@ export default function AccountsPanel({
   initialDay?: string;
 }) {
   const [entry, setEntry] = useState(initialEntry);
+  const [shiftDay, setShiftDay] = useState(baghdadDay);
   const [method, setMethod] = useState('all');
   const [page, setPage] = useState(1);
   const [tab, setTab] = useState(initialKind === 'expense_payment' ? 'expenses' : 'revenue'),
@@ -42,7 +43,7 @@ export default function AccountsPanel({
     [receipt, setReceipt] = useState<Payment | null>(null);
   const { value: data, error } = useLoad<Finance>(
     a.api,
-    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}${a.clinicOS ? '&method=' + method : ''}${
+    `finance?from=${from}&to=${to}&page=${page}&ledger=${tab}&shiftDay=${shiftDay}&method=${method}${
       entry && initialKind
         ? '&' + (initialKind === 'receipt' ? 'receiptId' : 'expenseId') + '=' + entry
         : ''
@@ -53,6 +54,40 @@ export default function AccountsPanel({
     expense = data?.expenses.find((e) => e.id === target);
   return (
     <>
+      <Panel title="ملخّص الوردية">
+        <Field
+          label="اليوم المحاسبي للوردية"
+          type="date"
+          max={baghdadDay()}
+          value={shiftDay}
+          onChange={(event) => setShiftDay(event.target.value || baghdadDay())}
+        />
+        <small>المقبوضات حسب تاريخ القبض في العيادة الحالية، بتوقيت بغداد.</small>
+        <div className="clinic-actions">
+          {(['cash', 'card', 'transfer'] as const).map((kind) => {
+            const amount =
+              data?.shift && (data.shift.find((row) => row.method === kind)?.amount ?? 0);
+            return (
+              <button
+                key={kind}
+                className="button secondary"
+                disabled={amount === undefined}
+                onClick={() => {
+                  setFrom(shiftDay);
+                  setTo(shiftDay);
+                  setMethod(kind);
+                  setTab('revenue');
+                  setEntry(undefined);
+                  setPage(1);
+                }}
+              >
+                {methods[kind]} · {amount === undefined ? '—' : money(amount)}
+              </button>
+            );
+          })}
+        </div>
+        <small>المبالغ المستردّة غير متاحة في سجل حسابات العيادة الحالي.</small>
+      </Panel>
       <div className="clinic-filters">
         <Field
           label="من تاريخ"
@@ -68,25 +103,23 @@ export default function AccountsPanel({
           value={to}
           onChange={(e) => setTo(e.target.value || baghdadDay())}
         />
-        {a.clinicOS && (
-          <label className="field">
-            <span>طريقة دفع الحسابات</span>
-            <select
-              aria-label="طريقة دفع الحسابات"
-              value={method}
-              onChange={(e) => {
-                setMethod(e.target.value);
-                setPage(1);
-              }}
-            >
-              {Object.entries(methods).map(([v, label]) => (
-                <option key={v} value={v}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="field">
+          <span>طريقة دفع الحسابات</span>
+          <select
+            aria-label="طريقة دفع الحسابات"
+            value={method}
+            onChange={(e) => {
+              setMethod(e.target.value);
+              setPage(1);
+            }}
+          >
+            {Object.entries(methods).map(([v, label]) => (
+              <option key={v} value={v}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
         <small>التدفق النقدي حسب تاريخ القبض والدفع، والأرصدة إجمالية مستقلة.</small>
       </div>
       {entry && (

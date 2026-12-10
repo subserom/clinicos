@@ -1,0 +1,111 @@
+import { expect, test } from '@playwright/test';
+import { randomUUID } from 'node:crypto';
+import { provisionTestClient } from './client-fixture';
+import { provisionSpecialist } from './specialist-fixture';
+
+const systems = [
+  ['ClinicOS', '/clinic', 'إعدادات العيادات', 'العيادة والدوام والأسعار', 'الفريق والدعوات'],
+  ['ClinicOS+', '/complex', 'إعدادات المجمع', 'بيانات المجمع', 'الغرف والدوام'],
+  ['PharmaOS', '/systems/PharmaOS', 'إعدادات الصيدلية', 'بيانات الجهة', 'الربط مع الأنظمة'],
+  [
+    'LabOS',
+    '/systems/LabOS?specialty=pathology',
+    'إعدادات المختبر',
+    'بيانات الجهة',
+    'إعدادات الاختصاص',
+  ],
+] as const;
+
+for (const [system, path, label, firstTab, otherTab] of systems) {
+  test(`${system} labels settings and switches between distinct settings panels`, async ({
+    page,
+    baseURL,
+  }) => {
+    if (system === 'PharmaOS' || system === 'LabOS') {
+      await provisionSpecialist(page.context(), baseURL!, system);
+    } else {
+      await provisionTestClient(page.context(), baseURL!, {
+        clientType: system === 'ClinicOS' ? 'doctor' : 'medical_complex',
+        name: 'مالك تجريبي',
+        username: 'settings-' + randomUUID(),
+        password: 'testpass',
+        organizationName: 'جهة تجريبية للتبويبات',
+        branchName: 'موقع تجريبي',
+      });
+    }
+    await page.goto(path);
+    const sidebar = page.locator('.workspace-sidebar');
+    if (page.viewportSize()!.width > 1149) {
+      const settings = sidebar.getByRole('button', { name: label, exact: true });
+      await expect(settings).toBeVisible();
+      const wide = (await sidebar.boundingBox())!.width;
+      const bar = page.locator('.global-theme');
+      const barWidth = (await bar.boundingBox())!.width;
+      await sidebar.getByRole('button', { name: 'طيّ القائمة', exact: true }).click();
+      await expect(sidebar).toHaveAttribute('data-compact', 'true');
+      expect((await sidebar.boundingBox())!.width).toBeLessThan(wide);
+      await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(barWidth);
+      await expect(settings).toBeVisible();
+      await page.reload();
+      await expect(sidebar).toHaveAttribute('data-compact', 'true');
+      await sidebar.getByRole('button', { name: 'توسيع القائمة', exact: true }).click();
+      await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
+    } else {
+      await expect(sidebar.locator('.workspace-sidebar-toggle')).toBeHidden();
+    }
+    if (page.viewportSize()!.width <= 1149) await page.locator('.workspace-drawer-toggle').click();
+    await page
+      .locator('.workspace-sidebar')
+      .getByRole('button', { name: label, exact: true })
+      .click();
+    await expect(page.getByRole('heading', { name: label, level: 1, exact: true })).toBeVisible();
+    await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
+    const tablist = page.getByRole('tablist', { name: 'تبويبات ' + label });
+    const initial = tablist.getByRole('tab', { name: firstTab, exact: true });
+    await expect(initial).toHaveAttribute('aria-selected', 'true');
+    const draft = page.getByLabel('اسم الطبيب', { exact: true });
+    if (system === 'ClinicOS') await draft.fill('طبيب تجريبي');
+    await tablist.getByRole('tab', { name: otherTab, exact: true }).click();
+    await expect(page.getByRole('tabpanel', { name: otherTab, exact: true })).toBeVisible();
+    await expect(page.getByRole('tabpanel', { name: firstTab, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('tabpanel')).toHaveCount(1);
+    await page.keyboard.press('Home');
+    await expect(initial).toBeFocused();
+    await expect(initial).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByRole('tabpanel', { name: firstTab, exact: true })).toBeVisible();
+    await tablist.getByRole('tab', { name: 'التواصل', exact: true }).click();
+    await expect(page.getByRole('tabpanel', { name: 'التواصل', exact: true })).toBeEmpty();
+    await tablist.getByRole('tab', { name: 'الإشعارات', exact: true }).click();
+    const notifications = page.getByRole('tabpanel', { name: 'الإشعارات', exact: true });
+    await expect(notifications.getByRole('heading', { name: 'إعدادات الإشعارات' })).toBeVisible();
+    if (system === 'ClinicOS') {
+      const me = await (await page.request.get('/api/auth/me')).json();
+      const org = me.workspaces[0];
+      const profileUrl = `/api/organizations/${org.id}/clinic/${org.branches[0].id}/profile`;
+      const readProfile = async () => {
+        const response = await page.request.get(profileUrl);
+        expect(response.ok()).toBe(true);
+        return response.json();
+      };
+      const original = await readProfile();
+      await notifications.getByLabel('تنبيه الانتظار بعد دقائق').fill('45');
+      await notifications.getByRole('button', { name: 'حفظ إعدادات الإشعارات' }).click();
+      await expect(notifications.getByRole('status')).toHaveText('تم حفظ إعدادات الإشعارات.');
+      expect(await readProfile()).toMatchObject({
+        waitingAlertMinutes: 45,
+        doctorName: original.doctorName,
+      });
+      await initial.click();
+      await expect(draft).toHaveValue('طبيب تجريبي');
+      await page.getByRole('button', { name: 'حفظ إعدادات العيادة' }).click();
+      await expect(page.getByText('تم حفظ إعدادات العيادة.')).toBeVisible();
+      expect(await readProfile()).toMatchObject({
+        waitingAlertMinutes: 45,
+        doctorName: 'طبيب تجريبي',
+      });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
+      false,
+    );
+  });
+}

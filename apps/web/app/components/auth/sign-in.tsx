@@ -1,7 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
-import { SystemIcon } from '../ui/system-icon';
 import { labLabels } from '../../../../../packages/contracts/src/platform';
 import AuthShell from './shell';
 import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
@@ -12,7 +11,6 @@ type Invitation = Login & { name: string; token: string; existing?: boolean };
 const copy = {
   ar: {
     title: 'تسجيل الدخول',
-    subtitle: 'ادخل إلى مساحة عمل عيادتك',
     username: 'اسم المستخدم',
     usernamePlaceholder: 'أدخل اسم المستخدم',
     password: 'كلمة المرور',
@@ -42,7 +40,6 @@ const copy = {
   },
   en: {
     title: 'Sign in',
-    subtitle: 'Enter your clinic workspace',
     username: 'Username',
     usernamePlaceholder: 'Enter your username',
     password: 'Password',
@@ -99,7 +96,6 @@ export default function SignIn({
   const [ready, setReady] = useState(false);
   useEffect(() => setReady(true), []);
   const selectedSystem: LoginSystem = system in loginCatalog ? (system as LoginSystem) : 'ClinicOS';
-  const systemCopy = loginCatalog[selectedSystem][locale];
   const t = copy[locale],
     [visible, setVisible] = useState(false),
     [busy, setBusy] = useState(false),
@@ -220,15 +216,12 @@ export default function SignIn({
         </div>
       )}
       <div className={styles.intro}>
-        <span className={styles.lockIcon} aria-hidden="true">
-          <SystemIcon system={system} />
-        </span>
         <h1>{invited ? t.invitationTitle : t.title}</h1>
-        {!invited && <h2 dir="ltr">{system}</h2>}
-        <p>{invited ? t.invitationDescription : systemCopy.subtitle}</p>
+        {invited && <p>{t.invitationDescription}</p>}
       </div>
       <form
         className={styles.form}
+        data-invited={invited}
         aria-label={invited ? t.invited : t.title}
         onSubmit={(event) => {
           event.preventDefault();

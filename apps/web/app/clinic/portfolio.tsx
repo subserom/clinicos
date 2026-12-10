@@ -1,27 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import {
-  Building2,
-  CalendarDays,
-  ChartNoAxesCombined,
-  Users,
-  Wallet,
-  Menu,
-  X,
-  CircleUser,
-  ChevronDown,
-} from 'lucide-react';
+import { Building2, CalendarDays, ChartNoAxesCombined, Users, Wallet, Menu, X } from 'lucide-react';
 import { SystemIcon } from '../components/ui/system-icon';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import PasswordChange from '../components/ui/password-change';
 import type { Identity } from '../../../../packages/contracts/src';
 import type { ClinicSection, SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
-import { ErrorBox } from './shared';
 import PortfolioSection from './portfolio-section';
 import { NotificationBell } from './notifications';
-import { clinicApi, clinicLink, siteLabel, type Translate } from './portfolio-api';
+import { clinicLink, siteLabel, type Translate } from './portfolio-api';
 import './clinic.css';
 import './portfolio.css';
 
@@ -45,7 +34,6 @@ export default function ClinicPortfolio({
   const [mobile, setMobile] = useState(false);
   const [section, setSection] = useState<ClinicSection | 'security'>('sites');
   const [last, setLast] = useState('');
-  const [logoutError, setLogoutError] = useState(false);
   useEffect(() => {
     setLanguage(localStorage.getItem('clinicos_language') === 'en' ? 'en' : 'ar');
     setLast(localStorage.getItem('clinicos:last-site:' + user.id) || '');
@@ -81,6 +69,16 @@ export default function ClinicPortfolio({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        account={{
+          name: user.name,
+          language,
+          onLanguageChange: setLanguage,
+          onSettings: () => {
+            setSection('security');
+            window.scrollTo(0, 0);
+          },
+          logoutTo: '/login',
+        }}
         identity={t('إدارة العيادات', 'Clinic management')}
         label={t('العيادات', 'Clinics')}
         brand={
@@ -106,6 +104,7 @@ export default function ClinicPortfolio({
             key={id}
             className={section === id ? 'active' : ''}
             aria-current={section === id ? 'page' : undefined}
+            title={t(ar, en)}
             onClick={() => {
               setSection(id);
               setMobile(false);
@@ -116,49 +115,6 @@ export default function ClinicPortfolio({
             {t(ar, en)}
           </button>
         ))}
-        <details className="portfolio-menu portfolio-account">
-          <summary title={user.name}>
-            <CircleUser size={18} />
-            <bdi>{user.name}</bdi>
-            <ChevronDown size={16} />
-          </summary>
-          <div className="clinic-card">
-            <button
-              className="text-button"
-              onClick={(event) => {
-                event.currentTarget.closest('details')?.removeAttribute('open');
-                setSection('security');
-                setMobile(false);
-                window.scrollTo(0, 0);
-              }}
-            >
-              {t('إعدادات الحساب', 'Account settings')}
-            </button>
-            <button
-              className="text-button"
-              onClick={(event) => {
-                event.currentTarget.closest('details')?.removeAttribute('open');
-                setLanguage(language === 'ar' ? 'en' : 'ar');
-                setMobile(false);
-              }}
-            >
-              {t('English', 'العربية')}
-            </button>
-            <button
-              className="text-button"
-              onClick={async () => {
-                try {
-                  await clinicApi('auth/logout', {});
-                  location.assign('/login');
-                } catch {
-                  setLogoutError(true);
-                }
-              }}
-            >
-              {t('تسجيل الخروج', 'Sign out')}
-            </button>
-          </div>
-        </details>
       </WorkspaceSidebar>
       <div className="clinic-main">
         <WorkspaceHeading>
@@ -198,9 +154,6 @@ export default function ClinicPortfolio({
               <h1>{titles ? t(titles.ar, titles.en) : t('إعدادات الحساب', 'Account settings')}</h1>
             </div>
           </div>
-          <ErrorBox
-            message={logoutError ? t('تعذّر تسجيل الخروج.', 'Sign-out failed.') : undefined}
-          />
           {section === 'security' ? (
             <PasswordChange locale={language} />
           ) : (

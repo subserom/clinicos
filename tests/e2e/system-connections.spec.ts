@@ -21,11 +21,13 @@ async function clinicNav(page: Page, label: string) {
   await page.locator('.clinic-sidebar').getByRole('button', { name: label, exact: true }).click();
 }
 async function pairUI(source: Page, target: Page) {
+  await target.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true }).click();
   await target.getByRole('button', { name: 'إنشاء رمز ربط مؤقت', exact: true }).click();
   const field = target.getByRole('textbox', { name: 'رمز الربط المؤقت', exact: true });
   await expect(field).toHaveValue(/^[a-f0-9]{64}$/);
   const code = await field.inputValue();
-  await clinicNav(source, 'الإعدادات');
+  await clinicNav(source, 'إعدادات العيادات');
+  await source.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true }).click();
   const panel = source.getByRole('region', { name: 'ربط الأنظمة', exact: true });
   await panel.getByRole('textbox', { name: 'رمز ربط الجهة المستقبلة', exact: true }).fill(code);
   await panel.getByRole('button', { name: 'معاينة الجهة', exact: true }).click();
@@ -111,6 +113,7 @@ test('ClinicOS pairs with LabOS, sends once after a lost reply, and receives an 
       lab = await ctx.newPage();
     lab.setDefaultTimeout(12000);
     await lab.goto('/systems/LabOS?specialty=pathology&view=settings');
+    await lab.getByRole('tab', { name: 'إعدادات الاختصاص', exact: true }).click();
     await lab.getByLabel('رمز الخدمة', { exact: true }).fill('LINKED_TEST');
     await lab.getByLabel('اسم الخدمة', { exact: true }).fill('فحص ربط صناعي');
     await lab.getByLabel('السعر الافتراضي (د.ع)', { exact: true }).fill('1000');

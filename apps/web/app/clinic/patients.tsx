@@ -2,6 +2,7 @@
 import { maxAttachmentBytes } from '../../../../packages/contracts/src/attachments';
 import { useState } from 'react';
 import RegistrationFields, { registrationValues } from './registration';
+import ExamComparison from './exam-comparison';
 import { Plus, Search, Paperclip } from 'lucide-react';
 import {
   type Actions,
@@ -251,6 +252,7 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
                   <Panel title="ملخّص الملف الطبي">
                     <HealthForm key={patient.id} patient={patient} actions={a} />
                   </Panel>
+                  <ExamComparison key={patient.id} patientId={patient.id} actions={a} />
                   <Panel title={day ? `زيارات ${date(day)}` : 'سجل الزيارات والوصفات'}>
                     {patient.visits
                       ?.filter((v) => !day || v.completedDay === day)

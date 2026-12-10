@@ -358,6 +358,13 @@ export function ExamResult({
         <article>
           <p>{date(result.createdAt)}</p>
           <p className="preserve-lines">{result.text}</p>
+          {result.numericValue != null && result.unit && (
+            <p>
+              <bdi>
+                {result.numericValue} {result.unit}
+              </bdi>
+            </p>
+          )}
           {result.comment && <p>تعليق الطبيب: {result.comment}</p>}
           {result.attachmentId && !value?.restricted && !attachment && (
             <button

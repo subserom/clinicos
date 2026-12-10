@@ -16,7 +16,6 @@ import {
   Microscope,
   FileText,
   Wallet,
-  LogOut,
   Menu,
   X,
   RefreshCw,
@@ -26,6 +25,7 @@ import { labLabels, type labSpecialties } from '../../../../packages/contracts/s
 import type { SpecialistData } from '../../../../packages/contracts/src/specialist';
 import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
+import SettingsTabs from '../components/ui/settings-tabs';
 import Pharmacy from './components/pharmacy';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
@@ -40,7 +40,7 @@ const pharmaNav = [
   ['purchases', 'المشتريات والموردون', Truck],
   ['customers', 'العملاء والديون', Users],
   ['reports', 'الحسابات والتقارير', ChartNoAxesCombined],
-  ['settings', 'الإعدادات', Settings],
+  ['settings', 'إعدادات الصيدلية', Settings],
 ] as const;
 const labNav = [
   ['overview', 'نظرة عامة', Home],
@@ -49,7 +49,7 @@ const labNav = [
   ['appointments', 'المواعيد', ClipboardList],
   ['results', 'النتائج والتقارير', FileText],
   ['accounts', 'الحسابات', Wallet],
-  ['settings', 'الإعدادات', Settings],
+  ['settings', 'إعدادات المختبر', Settings],
 ] as const;
 export default function SpecialistWorkspace({
   identity,
@@ -142,6 +142,7 @@ export default function SpecialistWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`special-sidebar ${mobile ? 'open' : ''}`}
+        account={{ name: identity.user.name, logoutDisabled: busy || operationPending }}
         identity={data.branch.name || data.organization.name}
         label={'تنقل ' + system}
         brand={
@@ -167,6 +168,7 @@ export default function SpecialistWorkspace({
             key={key}
             disabled={operationPending}
             aria-current={active === key ? 'page' : undefined}
+            title={label}
             onClick={() => go(key)}
           >
             <Icon size={21} />
@@ -174,28 +176,11 @@ export default function SpecialistWorkspace({
           </button>
         ))}
         {complexReturn && (
-          <a href={complexReturn}>
+          <a href={complexReturn} title="العودة إلى المجمع">
             <ArrowRight size={19} />
             العودة إلى المجمع
           </a>
         )}
-        <button
-          disabled={busy || operationPending}
-          onClick={async () => {
-            setBusy(true);
-            setError('');
-            try {
-              await api('/api/auth/logout', {});
-              location.assign('/');
-            } catch (e) {
-              setError((e as Error).message);
-              setBusy(false);
-            }
-          }}
-        >
-          <LogOut size={19} />
-          تسجيل الخروج
-        </button>
       </WorkspaceSidebar>
       <WorkspaceHeading>
         <button
@@ -304,20 +289,16 @@ export default function SpecialistWorkspace({
           </p>
         )}
         {active === 'settings' ? (
-          <>
-            <WorkspaceSettings data={data} identity={identity} can={can} refresh={refresh} />
-            {data.owner && (
-              <ConnectionSettings
-                org={data.organization.id}
-                branch={data.branch.id}
-                mode={system === 'PharmaOS' ? 'pharmacy' : 'lab'}
-                specialty={specialty}
-              />
-            )}
-            {system === 'LabOS' && specialty && can('settings.manage') && (
-              <LabSettings base={base} specialty={specialty} />
-            )}
-          </>
+          <WorkspaceSettings
+            key={base + ':' + (specialty ?? '')}
+            data={data}
+            identity={identity}
+            can={can}
+            refresh={refresh}
+            system={system}
+            specialty={specialty}
+            base={base}
+          />
         ) : system === 'PharmaOS' ? (
           <Pharmacy
             onPending={setOperationPending}
@@ -364,157 +345,202 @@ function WorkspaceSettings({
   identity,
   can,
   refresh,
+  system,
+  specialty,
+  base,
 }: {
   data: SpecialistData;
   identity: Identity;
   can: (p: string) => boolean;
   refresh: () => Promise<void>;
+  system: 'PharmaOS' | 'LabOS';
+  specialty?: (typeof labSpecialties)[number];
+  base: string;
 }) {
-  const [tab, setTab] = useState('organization'),
-    [busy, setBusy] = useState(false),
+  const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [success, setSuccess] = useState('');
   const workspace = identity.workspaces.find((w) => w.id === data.organization.id);
   return (
-    <>
-      <div className="tabs">
-        <button aria-pressed={tab === 'organization'} onClick={() => setTab('organization')}>
-          بيانات الجهة
-        </button>
-        <button aria-pressed={tab === 'permissions'} onClick={() => setTab('permissions')}>
-          الفريق والصلاحيات
-        </button>
-        <button aria-pressed={tab === 'security'} onClick={() => setTab('security')}>
-          حسابي والأمان
-        </button>
-      </div>
-      {tab === 'organization' && (
-        <section className="ui-card">
-          <h2>بيانات الجهة</h2>
-          <form
-            className="ui-form"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setBusy(true);
-              setError('');
-              setSuccess('');
-              const form = new FormData(e.currentTarget);
-              try {
-                await api(
-                  '/api/organizations/' + data.organization.id + '/settings',
-                  {
-                    name: form.get('name'),
-                    timezone: workspace?.timezone || 'Asia/Baghdad',
-                    currency: workspace?.currency || 'IQD',
-                    locale: workspace?.locale || 'ar',
-                  },
-                  'PATCH',
-                );
-                await refresh();
-                setSuccess('تم حفظ بيانات الجهة.');
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <label>
-              اسم الجهة
-              <input
-                name="name"
-                defaultValue={data.organization.name}
-                minLength={2}
-                maxLength={120}
-                required
-                disabled={!can('settings.manage') || busy}
-              />
-            </label>
-            <label>
-              الموقع
-              <input value={data.branch.name} readOnly />
-            </label>
-            <label>
-              المحافظة
-              <input value={data.organization.governorate || 'غير محددة'} readOnly />
-            </label>
-            <label>
-              رقم التواصل
-              <input value={data.organization.phone || 'غير محدد'} readOnly />
-            </label>
-            <label>
-              العملة
-              <input value="الدينار العراقي (د.ع)" readOnly />
-            </label>
-            <label>
-              التوقيت
-              <input value="بغداد — Asia/Baghdad" readOnly />
-            </label>
-            {can('settings.manage') && (
-              <button className="ui-button" disabled={busy}>
-                حفظ التغييرات
-              </button>
-            )}
-          </form>
-          <p className="special-help">
-            تعديل بيانات الاشتراك والمحافظة ورقم التواصل متاح لمالك المنصّة. اختيار المظهر محفوظ من
-            المبدّل أعلى الواجهة.
-          </p>
-          {error && (
-            <p className="ui-error" role="alert">
-              {error}
-            </p>
-          )}
-          {success && (
-            <p className="ui-success" role="status">
-              {success}
-            </p>
-          )}
-        </section>
-      )}
-      {tab === 'permissions' && (
-        <section className="ui-card">
-          <h2>صلاحيات حسابك</h2>
-          <p>
-            {identity.user.name} · {identity.user.username}
-          </p>
-          <div className="special-permissions">
-            {data.owner ? (
-              <span className="special-badge">مالك الجهة — جميع صلاحيات مساحته</span>
-            ) : (
-              data.permissions.map((p) => (
-                <span className="special-badge" key={p}>
-                  {permissionLabels[p] || p}
-                </span>
-              ))
-            )}
-          </div>
-          {!!data.specialties.length && (
-            <>
-              <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
+    <SettingsTabs
+      label={system === 'PharmaOS' ? 'تبويبات إعدادات الصيدلية' : 'تبويبات إعدادات المختبر'}
+      tabs={[
+        {
+          id: 'organization',
+          label: 'بيانات الجهة',
+          content: (
+            <section className="ui-card">
+              <h2>بيانات الجهة</h2>
+              <form
+                className="ui-form"
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  setBusy(true);
+                  setError('');
+                  setSuccess('');
+                  const form = new FormData(e.currentTarget);
+                  try {
+                    await api(
+                      '/api/organizations/' + data.organization.id + '/settings',
+                      {
+                        name: form.get('name'),
+                        timezone: workspace?.timezone || 'Asia/Baghdad',
+                        currency: workspace?.currency || 'IQD',
+                        locale: workspace?.locale || 'ar',
+                      },
+                      'PATCH',
+                    );
+                    await refresh();
+                    setSuccess('تم حفظ بيانات الجهة.');
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <label>
+                  اسم الجهة
+                  <input
+                    name="name"
+                    defaultValue={data.organization.name}
+                    minLength={2}
+                    maxLength={120}
+                    required
+                    disabled={!can('settings.manage') || busy}
+                  />
+                </label>
+                <label>
+                  الموقع
+                  <input value={data.branch.name} readOnly />
+                </label>
+                <label>
+                  المحافظة
+                  <input value={data.organization.governorate || 'غير محددة'} readOnly />
+                </label>
+                <label>
+                  رقم التواصل
+                  <input value={data.organization.phone || 'غير محدد'} readOnly />
+                </label>
+                <label>
+                  العملة
+                  <input value="الدينار العراقي (د.ع)" readOnly />
+                </label>
+                <label>
+                  التوقيت
+                  <input value="بغداد — Asia/Baghdad" readOnly />
+                </label>
+                {can('settings.manage') && (
+                  <button className="ui-button" disabled={busy}>
+                    حفظ التغييرات
+                  </button>
+                )}
+              </form>
+              <p className="special-help">
+                تعديل بيانات الاشتراك والمحافظة ورقم التواصل متاح لمالك المنصّة. اختيار المظهر محفوظ
+                من المبدّل أعلى الواجهة.
+              </p>
+              {error && (
+                <p className="ui-error" role="alert">
+                  {error}
+                </p>
+              )}
+              {success && (
+                <p className="ui-success" role="status">
+                  {success}
+                </p>
+              )}
+            </section>
+          ),
+        },
+        {
+          id: 'permissions',
+          label: 'الفريق والصلاحيات',
+          content: (
+            <section className="ui-card">
+              <h2>صلاحيات حسابك</h2>
+              <p>
+                {identity.user.name} · {identity.user.username}
+              </p>
               <div className="special-permissions">
-                {data.specialties.map((s) => (
-                  <span className="special-badge" key={s}>
-                    {labLabels[s as keyof typeof labLabels]}
-                  </span>
-                ))}
+                {data.owner ? (
+                  <span className="special-badge">مالك الجهة — جميع صلاحيات مساحته</span>
+                ) : (
+                  data.permissions.map((p) => (
+                    <span className="special-badge" key={p}>
+                      {permissionLabels[p] || p}
+                    </span>
+                  ))
+                )}
               </div>
-            </>
-          )}
-          {can('staff.manage') && (
-            <a className="ui-button secondary" href="/workspace">
-              إدارة الفريق والدعوات
-            </a>
-          )}
-          <p className="special-notice">
-            تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية مستقلة عن
-            إدخال النتائج.
-          </p>
-        </section>
-      )}
-      {tab === 'security' && <PasswordChange />}
-      {data.owner && <DataExport organizationId={data.organization.id} />}
-    </>
+              {!!data.specialties.length && (
+                <>
+                  <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
+                  <div className="special-permissions">
+                    {data.specialties.map((s) => (
+                      <span className="special-badge" key={s}>
+                        {labLabels[s as keyof typeof labLabels]}
+                      </span>
+                    ))}
+                  </div>
+                </>
+              )}
+              {can('staff.manage') && (
+                <a className="ui-button secondary" href="/workspace">
+                  إدارة الفريق والدعوات
+                </a>
+              )}
+              <p className="special-notice">
+                تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية مستقلة
+                عن إدخال النتائج.
+              </p>
+            </section>
+          ),
+        },
+        ...(system === 'LabOS' && specialty && can('settings.manage')
+          ? [
+              {
+                id: 'specialty',
+                label: 'إعدادات الاختصاص',
+                content: <LabSettings base={base} specialty={specialty} />,
+              },
+            ]
+          : []),
+        ...(data.owner
+          ? [
+              {
+                id: 'connections',
+                label: 'الربط مع الأنظمة',
+                content: (
+                  <ConnectionSettings
+                    org={data.organization.id}
+                    branch={data.branch.id}
+                    mode={system === 'PharmaOS' ? 'pharmacy' : 'lab'}
+                    specialty={specialty}
+                  />
+                ),
+              },
+              {
+                id: 'export',
+                label: 'تصدير البيانات',
+                content: <DataExport organizationId={data.organization.id} />,
+              },
+            ]
+          : []),
+        {
+          id: 'notifications',
+          label: 'الإشعارات',
+          content: (
+            <section className="ui-card">
+              <h2>إعدادات الإشعارات</h2>
+              <p>لا توجد إعدادات إشعارات لهذا النظام حالياً.</p>
+            </section>
+          ),
+        },
+        { id: 'contact', label: 'التواصل', content: null },
+        { id: 'security', label: 'حسابي والأمان', content: <PasswordChange /> },
+      ]}
+    />
   );
 }
 const permissionLabels: Record<string, string> = {

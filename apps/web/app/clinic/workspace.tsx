@@ -11,7 +11,6 @@ import {
   Wallet,
   ChartNoAxesCombined,
   Settings,
-  LogOut,
   Menu,
   X,
   ArrowRight,
@@ -39,7 +38,6 @@ import Intercom from './intercom';
 import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
-import PasswordChange from '../components/ui/password-change';
 import Overview from './overview';
 import VisitsPanel from './visit-list';
 import ReportsPanel from './reports/panel';
@@ -53,7 +51,7 @@ const sections = [
   { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', name: 'التقارير', icon: ChartNoAxesCombined, permission: 'reports.access' },
-  { id: 'settings', name: 'الإعدادات', icon: Settings, permission: 'account.settings' },
+  { id: 'settings', name: 'إعدادات العيادات', icon: Settings, permission: 'account.settings' },
 ] as const;
 export default function ClinicWorkspace({
   identity,
@@ -75,7 +73,6 @@ export default function ClinicWorkspace({
   selectedSite?: {
     organizationId: string;
     branchId: string;
-    mode: string | null;
     name: string;
     address: string;
   };
@@ -132,7 +129,6 @@ export default function ClinicWorkspace({
   }, [screen, org, branch]);
   useEffect(() => {
     document.documentElement.dir = 'rtl';
-    document.documentElement.lang = 'ar';
     setReady(true);
     const poll = setInterval(() => setTick((v) => v + 1), 15000);
     return () => {
@@ -217,7 +213,7 @@ export default function ClinicWorkspace({
   const registerFlush = useCallback((value: (() => Promise<unknown>) | null) => {
     flush.current = value;
   }, []);
-  const switchClinic = (portfolioAvailable || selectedSite?.mode === 'separate') && (
+  const switchClinic = (portfolioAvailable || complexReturn) && (
     <a
       className="clinic-nav-action"
       aria-label={complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
@@ -237,25 +233,6 @@ export default function ClinicWorkspace({
       <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
     </a>
   );
-  const logout = (
-    <button
-      onClick={() =>
-        void run(async () => {
-          await flush.current?.();
-          const response = await fetch('/api/auth/logout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
-            body: '{}',
-          });
-          if (!response.ok) throw Object.assign(new Error(), { status: response.status });
-          location.href = '/login';
-        })
-      }
-    >
-      <LogOut size={19} aria-hidden="true" />
-      تسجيل الخروج
-    </button>
-  );
   return (
     <div inert={!ready} className="clinic-shell unified-workspace" dir="rtl">
       {mobile && (
@@ -269,6 +246,12 @@ export default function ClinicWorkspace({
       <WorkspaceSidebar
         onClose={() => setMobile(false)}
         className={`clinic-sidebar ${mobile ? 'is-open' : ''}`}
+        account={{
+          name: identity.user.name,
+          beforeLogout: () => flush.current?.(),
+          logoutTo: '/login',
+          logoutDisabled: busy,
+        }}
         identity={clinicName}
         label="التنقل داخل العيادة"
         brand={
@@ -296,6 +279,8 @@ export default function ClinicWorkspace({
               disabled={!ready}
               key={s.id}
               className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
+              aria-current={(screen === 'visits' ? 'work' : screen) === s.id ? 'page' : undefined}
+              title={s.name}
               onClick={() => navigate(s.id)}
             >
               <s.icon size={19} />
@@ -303,7 +288,6 @@ export default function ClinicWorkspace({
             </button>
           ))}
         {switchClinic}
-        {logout}
       </WorkspaceSidebar>
       <div className="clinic-main">
         {branch && can('notifications.access') && (
@@ -471,20 +455,15 @@ export default function ClinicWorkspace({
               {screen === 'notifications' && can('notifications.access') && (
                 <NotificationsPanel {...actions} />
               )}
-              {screen === 'settings' &&
-                (can('settings.manage') || (can('clinical.manage') && can('forms.view')) ? (
-                  <ClinicSettings
-                    {...actions}
-                    organizationId={org}
-                    branchId={branch}
-                    owner={workspace.roleKey === 'owner'}
-                    clinicOS={workspace.system !== 'ClinicOS+'}
-                  />
-                ) : (
-                  <Panel title="الحساب والأمان">
-                    <PasswordChange />
-                  </Panel>
-                ))}
+              {screen === 'settings' && (
+                <ClinicSettings
+                  {...actions}
+                  organizationId={org}
+                  branchId={branch}
+                  owner={workspace.roleKey === 'owner'}
+                  clinicOS={workspace.system !== 'ClinicOS+'}
+                />
+              )}
             </div>
           )}
           <footer className="clinic-footer">

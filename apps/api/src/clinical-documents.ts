@@ -611,6 +611,8 @@ export class ClinicalDocumentsController {
           orderId,
           attachmentId: input.attachmentId,
           text: input.text,
+          numericValue: input.measurement?.value,
+          unit: input.measurement?.unit,
           comment: input.comment,
           actorId: a.user.id,
           actorName: a.user.name,

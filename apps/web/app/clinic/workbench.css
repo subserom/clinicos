@@ -23,6 +23,13 @@
 .doctor-workbench .clinic-card {
   margin: 0;
   padding: var(--space-16);
+  box-shadow: none;
+}
+.workbench-visit-title h2,
+.workbench-patient header h2 {
+  color: var(--ink);
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 .workbench-queue,
 .workbench-main,
@@ -30,6 +37,14 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-12);
+}
+.workbench-queue {
+  container-type: inline-size;
+}
+@container (max-width: 195px) {
+  .workbench-queue-name .workbench-file-number {
+    display: none;
+  }
 }
 .workbench-scroll {
   flex: 1;
@@ -73,6 +88,14 @@
   border-color: var(--green);
   border-radius: var(--radius-sm);
   background: var(--surface-strong);
+}
+.workbench-queue-row .workbench-in-progress {
+  color: var(--success);
+  background: var(--success-bg);
+  border-radius: var(--radius-sm);
+  padding-inline: var(--space-4);
+  font-size: var(--type-caption);
+  font-weight: 700;
 }
 .workbench-queue-name {
   display: inline-flex;
