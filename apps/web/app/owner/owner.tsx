@@ -201,6 +201,7 @@ function Field({
       <input
         name={name}
         type={type}
+        dir={type === 'text' || type === 'search' ? 'auto' : undefined}
         defaultValue={value}
         required={required}
         min={min}
@@ -716,6 +717,7 @@ export default function Owner({ name }: { name: string }) {
             <div className="filters">
               <Search size={19} />
               <input
+                dir="auto"
                 aria-label="البحث باسم الجهة أو الهاتف"
                 placeholder="ابحث باسم الجهة أو الهاتف"
                 value={search}
@@ -876,6 +878,7 @@ export default function Owner({ name }: { name: string }) {
           <>
             <div className="filters">
               <input
+                dir="auto"
                 aria-label="البحث بالحساب"
                 placeholder="اسم المستخدم أو الاسم"
                 value={search}
@@ -997,6 +1000,7 @@ export default function Owner({ name }: { name: string }) {
           <>
             <div className="filters">
               <input
+                dir="auto"
                 aria-label="البحث بسجل النشاط"
                 placeholder="ابحث باسم المنفذ أو الإجراء"
                 value={search}
@@ -1198,8 +1202,9 @@ export default function Owner({ name }: { name: string }) {
                     <label>
                       طرق الدفع — طريقة بكل سطر
                       <textarea
+                        dir="auto"
                         name="methods"
-                        rows={5}
+                        rows={1}
                         defaultValue={config.methods.join('\n')}
                         required
                       />

@@ -105,6 +105,7 @@ function render(
     case 'short_text':
       return label(
         <input
+          dir="auto"
           {...input}
           maxLength={Math.min(f.maxLength, f.legacyKey === 'followUpPeriod' ? 120 : 4000)}
           value={String(value ?? '')}
@@ -114,8 +115,9 @@ function render(
     case 'long_text':
       return label(
         <textarea
+          dir="auto"
           {...input}
-          rows={3}
+          rows={1}
           maxLength={Math.min(f.maxLength, f.legacyKey === 'followUpPeriod' ? 120 : 4000)}
           value={String(value ?? '')}
           onChange={(e) => change(e.target.value)}
@@ -373,6 +375,7 @@ function render(
       ) : (
         label(
           <input
+            dir="auto"
             {...input}
             maxLength={4000}
             value={String(value ?? '')}

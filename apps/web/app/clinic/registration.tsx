@@ -109,8 +109,9 @@ export default function RegistrationFields({
       <label className="field reception-wide">
         <span>ملاحظات التسجيل (اختياري)</span>
         <textarea
+          dir="auto"
           name="registrationNotes"
-          rows={2}
+          rows={1}
           maxLength={4000}
           defaultValue={patient?.registrationNotes || ''}
         />

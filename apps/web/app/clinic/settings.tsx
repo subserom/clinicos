@@ -327,7 +327,8 @@ function SettingsForm({
           <label className="field">
             <span>العطل: تاريخ بكل سطر بصيغة YYYY-MM-DD</span>
             <textarea
-              rows={3}
+              dir="auto"
+              rows={1}
               value={holidaysText}
               onChange={(e) => {
                 setHolidaysText(e.target.value);

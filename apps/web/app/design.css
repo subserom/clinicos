@@ -94,6 +94,12 @@ textarea {
   padding: 11px 14px;
   min-width: 0;
 }
+textarea:not([readonly]) {
+  inline-size: 100%;
+  field-sizing: content;
+  resize: vertical;
+  unicode-bidi: plaintext;
+}
 input[type='checkbox'] {
   accent-color: var(--green);
   width: 20px;

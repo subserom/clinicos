@@ -40,6 +40,8 @@ export default function VisitCorrections({
             <label className="field">
               <span>إضافة تصحيح مع حفظ الأصل</span>
               <textarea
+                dir="auto"
+                rows={1}
                 aria-label="إضافة تصحيح مع حفظ الأصل"
                 name="text"
                 required

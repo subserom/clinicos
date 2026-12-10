@@ -149,6 +149,7 @@ export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purc
         <label>
           سبب المرتجع
           <input
+            dir="auto"
             aria-label="سبب المرتجع"
             value={reason}
             required

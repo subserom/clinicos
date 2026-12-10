@@ -470,8 +470,9 @@ export default function VisitEditor(
                       <label className="field" key={key}>
                         <span>{label}</span>
                         <textarea
+                          dir="auto"
                           aria-label={label}
-                          rows={key === 'plan' || key === 'prescription' ? 4 : 2}
+                          rows={1}
                           maxLength={4000}
                           value={draft[key]}
                           onChange={(e) => change(key, e.target.value)}
@@ -500,9 +501,10 @@ export default function VisitEditor(
                     <label className="field">
                       <span>الوصفة</span>
                       <textarea
+                        dir="auto"
                         aria-label="الوصفة"
                         maxLength={4000}
-                        rows={4}
+                        rows={1}
                         value={draft.prescription}
                         onChange={(e) => change('prescription', e.target.value)}
                       />

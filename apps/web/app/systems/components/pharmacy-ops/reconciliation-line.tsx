@@ -48,6 +48,7 @@ export default function ReconciliationLine({
         <label>
           اسم الوحدة التاريخية للسطر {l.position + 1}
           <input
+            dir="auto"
             required
             maxLength={80}
             value={l.unitLabel}

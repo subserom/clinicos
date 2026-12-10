@@ -116,9 +116,46 @@ test('secretary can use a phone match or register a family member and filter che
     await filters.getByRole('button', { name: 'قيد الكشف' }).click();
     await expect(table.locator('tbody tr')).toHaveCount(0);
     await form.getByRole('button', { name: 'مريض جديد', exact: true }).click();
-    await form.getByLabel('الاسم الكامل').fill('فرد ثالث من العائلة');
+    const name = form.getByLabel('الاسم الكامل');
+    await name.fill('Test patient');
+    await expect(name).toHaveCSS('direction', 'ltr');
+    await name.fill('فرد ثالث من العائلة');
+    await expect(name).toHaveCSS('direction', 'rtl');
     await phone.fill('07701234567');
     await expect(matches.getByRole('button')).toHaveCount(2);
+    const notes = form.getByLabel('ملاحظات التسجيل (اختياري)', { exact: true });
+    await notes.scrollIntoViewIfNeeded();
+    await expect(notes).toHaveAttribute('rows', '1');
+    const initial = (await notes.boundingBox())!.height;
+    await notes.fill('English text');
+    await expect(notes).toHaveCSS('direction', 'ltr');
+    await notes.fill('السطر الأول');
+    await expect(notes).toHaveCSS('direction', 'rtl');
+    await expect.poll(async () => (await notes.boundingBox())!.height).toBe(initial);
+    await notes.press('Enter');
+    await notes.press('End');
+    await notes.pressSequentially('السطر الثاني');
+    await expect(notes).toHaveValue('السطر الأول\nالسطر الثاني');
+    await expect.poll(async () => (await notes.boundingBox())!.height).toBeGreaterThan(initial);
+    if (page.viewportSize()!.width > 1149) {
+      const box = (await notes.boundingBox())!;
+      const drag = async (height: number) => {
+        const rect = (await notes.boundingBox())!;
+        const x = rect.x + 4;
+        const y = rect.y + rect.height - 4;
+        await secretary.mouse.move(x, y);
+        await secretary.mouse.down();
+        await secretary.mouse.move(x, y + height, { steps: 6 });
+        await secretary.mouse.up();
+      };
+      await drag(40);
+      await expect
+        .poll(async () => (await notes.boundingBox())!.height)
+        .toBeGreaterThan(box.height);
+      const expanded = (await notes.boundingBox())!.height;
+      await drag(-25);
+      await expect.poll(async () => (await notes.boundingBox())!.height).toBeLessThan(expanded);
+    }
     await form.getByRole('button', { name: 'حفظ المريض وتأكيد الحجز' }).click();
     await expect(form.getByText(/تم تأكيد الحجز · فرد ثالث من العائلة/)).toBeVisible();
     await expect(matches).toHaveCount(0);

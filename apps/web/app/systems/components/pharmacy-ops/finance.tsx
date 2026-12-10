@@ -126,6 +126,7 @@ export default function Finance({
           <label>
             وصف المصروف
             <input
+              dir="auto"
               aria-label="وصف المصروف"
               value={description}
               minLength={3}

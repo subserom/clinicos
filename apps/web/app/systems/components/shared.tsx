@@ -86,6 +86,7 @@ export function SearchBox({
     <label className="special-search">
       <Search size={20} aria-hidden="true" />
       <input
+        dir="auto"
         aria-label={label}
         placeholder={label}
         value={value}
@@ -187,6 +188,8 @@ export function EntryDialog({
               </select>
             ) : f.type === 'textarea' ? (
               <textarea
+                dir="auto"
+                rows={1}
                 name={f.name}
                 defaultValue={f.value ?? ''}
                 maxLength={5000}
@@ -196,6 +199,7 @@ export function EntryDialog({
               <input
                 name={f.name}
                 type={f.type || 'text'}
+                dir={!f.type || f.type === 'text' || f.type === 'search' ? 'auto' : undefined}
                 defaultValue={f.value ?? ''}
                 min={f.min ?? (f.type === 'number' ? 0 : undefined)}
                 max={

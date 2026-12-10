@@ -88,6 +88,7 @@ function Field({
       <input
         name={name}
         type={type}
+        dir={type === 'text' || type === 'search' ? 'auto' : undefined}
         required={required}
         minLength={minLength}
         maxLength={type === 'password' ? 12 : name === 'username' ? 64 : 300}

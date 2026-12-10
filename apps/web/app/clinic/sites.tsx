@@ -168,11 +168,11 @@ export function AddClinic({
             )}
             <label>
               {t('اسم العيادة', 'Clinic name')}
-              <input name="name" minLength={2} maxLength={120} required disabled={busy} />
+              <input dir="auto" name="name" minLength={2} maxLength={120} required disabled={busy} />
             </label>
             <label>
               {t('الموقع', 'Address')}
-              <input name="address" minLength={2} maxLength={300} required disabled={busy} />
+              <input dir="auto" name="address" minLength={2} maxLength={300} required disabled={busy} />
             </label>
             <fieldset className="clinic-mode">
               <legend>{t('طريقة إدارة العيادة', 'Clinic setup')}</legend>
@@ -385,6 +385,7 @@ export function SiteManagement({ organizationId }: { organizationId: string }) {
                   <label>
                     اسم موقع الاحتفاظ
                     <input
+                      dir="auto"
                       name="keeperName"
                       defaultValue={org.sites[0]?.name}
                       minLength={2}
@@ -395,6 +396,7 @@ export function SiteManagement({ organizationId }: { organizationId: string }) {
                   <label>
                     موقع الاحتفاظ
                     <input
+                      dir="auto"
                       name="keeperAddress"
                       defaultValue={org.sites[0]?.address}
                       minLength={2}
@@ -409,6 +411,7 @@ export function SiteManagement({ organizationId }: { organizationId: string }) {
                     <label>
                       اسم الموقع الجديد
                       <input
+                        dir="auto"
                         value={site.name}
                         minLength={2}
                         maxLength={120}
@@ -423,6 +426,7 @@ export function SiteManagement({ organizationId }: { organizationId: string }) {
                     <label>
                       عنوان الموقع الجديد
                       <input
+                        dir="auto"
                         value={site.address}
                         minLength={2}
                         maxLength={300}

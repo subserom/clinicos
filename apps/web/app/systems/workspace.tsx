@@ -402,6 +402,7 @@ function WorkspaceSettings({
                 <label>
                   اسم الجهة
                   <input
+                    dir="auto"
                     name="name"
                     defaultValue={data.organization.name}
                     minLength={2}

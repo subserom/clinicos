@@ -49,6 +49,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       <label>
         تعديل الاسم التجاري
         <input
+          dir="auto"
           aria-label="تعديل الاسم التجاري"
           value={v.name}
           minLength={2}
@@ -60,6 +61,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       <label>
         تعديل الاسم العلمي
         <input
+          dir="auto"
           value={v.scientificName}
           maxLength={160}
           onChange={(e) => set({ ...v, scientificName: e.target.value })}
@@ -68,6 +70,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       <label>
         تعديل التركيز والشكل
         <input
+          dir="auto"
           value={v.strength}
           maxLength={60}
           onChange={(e) => set({ ...v, strength: e.target.value })}
@@ -76,6 +79,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       <label>
         تعديل الباركود
         <input
+          dir="auto"
           value={v.barcode}
           maxLength={80}
           required

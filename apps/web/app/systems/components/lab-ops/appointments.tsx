@@ -78,6 +78,7 @@ export default function Appointments({
             <label>
               اسم أو رمز صاحب الموعد
               <input
+                dir="auto"
                 name="reference"
                 aria-label="اسم أو رمز صاحب الموعد"
                 minLength={2}
@@ -87,7 +88,7 @@ export default function Appointments({
             </label>
             <label>
               هاتف الموعد
-              <input name="phone" aria-label="هاتف الموعد" maxLength={40} />
+              <input dir="auto" name="phone" aria-label="هاتف الموعد" maxLength={40} />
             </label>
             <label>
               خدمة الموعد

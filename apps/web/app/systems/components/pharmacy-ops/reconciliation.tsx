@@ -118,6 +118,7 @@ export default function Reconciliation({ a }: { a: OpsProps }) {
           <label>
             مرجع مستند المطابقة
             <input
+              dir="auto"
               required
               minLength={3}
               maxLength={200}
@@ -131,6 +132,7 @@ export default function Reconciliation({ a }: { a: OpsProps }) {
           <label>
             سبب المطابقة
             <input
+              dir="auto"
               required
               minLength={3}
               maxLength={500}

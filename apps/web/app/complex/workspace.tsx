@@ -1453,6 +1453,7 @@ function SearchField({
     <label className="cx-search">
       <Search size={20} />
       <input
+        dir="auto"
         aria-label={label}
         placeholder={label}
         value={value}

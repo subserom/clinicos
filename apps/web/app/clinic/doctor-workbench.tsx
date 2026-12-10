@@ -437,8 +437,9 @@ function VisitSession({
                 <label className="field" key={key}>
                   <span>{label}</span>
                   <textarea
+                    dir="auto"
                     aria-label={label}
-                    rows={3}
+                    rows={1}
                     maxLength={4000}
                     value={draft[key] || String(oldValue ?? '')}
                     onChange={(event) => {
@@ -491,8 +492,9 @@ function VisitSession({
                   <label className="field">
                     <span>الوصفة</span>
                     <textarea
+                      dir="auto"
                       aria-label="الوصفة"
-                      rows={3}
+                      rows={1}
                       maxLength={4000}
                       value={draft.prescription}
                       onChange={(e) => state.change('prescription', e.target.value)}
