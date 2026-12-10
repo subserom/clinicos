@@ -279,6 +279,8 @@ export default function ClinicWorkspace({
               disabled={!ready}
               key={s.id}
               className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
+              aria-current={(screen === 'visits' ? 'work' : screen) === s.id ? 'page' : undefined}
+              title={s.name}
               onClick={() => navigate(s.id)}
             >
               <s.icon size={19} />

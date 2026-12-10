@@ -24,6 +24,7 @@ export class ClinicSummaryService {
         .object({
           receiptId: z.uuid().optional(),
           expenseId: z.uuid().optional(),
+          shiftDay: c.daySchema.optional(),
           method: z.enum(['all', 'cash', 'card', 'transfer', 'unrecorded']).default('all'),
           from: c.daySchema,
           to: c.daySchema,
@@ -95,10 +96,22 @@ export class ClinicSummaryService {
           }),
         ]);
         const summary = await financialSummary(tx, financialScope, q);
+        const shift = q.shiftDay
+          ? await tx.clinicPayment.groupBy({
+              by: ['method'],
+              where: receiptFilter(financialScope, {
+                from: q.shiftDay,
+                to: q.shiftDay,
+                method: 'all',
+              }),
+              _sum: { amount: true },
+            })
+          : undefined;
         return {
           ...summary,
           filters: { from: q.from, to: q.to, method: q.method },
           payments,
+          shift: shift?.map(({ method, _sum }) => ({ method, amount: _sum.amount ?? 0 })),
           expenses,
           visits,
           inventory,

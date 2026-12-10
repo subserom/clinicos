@@ -356,6 +356,7 @@ export default function ComplexWorkspace({
           <button
             key={key}
             aria-current={active === key ? 'page' : undefined}
+            title={label}
             onClick={() => go(key)}
           >
             <Icon size={22} />

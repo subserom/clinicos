@@ -168,6 +168,7 @@ export default function SpecialistWorkspace({
             key={key}
             disabled={operationPending}
             aria-current={active === key ? 'page' : undefined}
+            title={label}
             onClick={() => go(key)}
           >
             <Icon size={21} />
@@ -175,7 +176,7 @@ export default function SpecialistWorkspace({
           </button>
         ))}
         {complexReturn && (
-          <a href={complexReturn}>
+          <a href={complexReturn} title="العودة إلى المجمع">
             <ArrowRight size={19} />
             العودة إلى المجمع
           </a>

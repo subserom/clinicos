@@ -166,6 +166,7 @@ export type Finance = {
   patientDebt: number;
   clinicDebt: number;
   payments: Payment[];
+  shift?: { method: string; amount: number }[];
   expenses: Expense[];
   visits: (VisitRow & {
     fee: number;
@@ -194,7 +195,7 @@ export type Actions = {
   run: <T>(work: () => Promise<T>) => Promise<T | undefined>;
   busy: boolean;
   go: (screen: Screen) => void;
-  openVisit: (id: string, result?: { resultId: string; noticeId: string }) => void;
+  openVisit: (id: string, result?: { resultId: string; noticeId?: string }) => void;
   viewResultInWorkbench?: boolean;
   openPatient?: (id: string) => void;
   book: (patient?: Patient, followUp?: FollowUp) => void;

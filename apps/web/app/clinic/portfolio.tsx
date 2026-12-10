@@ -104,6 +104,7 @@ export default function ClinicPortfolio({
             key={id}
             className={section === id ? 'active' : ''}
             aria-current={section === id ? 'page' : undefined}
+            title={t(ar, en)}
             onClick={() => {
               setSection(id);
               setMobile(false);

@@ -49,6 +49,14 @@ export class ClinicalController {
   ) {
     return this.service.savePatient(r, o, b, v, id);
   }
+  @Get('patients/:id/exam-results') patientExamResults(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+  ) {
+    return this.service.patientExamResults(r, o, b, id);
+  }
   @Patch('patients/:id/health') health(
     @Req() r: Request,
     @Param('org') o: string,

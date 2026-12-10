@@ -1,4 +1,5 @@
 'use client';
+import type { ReactNode } from 'react';
 import { Field, type Patient } from './shared';
 export function registrationValues(f: FormData) {
   const age = String(f.get('ageValue') || '');
@@ -18,10 +19,14 @@ export default function RegistrationFields({
   patient,
   nameLabel = 'الاسم الكامل',
   phoneRequired = true,
+  onPhoneChange,
+  phoneFeedback,
 }: {
   patient?: Patient;
   nameLabel?: string;
   phoneRequired?: boolean;
+  onPhoneChange?: (value: string) => void;
+  phoneFeedback?: ReactNode;
 }) {
   return (
     <div className="clinic-form-grid reception-patient-fields">
@@ -43,7 +48,9 @@ export default function RegistrationFields({
         maxLength={40}
         defaultValue={patient?.phone}
         autoComplete="tel"
+        onChange={onPhoneChange ? (event) => onPhoneChange(event.currentTarget.value) : undefined}
       />
+      {phoneFeedback && <div className="reception-wide">{phoneFeedback}</div>}
       <div className="reception-age">
         <Field
           label="العمر"

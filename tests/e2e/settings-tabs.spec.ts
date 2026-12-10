@@ -34,6 +34,25 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       });
     }
     await page.goto(path);
+    const sidebar = page.locator('.workspace-sidebar');
+    if (page.viewportSize()!.width > 1149) {
+      const settings = sidebar.getByRole('button', { name: label, exact: true });
+      await expect(settings).toBeVisible();
+      const wide = (await sidebar.boundingBox())!.width;
+      const bar = page.locator('.global-theme');
+      const barWidth = (await bar.boundingBox())!.width;
+      await sidebar.getByRole('button', { name: 'طيّ القائمة', exact: true }).click();
+      await expect(sidebar).toHaveAttribute('data-compact', 'true');
+      expect((await sidebar.boundingBox())!.width).toBeLessThan(wide);
+      await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(barWidth);
+      await expect(settings).toBeVisible();
+      await page.reload();
+      await expect(sidebar).toHaveAttribute('data-compact', 'true');
+      await sidebar.getByRole('button', { name: 'توسيع القائمة', exact: true }).click();
+      await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
+    } else {
+      await expect(sidebar.locator('.workspace-sidebar-toggle')).toBeHidden();
+    }
     if (page.viewportSize()!.width <= 1149) await page.locator('.workspace-drawer-toggle').click();
     await page
       .locator('.workspace-sidebar')

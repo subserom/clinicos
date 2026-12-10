@@ -37,6 +37,8 @@ export type OrderDocument = {
   results: {
     id: string;
     text: string;
+    numericValue?: number | null;
+    unit?: string | null;
     comment: string;
     attachmentId: string | null;
     actorName: string;

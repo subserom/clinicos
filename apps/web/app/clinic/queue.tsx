@@ -85,6 +85,10 @@ export default function QueuePanel({
     ['زيارات مكتملة', data?.summary.completed, CircleCheck],
   ] as const;
   const receptionIntercom = clinicOS && !a.can('clinical.manage');
+  const setStatusFilter = (value: string) => {
+    setStatus(value);
+    setPage(1);
+  };
   const listTools = (
     <div className="reception-list-actions" role="group" aria-label="أدوات جدول المراجعين">
       {receptionIntercom && <Intercom api={a.api} doctor={false} />}
@@ -134,46 +138,67 @@ export default function QueuePanel({
                 عرض كل مواعيد اليوم المحدد
               </button>
             )}
-            <div className="reception-filters">
-              <Field
-                label="يوم جدول المراجعين"
-                type="date"
-                value={day}
-                onChange={(e) => {
-                  setDay(e.target.value || baghdadDay());
-                  setEntry(undefined);
-                  setPage(1);
-                }}
-              />
-              <Field
-                label="ابحث في قائمة المراجعين"
-                value={q}
-                maxLength={120}
-                onChange={(e) => {
-                  setQ(e.target.value);
-                  setPage(1);
-                }}
-              />
-              <label className="field">
-                <span>حالة الحجز</span>
-                <select
-                  aria-label="حالة الحجز"
-                  value={status}
+            <div className="reception-filter-controls">
+              <div className="reception-filters">
+                <Field
+                  label="يوم جدول المراجعين"
+                  type="date"
+                  value={day}
                   onChange={(e) => {
-                    setStatus(e.target.value);
+                    setDay(e.target.value || baghdadDay());
+                    setEntry(undefined);
                     setPage(1);
                   }}
-                >
-                  <option value="">كل الحالات</option>
-                  <option value="booked">بانتظار الحضور</option>
-                  <option value="arrived">بانتظار الكشف</option>
-                  <option value="called">تم النداء</option>
-                  <option value="in_progress">قيد الكشف</option>
-                  <option value="completed">مكتمل</option>
-                  <option value="cancelled">ملغي</option>
-                  <option value="no_show">لم يحضر</option>
-                </select>
-              </label>
+                />
+                <Field
+                  label="ابحث في قائمة المراجعين"
+                  value={q}
+                  maxLength={120}
+                  onChange={(e) => {
+                    setQ(e.target.value);
+                    setPage(1);
+                  }}
+                />
+                <label className="field">
+                  <span>حالة الحجز</span>
+                  <select
+                    aria-label="حالة الحجز"
+                    value={status}
+                    onChange={(e) => setStatusFilter(e.target.value)}
+                  >
+                    <option value="">كل الحالات</option>
+                    <option value="present">الحاضرون</option>
+                    <option value="booked">بانتظار الحضور</option>
+                    <option value="arrived">بانتظار الكشف</option>
+                    <option value="called">تم النداء</option>
+                    <option value="in_progress">قيد الكشف</option>
+                    <option value="completed">مكتمل</option>
+                    <option value="cancelled">ملغي</option>
+                    <option value="no_show">لم يحضر</option>
+                  </select>
+                </label>
+              </div>
+              <div
+                className="clinic-actions reception-quick-filters"
+                role="group"
+                aria-label="تصفية سريعة لحالة الحجز"
+              >
+                {[
+                  ['present', 'الحاضرون'],
+                  ['arrived', 'بانتظار الكشف'],
+                  ['in_progress', 'قيد الكشف'],
+                ].map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`button ${status === value ? 'primary' : 'secondary'}`}
+                    aria-pressed={status === value}
+                    onClick={() => setStatusFilter(status === value ? '' : value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
             {!clinicOS && a.can('clinical.manage') && (
               <VisitStartOptions

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Printer } from 'lucide-react';
 import {
   type MedicalField,
@@ -226,7 +226,11 @@ export default function DoctorWorkbench(a: Props) {
                       {row.calledAt ? 'إعادة النداء' : 'نداء'}
                     </button>
                   ) : (
-                    <small>{states[row.status]}</small>
+                    <small
+                      className={row.status === 'in_progress' ? 'workbench-in-progress' : undefined}
+                    >
+                      {states[row.status]}
+                    </small>
                   )}
                 </div>
               ))}
@@ -248,6 +252,7 @@ export default function DoctorWorkbench(a: Props) {
                 setFlush={setFlush}
                 unread={id === a.visitId ? unread : []}
                 openResult={setResult}
+                active={id === a.visitId}
               />
             </div>
           ))}
@@ -274,6 +279,7 @@ type SessionProps = {
   setFlush: (id: string, save: (() => Promise<void>) | null) => void;
   unread: ResultNotice[];
   openResult: (result: ResultSelection) => void;
+  active: boolean;
 };
 function VisitLoader({ id, ...props }: SessionProps & { id: string }) {
   const { value, error } = useLoad<Visit>(props.actions.api, `visits/${id}`);
@@ -293,10 +299,16 @@ function VisitSession({
   setFlush,
   unread,
   openResult,
+  active,
 }: SessionProps & { initial: Visit }) {
   const [visit, setVisit] = useState(initial);
   const state = useWorkbenchDraft(a.api, initial);
   const { save, draft, current } = state;
+  const formBody = useRef<HTMLDivElement>(null);
+  const position = useRef(0);
+  useLayoutEffect(() => {
+    if (active && formBody.current) formBody.current.scrollTop = position.current;
+  }, [active]);
   const [finalizing, setFinalizing] = useState(false);
   const [request, setRequest] = useState(false);
   const [output, setOutput] = useState<'preview' | 'print'>();
@@ -389,7 +401,13 @@ function VisitSession({
             </a>
           </nav>
         </header>
-        <div className="workbench-scroll workbench-form-body">
+        <div
+          className="workbench-scroll workbench-form-body"
+          ref={formBody}
+          onScroll={(event) => {
+            if (active) position.current = event.currentTarget.scrollTop;
+          }}
+        >
           <ErrorBox message={state.error || form.error || stock.error} />
           {visit.health.allergyStatus === 'known' && (
             <p className="allergy-banner known">الحساسية: {visit.health.allergies}</p>

@@ -67,12 +67,18 @@ export const orderResult = z
     requestKey: z.uuid(),
     revision: z.number().int().min(0),
     text: z.string().max(4000),
+    measurement: z
+      .strictObject({
+        value: z.number(),
+        unit: z.string().trim().min(1).max(40),
+      })
+      .optional(),
     attachmentId: z.uuid().nullable(),
     comment: z.string().max(4000),
   })
   .refine(
-    (v) => v.text.trim().length > 0 || !!v.attachmentId,
-    'Result text or attachment required',
+    (v) => v.text.trim().length > 0 || !!v.attachmentId || !!v.measurement,
+    'Result text, measurement or attachment required',
   );
 export const manualDispatch = z.strictObject({
   requestKey: z.uuid(),

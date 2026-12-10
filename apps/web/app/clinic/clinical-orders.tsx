@@ -172,6 +172,8 @@ function OrderCard({
   onPending: (v: boolean) => void;
 }) {
   const [text, setText] = useState(''),
+    [measurement, setMeasurement] = useState(''),
+    [unit, setUnit] = useState(''),
     [comment, setComment] = useState(''),
     [file, setFile] = useState(''),
     [error, setError] = useState(''),
@@ -183,6 +185,8 @@ function OrderCard({
   const dirty = !!(
     busy ||
     text ||
+    measurement ||
+    unit ||
     comment ||
     file ||
     (edit && (editTitle !== row.title || editDetails !== row.details))
@@ -194,6 +198,8 @@ function OrderCard({
     try {
       await fn();
       setText('');
+      setMeasurement('');
+      setUnit('');
       setComment('');
       setFile('');
       setEdit(false);
@@ -278,6 +284,13 @@ function OrderCard({
           <article className="clinic-correction" key={result.id}>
             <h4>النتيجة وصلت · {date(result.createdAt)}</h4>
             <p className="preserve-lines">{result.text}</p>
+            {result.numericValue != null && result.unit && (
+              <p>
+                <bdi>
+                  {result.numericValue} {result.unit}
+                </bdi>
+              </p>
+            )}
             <p>تعليق الطبيب: {result.comment || '—'}</p>
             <small>سجّلها: {result.actorName}</small>
             {result.attachmentId && !data.restricted && (
@@ -318,6 +331,23 @@ function OrderCard({
                   onChange={(e) => setText(e.target.value)}
                 />
               </label>
+              {row.kind === 'lab' && (
+                <div className="clinic-form-grid">
+                  <Field
+                    label="قيمة رقمية (اختيارية)"
+                    type="number"
+                    step="any"
+                    value={measurement}
+                    onChange={(e) => setMeasurement(e.target.value)}
+                  />
+                  <Field
+                    label="وحدة القياس"
+                    maxLength={40}
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value)}
+                  />
+                </div>
+              )}
               {data.restricted ? (
                 <p>هذا سجل مقيّد؛ إرفاق الملفات مؤجل. احفظ النتيجة النصية داخل الطلب المحمي.</p>
               ) : (
@@ -386,12 +416,23 @@ function OrderCard({
           {['requested', 'sent', 'result_received', 'reviewed'].includes(row.status) && (
             <button
               className="button primary"
-              disabled={!text.trim() && !file}
+              disabled={
+                Boolean(measurement) !== Boolean(unit.trim()) ||
+                (!text.trim() && !file && !measurement)
+              }
               onClick={() =>
                 void run(() =>
                   api(
                     `visits/${visitId}/orders/${row.id}/results`,
-                    intent({ revision: row.revision, text, attachmentId: file || null, comment }),
+                    intent({
+                      revision: row.revision,
+                      text,
+                      attachmentId: file || null,
+                      comment,
+                      ...(measurement
+                        ? { measurement: { value: Number(measurement), unit: unit.trim() } }
+                        : {}),
+                    }),
                   ),
                 )
               }
@@ -406,7 +447,14 @@ function OrderCard({
                 <button
                   key={status}
                   className="button secondary"
-                  disabled={!!text || !!file || edit || (status === 'reviewed' && !comment.trim())}
+                  disabled={
+                    !!text ||
+                    !!file ||
+                    !!measurement ||
+                    !!unit ||
+                    edit ||
+                    (status === 'reviewed' && !comment.trim())
+                  }
                   onClick={() => change(status)}
                 >
                   {status === 'requested'

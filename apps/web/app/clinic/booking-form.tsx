@@ -1,6 +1,7 @@
 'use client';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CalendarPlus, UserPlus, Users } from 'lucide-react';
+import { bookingPhoneDigits } from '../../../../packages/contracts/src/clinic';
 import type { BookingTicketAction } from './booking-ticket';
 import RegistrationFields, { registrationValues } from './registration';
 import {
@@ -17,6 +18,7 @@ import {
   num,
 } from './shared';
 export type BookingSelection = { patient?: Patient; followUp?: FollowUp };
+type BookingPatient = Pick<Patient, 'id' | 'name' | 'fileNumber'>;
 export default function BookingForm({
   actions: a,
   clinicOS,
@@ -38,7 +40,7 @@ export default function BookingForm({
       clinicOS && !selection?.patient && a.can('patients.manage') ? 'new' : 'existing',
     ),
     [query, setQuery] = useState(''),
-    [chosen, setChosen] = useState<Patient | undefined>(selection?.patient),
+    [chosen, setChosen] = useState<BookingPatient | undefined>(selection?.patient),
     [bookingMode, setBookingMode] = useState<'scheduled' | 'queue'>(
       clinicOS ? 'queue' : 'scheduled',
     ),
@@ -46,12 +48,28 @@ export default function BookingForm({
     [notice, setNotice] = useState('');
   const pending = useRef(false),
     request = useRef<{ signature: string; key: string } | null>(null);
+  const [phone, setPhone] = useState('');
+  const [settledPhone, setSettledPhone] = useState('');
+  const digits = bookingPhoneDigits(phone);
+  useEffect(() => {
+    if (mode !== 'new' || !/^\d{7,15}$/.test(digits)) return;
+    const timer = setTimeout(() => setSettledPhone(digits), 350);
+    return () => clearTimeout(timer);
+  }, [digits, mode]);
+  const matching = mode === 'new' && /^\d{7,15}$/.test(digits) && settledPhone === digits;
+  const phoneMatches = useLoad<BookingPatient[]>(
+    a.api,
+    matching ? 'patient-search?phone=' + digits : '',
+    a.tick,
+  );
   const scheduled = bookingMode === 'scheduled';
   const { value: patients, error } = useLoad<Patient[]>(
     a.api,
-    a.can('patients.manage')
-      ? `patients?q=${encodeURIComponent(query)}`
-      : 'patient-search?q=' + encodeURIComponent(query),
+    mode !== 'existing'
+      ? ''
+      : a.can('patients.manage')
+        ? `patients?q=${encodeURIComponent(query)}`
+        : 'patient-search?q=' + encodeURIComponent(query),
   );
   return (
     <Panel title="إضافة مريض وحجز" action={<CalendarPlus size={22} />}>
@@ -98,6 +116,8 @@ export default function BookingForm({
               request.current = null;
               setChosen(undefined);
               setQuery('');
+              setPhone('');
+              setSettledPhone('');
               setArrived(false);
               done(saved);
               setNotice(`تم تأكيد الحجز · ${saved.patient.name} · رقم الدور ${num(saved.number)}`);
@@ -125,6 +145,8 @@ export default function BookingForm({
             aria-pressed={mode === 'existing'}
             onClick={() => {
               setMode('existing');
+              setPhone('');
+              setSettledPhone('');
               setNotice('');
             }}
           >
@@ -136,7 +158,49 @@ export default function BookingForm({
           <>
             <h3>بيانات المريض</h3>
             <small>الاسم ورقم الهاتف مطلوبان؛ بقية البيانات اختيارية.</small>
-            <RegistrationFields />
+            <RegistrationFields
+              onPhoneChange={setPhone}
+              phoneFeedback={
+                matching &&
+                (phoneMatches.error ? (
+                  <ErrorBox message="تعذّر البحث عن ملفات بهذا الرقم." />
+                ) : (
+                  !!phoneMatches.value?.length && (
+                    <section className="reception-phone-matches" aria-label="ملفات بنفس رقم الهاتف">
+                      <p role="status">
+                        توجد ملفات مسجّلة بنفس رقم الهاتف. يمكنك اختيار ملف أو متابعة تسجيل مريض
+                        جديد.
+                      </p>
+                      <ul>
+                        {phoneMatches.value.map((patient) => (
+                          <li className="reception-selection" key={patient.id}>
+                            <span>
+                              {patient.name} · ملف {num(patient.fileNumber)}
+                            </span>
+                            <button
+                              type="button"
+                              className="button secondary"
+                              disabled={a.busy}
+                              aria-label={`استخدام هذا الملف — ${patient.name}، ملف ${num(patient.fileNumber)}`}
+                              onClick={() => {
+                                setChosen(patient);
+                                setMode('existing');
+                                setQuery('');
+                                setPhone('');
+                                setSettledPhone('');
+                                setNotice('');
+                              }}
+                            >
+                              استخدام هذا الملف
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )
+                ))
+              }
+            />
           </>
         ) : (
           <>
@@ -343,6 +407,8 @@ export default function BookingForm({
   function formReset() {
     setChosen(undefined);
     setQuery('');
+    setPhone('');
+    setSettledPhone('');
     setNotice('');
     request.current = null;
     done();

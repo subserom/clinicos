@@ -27,7 +27,8 @@ export default function SidebarAccount({
   onLoggedOut,
   logoutDisabled,
   closeDrawer,
-}: SidebarAccountProps & { closeDrawer: () => void }) {
+  onOpen,
+}: SidebarAccountProps & { closeDrawer: () => void; onOpen?: () => void }) {
   const [preference, setPreference] = useState<Language>('ar');
   const [settings, setSettings] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -75,8 +76,15 @@ export default function SidebarAccount({
   }
   return (
     <>
-      <details className="workspace-sidebar-account" ref={details} lang={locale}>
-        <summary title={name}>
+      <details
+        className="workspace-sidebar-account"
+        ref={details}
+        lang={locale}
+        onToggle={(event) => {
+          if (event.currentTarget.open) onOpen?.();
+        }}
+      >
+        <summary title={name} aria-label={name}>
           <CircleUser size={18} aria-hidden="true" />
           <bdi>{name}</bdi>
           <ChevronDown size={16} aria-hidden="true" />
