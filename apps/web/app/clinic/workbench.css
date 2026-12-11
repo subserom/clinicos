@@ -72,8 +72,40 @@
   align-items: flex-start;
   gap: var(--space-12);
 }
-.workbench-visit-title > button {
-  flex-shrink: 0;
+.workbench-visit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-8);
+}
+.workbench-save-status.autosave {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+}
+.workbench-save-status:is(.save-saved, .save-pending, .save-saving) {
+  background: var(--surface);
+  color: var(--green);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .workbench-save-status.save-pending svg {
+    animation: workbench-save-pulse 1s ease-in-out infinite alternate;
+  }
+  .workbench-save-status.save-saving svg {
+    animation: workbench-save-spin 850ms linear infinite;
+  }
+}
+@keyframes workbench-save-pulse {
+  to {
+    transform: scale(0.8);
+  }
+}
+@keyframes workbench-save-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 .workbench-queue-row {
   display: flex;

@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { CalendarDays, CheckCircle, Clock, Users, Wallet } from 'lucide-react';
 import {
   type Actions,
   type QueueRow,
@@ -8,18 +9,15 @@ import {
   ErrorBox,
   useLoad,
   num,
+  money,
   date,
 } from '../shared';
-import type {
-  ClinicalReport,
-  ReportOptions,
-} from '../../../../../packages/contracts/src/clinic-reports';
-import { defaultFilter, filterPath, ReportFilters, ReportSummary, ReportDaily } from './components';
 type Overview = {
-  report: ClinicalReport;
   bookings: number;
   waiting: number;
   completed: number;
+  newPatients: number;
+  receivedToday: number | null;
   allPatients: number;
   drafts: number;
   followUps: number;
@@ -28,17 +26,10 @@ type Overview = {
   queue: QueueRow[];
 };
 export default function ClinicOverview(a: Actions) {
-  const { value: options } = useLoad<ReportOptions>(a.api, 'reports/options', a.tick);
-  const [filter, setFilter] = useState(defaultFilter),
-    [retry, setRetry] = useState(0);
-  const { value: d, error } = useLoad<Overview>(
-    a.api,
-    'overview?' + filterPath(filter),
-    a.tick + retry,
-  );
+  const [retry, setRetry] = useState(0);
+  const { value: d, error } = useLoad<Overview>(a.api, 'overview?days=1', a.tick + retry);
   return (
-    <div className="clinic-report-screen">
-      <ReportFilters value={filter} onChange={setFilter} options={options || undefined} />
+    <>
       <ErrorBox message={error} />
       {error && (
         <button className="button secondary" onClick={() => setRetry((v) => v + 1)}>
@@ -48,13 +39,24 @@ export default function ClinicOverview(a: Actions) {
       {!d && !error && <p role="status">جارٍ تحميل النظرة العامة…</p>}
       {d && (
         <>
-          <ReportSummary report={d.report} />
+          <div className="clinic-stat-grid">
+            {[
+              { title: 'حجوزات اليوم', value: num(d.bookings), icon: CalendarDays },
+              { title: 'بانتظار الكشف', value: num(d.waiting), icon: Clock },
+              { title: 'زيارات مكتملة اليوم', value: num(d.completed), icon: CheckCircle },
+              { title: 'مرضى جدد اليوم', value: num(d.newPatients), icon: Users },
+              ...(d.receivedToday !== null
+                ? [{ title: 'المقبوض اليوم', value: money(d.receivedToday), icon: Wallet }]
+                : []),
+            ].map(({ title, value, icon: Icon }) => (
+              <Panel key={title} title={title}>
+                <Icon className="stat-icon" size={22} aria-hidden="true" />
+                <strong className="clinic-big">{value}</strong>
+              </Panel>
+            ))}
+          </div>
           <div className="clinic-overview-grid">
-            <Panel title="اليوم في العيادة · مستقل عن فترة التقرير">
-              <p>
-                حجوزات اليوم: <b>{num(d.bookings)}</b> · بانتظار الكشف: <b>{num(d.waiting)}</b> ·
-                مكتملة اليوم: <b>{num(d.completed)}</b>
-              </p>
+            <Panel title="قائمة انتظار اليوم">
               <p>الانتظار الجاري من الوصول حتى الآن: أطول مدة {num(d.longestWaitMinutes)} دقيقة.</p>
               {d.queue.map((q) => (
                 <div key={q.id} className="clinic-list-row">
@@ -92,17 +94,16 @@ export default function ClinicOverview(a: Actions) {
               <p>
                 أقرب يوم متاح للحجز: {d.nextAvailable ? date(d.nextAvailable) : 'لا يوجد يوم متاح'}
               </p>
-              <p>
-                إجمالي ملفات المرضى: {num(d.allPatients)} · لا يمثل عدد المرضى المراجعين بالفترة.
-              </p>
+              <p>إجمالي ملفات المرضى: {num(d.allPatients)}</p>
             </Panel>
           </div>
-          <ReportDaily report={d.report} />
-          <button className="button secondary" onClick={() => a.go('reports')}>
-            فتح التقارير والتصدير
-          </button>
+          {a.can('reports.access') && (
+            <button className="button secondary" onClick={() => a.go('reports')}>
+              فتح التقارير والتصدير
+            </button>
+          )}
         </>
       )}
-    </div>
+    </>
   );
 }

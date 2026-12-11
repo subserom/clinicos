@@ -4,7 +4,7 @@ import { provisionTestClient } from './client-fixture';
 import { provisionSpecialist } from './specialist-fixture';
 
 const systems = [
-  ['ClinicOS', '/clinic', 'إعدادات العيادات', 'العيادة والدوام والأسعار', 'الفريق والدعوات'],
+  ['ClinicOS', '/clinic', 'إعدادات العيادات', 'العيادة والدوام', 'الفريق والدعوات'],
   ['ClinicOS+', '/complex', 'إعدادات المجمع', 'بيانات المجمع', 'الغرف والدوام'],
   ['PharmaOS', '/systems/PharmaOS', 'إعدادات الصيدلية', 'بيانات الجهة', 'الربط مع الأنظمة'],
   [
@@ -113,6 +113,16 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
         return response.json();
       };
       const original = await readProfile();
+      await tablist.getByRole('tab', { name: 'الخدمات والأسعار', exact: true }).click();
+      const prices = page.getByRole('tabpanel', { name: 'الخدمات والأسعار', exact: true });
+      await prices.getByLabel('أجرة الكشف الافتراضية بالدينار').fill('25000');
+      await prices.getByRole('button', { name: 'حفظ الخدمات والأسعار' }).click();
+      await expect(prices.getByRole('status')).toHaveText('تم حفظ الخدمات والأسعار.');
+      expect(await readProfile()).toMatchObject({
+        defaultFee: 25000,
+        doctorName: original.doctorName,
+      });
+      await tablist.getByRole('tab', { name: 'الإشعارات', exact: true }).click();
       await notifications.getByLabel('تنبيه الانتظار بعد دقائق').fill('45');
       await notifications.getByRole('button', { name: 'حفظ إعدادات الإشعارات' }).click();
       await expect(notifications.getByRole('status')).toHaveText('تم حفظ إعدادات الإشعارات.');
@@ -127,7 +137,28 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       expect(await readProfile()).toMatchObject({
         waitingAlertMinutes: 45,
         doctorName: 'طبيب تجريبي',
+        defaultFee: 25000,
       });
+      await tablist.getByRole('tab', { name: 'إدارة البيانات', exact: true }).click();
+      const data = page.getByRole('tabpanel', { name: 'إدارة البيانات', exact: true });
+      const backup = await page.request.post(`/api/organizations/${org.id}/export`, {
+        headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+        data: {},
+      });
+      expect(backup.ok()).toBe(true);
+      const attachment = data.getByLabel('ملف نسخة ClinicOS', { exact: true });
+      await expect(
+        data.getByRole('button', { name: 'اختيار ملف البيانات', exact: true }),
+      ).toBeVisible();
+      await attachment.setInputFiles({
+        name: 'backup.json',
+        mimeType: 'application/json',
+        buffer: await backup.body(),
+      });
+      await expect(data.getByRole('status')).toContainText('معاينة نسخة');
+      await expect(data.getByText(/المرفقات الطبية ·/)).toBeVisible();
+      await expect(data.getByRole('button', { name: 'اختيار زيارة للنقل' })).toHaveCount(0);
+      await expect(data.getByRole('heading', { name: 'نسخ البيانات إلى نظام آخر' })).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
       false,

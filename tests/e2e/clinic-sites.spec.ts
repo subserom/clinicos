@@ -244,8 +244,16 @@ test('owner previews split from clinic settings and keeps historic patient, visi
   }
   await page.goto('/clinic');
   await settings(page);
-  await page.getByRole('tab', { name: 'إدارة العيادات', exact: true }).click();
-  await page.getByRole('button', { name: 'فصل العيادات', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'إدارة العيادات', exact: true })).toHaveCount(0);
+  const clinicSettings = page.getByRole('tabpanel', {
+    name: 'العيادة والدوام',
+    exact: true,
+  });
+  await expect(clinicSettings.getByRole('heading', { level: 2 })).toHaveText([
+    'العيادة والطبيب والدوام',
+    'إدارة المواقع',
+  ]);
+  await clinicSettings.getByRole('button', { name: 'فصل العيادات', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('الافتراضي: الاحتفاظ بكل السجلات الحالية ضمن موقع واحد');
   await dialog.getByLabel('اسم موقع الاحتفاظ', { exact: true }).fill('موقع التاريخ القديم');

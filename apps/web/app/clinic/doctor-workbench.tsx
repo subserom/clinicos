@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Printer } from 'lucide-react';
+import { CircleAlert, CircleCheck, Clock, LoaderCircle, Printer } from 'lucide-react';
 import {
   type MedicalField,
   type MedicalFormDefinition,
@@ -365,6 +365,9 @@ function VisitSession({
     saving: 'جارٍ الحفظ…',
     error: 'تعذّر الحفظ',
   };
+  const SaveIcon = { saved: CircleCheck, pending: Clock, saving: LoaderCircle, error: CircleAlert }[
+    state.status
+  ];
   return (
     <>
       <section className="clinic-card workbench-main">
@@ -372,23 +375,31 @@ function VisitSession({
           <div>
             <h2>الزيارة الحالية — {visit.patient.name}</h2>
             <small>رقم الملف {num(visit.patient.fileNumber)}</small>
-            <span role="status" className={`autosave save-${state.status}`}>
-              {visit.completedAt ? 'تم الكشف' : captions[state.status]}
-            </span>
-            {state.status === 'error' && (
-              <button className="text-button" onClick={() => void save().catch(() => {})}>
-                إعادة المحاولة
-              </button>
-            )}
+            {visit.completedAt && <span className="autosave save-saved">تم الكشف</span>}
           </div>
           {!visit.completedAt && (
-            <button
-              className="button primary"
-              disabled={!canSave || finalizing || pending || a.busy}
-              onClick={complete}
-            >
-              إكمال الزيارة
-            </button>
+            <div className="workbench-visit-actions">
+              <span
+                role="status"
+                title={captions[state.status]}
+                className={`autosave workbench-save-status save-${state.status}`}
+              >
+                <SaveIcon size={16} aria-hidden="true" />
+                <span className="visually-hidden">{captions[state.status]}</span>
+              </span>
+              {state.status === 'error' && (
+                <button className="text-button" onClick={() => void save().catch(() => {})}>
+                  إعادة المحاولة
+                </button>
+              )}
+              <button
+                className="button primary"
+                disabled={!canSave || finalizing || pending || a.busy}
+                onClick={complete}
+              >
+                إكمال الزيارة
+              </button>
+            </div>
           )}
           <nav className="workbench-jumps" aria-label="أقسام مساحة العمل">
             <a href="#workbench-reviewers">المراجعون</a>
@@ -464,12 +475,22 @@ function VisitSession({
           </fieldset>
           {customized && form.value && (
             <section className="dynamic-medical-form">
-              <h3>{form.value.form.definitionSnapshot.title}</h3>
               <MedicalFormRenderer
                 definition={{
                   ...form.value.form.definitionSnapshot,
+                  title: 'حقول الزيارة الإضافية',
                   fields: form.value.form.definitionSnapshot.fields.filter(
-                    (field) => !field.legacyKey && !coreAlias(field),
+                    (field) =>
+                      !field.legacyKey &&
+                      !coreAlias(field) &&
+                      !(
+                        field.type === 'note' &&
+                        !field.text.trim() &&
+                        (field.id === 'visitSection' ||
+                          field.id === 'specialtySection' ||
+                          field.label.trim() === form.value?.form.definitionSnapshot.title.trim() ||
+                          field.label.trim() === 'بيانات الزيارة المسجلة')
+                      ),
                   ),
                 }}
                 values={state.answers ?? form.value.form.values}

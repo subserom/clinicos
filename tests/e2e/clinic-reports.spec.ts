@@ -115,10 +115,9 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
   });
   await page.goto('/clinic');
   await reportGo(page, 'نظرة عامة');
-  await page.getByRole('button', { name: 'اليوم', exact: true }).click();
   await expect(
     page
-      .getByRole('heading', { name: 'زيارات مكتملة في الفترة', exact: true })
+      .getByRole('heading', { name: 'زيارات مكتملة اليوم', exact: true })
       .locator('..')
       .locator('..'),
   ).toContainText('٢');
@@ -126,8 +125,10 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
     page.getByRole('heading', { name: 'مرضى فريدون في الفترة', exact: true }),
   ).toHaveCount(0);
   await expect(
-    page.getByRole('heading', { name: 'صافي الربح', exact: true }).locator('..').locator('..'),
-  ).toContainText('٦٬٠٠٠');
+    page.getByRole('heading', { name: 'المقبوض اليوم', exact: true }).locator('..').locator('..'),
+  ).toContainText('١٠٬٠٠٠');
+  await expect(page.getByLabel('بداية فترة التقرير', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'قائمة انتظار اليوم' })).toBeVisible();
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
@@ -151,7 +152,8 @@ test('overview/report filters reconcile cash, partial payments, patient counts a
     returningPatients: 0,
     returnVisits: 1,
   });
-  await reportGo(page, 'التقارير');
+  await page.getByRole('button', { name: 'فتح التقارير والتصدير', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'قائمة انتظار اليوم' })).toHaveCount(0);
   await page.getByLabel('بداية فترة التقرير', { exact: true }).fill(today);
   await page.getByLabel('نهاية فترة التقرير', { exact: true }).fill(today);
   await page.getByLabel('طريقة دفع التقرير', { exact: true }).selectOption('card');
