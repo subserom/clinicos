@@ -111,7 +111,7 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
         documentTypes: ['prescription', 'receipt'],
         ...preferences,
       });
-      await page.reload();
+      await initial.click();
       await tablist.getByRole('tab', { name: 'التواصل', exact: true }).click();
       await expect(whatsapp).toBeChecked();
       await expect(reminder).toBeChecked();
