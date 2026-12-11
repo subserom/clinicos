@@ -17,9 +17,9 @@ for (const theme of ['glass', 'glass-dark']) {
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).colorScheme)).toBe(
       theme === 'glass' ? 'light' : 'dark',
     );
-    expect(await page.evaluate(() => getComputedStyle(document.body).backgroundImage)).toContain(
-      'radial-gradient',
-    );
+    expect(
+      await page.evaluate(() => getComputedStyle(document.documentElement).backgroundImage),
+    ).toContain('radial-gradient');
     const card = page.getByRole('article', { name: 'ClinicOS', exact: true });
     expect(await card.evaluate((e) => getComputedStyle(e).boxShadow)).not.toBe('none');
     expect(
@@ -36,7 +36,9 @@ for (const theme of ['glass', 'glass-dark']) {
     for (const system of ['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS']) {
       await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-      await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
+      await expect(
+        page.locator('header').getByRole('link', { name: system, exact: true }),
+      ).toBeVisible();
       if (system === 'PharmaOS')
         await page.screenshot({ path: info.outputPath(theme + '-login.png'), fullPage: true });
       await page.getByRole('link', { name: 'العودة لاختيار النظام', exact: true }).click();

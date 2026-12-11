@@ -2,6 +2,46 @@ import { setTheme } from './theme-helper';
 import { test, expect } from '@playwright/test';
 import { systems } from '../../packages/contracts/src/platform';
 import { loginCatalog, loginPath } from '../../apps/web/app/components/systems/login-catalog';
+
+test('system chooser fits the viewport and shares the entry theme with sign-in', async ({
+  page,
+}, info) => {
+  const viewports =
+    info.project.name === 'desktop'
+      ? [
+          { width: 1024, height: 576 },
+          { width: 1366, height: 640 },
+          { width: 1920, height: 1080 },
+        ]
+      : [{ width: 390, height: 664 }];
+  const controls = page.getByRole('link', { name: /^اختيار نظام / });
+  const bar = page.locator('.global-theme');
+  await page.goto('/');
+  for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
+    await setTheme(page, theme);
+    await page.evaluate(() => document.fonts.ready);
+    await expect(controls).toHaveCount(systems.length);
+    for (const viewport of viewports) {
+      await page.setViewportSize(viewport);
+      await expect(bar).toBeInViewport();
+      for (const control of await controls.all()) {
+        await expect(control).toBeInViewport({ ratio: 1 });
+      }
+      expect(
+        await page.evaluate(() => ({
+          width: document.documentElement.scrollWidth - innerWidth,
+          height: document.documentElement.scrollHeight - innerHeight,
+        })),
+      ).toEqual({ width: 0, height: 0 });
+    }
+  }
+  await setTheme(page, 'dark');
+  await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
+  await controls.first().click();
+  await expect(page).toHaveURL(new RegExp(loginPath(systems[0]) + '$'));
+  await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
+});
+
 test('each system has its own branded login route, keeps selection on submit and supports shared themes', async ({
   page,
 }, info) => {

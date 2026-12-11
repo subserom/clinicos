@@ -7,20 +7,6 @@
   --workspace-heading-size: 18px;
   --workspace-button-height: 38px;
 }
-:root[data-theme='dark']:has(.unified-workspace) {
-  --bg: #101e2a;
-  --panel: #182a38;
-  --surface: #203746;
-  --surface-strong: #294957;
-  --ink: #e7f2f5;
-  --muted: #bacdd5;
-  --control-border: #8baab7;
-  --focus-ring: #7fdcda;
-  --green: #76cecc;
-  --green-hover: #9ae1df;
-  --border: #395662;
-  --on-primary: #102e36;
-}
 body .unified-workspace {
   background: var(--panel);
   color: var(--ink);

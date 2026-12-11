@@ -82,9 +82,14 @@ test('all four systems use their selected icon and login, enforce lab specialty 
       page.getByRole('heading', { name: 'اختر النظام المناسب لعملك', exact: true }),
     ).toBeVisible();
     await setTheme(page, 'dark');
+    const bar = page.locator('.global-theme');
+    await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
     await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();
-    await expect(page.getByRole('heading', { name: system, exact: true })).toBeVisible();
+    await expect(
+      page.locator('header').getByRole('link', { name: system, exact: true }),
+    ).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+    await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
     await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
     await page.getByLabel('كلمة المرور', { exact: true }).fill(pass);
     if (system === 'LabOS') {
@@ -115,6 +120,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
         exact: true,
       }),
     ).toBeVisible();
+    await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 30, 42)');
     if (system === 'LabOS') {
       await page.goto('/systems/LabOS?specialty=radiology');
       await expect(
