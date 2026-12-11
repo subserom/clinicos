@@ -85,6 +85,10 @@
   block-size: 26px;
   padding: 0;
 }
+.workbench-save-status:is(.save-saved, .save-pending, .save-saving) {
+  background: var(--surface);
+  color: var(--green);
+}
 @media (prefers-reduced-motion: no-preference) {
   .workbench-save-status.save-pending svg {
     animation: workbench-save-pulse 1s ease-in-out infinite alternate;

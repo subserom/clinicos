@@ -95,6 +95,10 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
     await setTheme(page, 'glass-dark');
     await heading.screenshot({ path: info.outputPath('save-complete.png') });
   }
+  const savedColor = await savingIcon.evaluate((icon) => getComputedStyle(icon).color);
+  const savedBackground = await savingIcon.evaluate(
+    (icon) => getComputedStyle(icon).backgroundColor,
+  );
   await zaidRow.getByRole('button', { name: 'نداء', exact: true }).click();
   await expect(zaidRow.getByRole('button', { name: 'إعادة النداء', exact: true })).toBeVisible();
   await expect(
@@ -113,6 +117,8 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
   });
   await active.getByLabel('التاريخ المرضي', { exact: true }).fill('ملاحظة سامر الخاصة');
   await expect(savingIcon).toHaveAttribute('title', 'جارٍ الحفظ…');
+  await expect(savingIcon).toHaveCSS('color', savedColor);
+  await expect(savingIcon).toHaveCSS('background-color', savedBackground);
   await expect(savingIcon.locator('svg')).toHaveCSS('animation-name', 'workbench-save-spin');
   if (info.project.name === 'desktop') {
     await heading.screenshot({ path: info.outputPath('save-in-progress.png') });
