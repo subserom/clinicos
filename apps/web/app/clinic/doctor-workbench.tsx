@@ -464,12 +464,22 @@ function VisitSession({
           </fieldset>
           {customized && form.value && (
             <section className="dynamic-medical-form">
-              <h3>{form.value.form.definitionSnapshot.title}</h3>
               <MedicalFormRenderer
                 definition={{
                   ...form.value.form.definitionSnapshot,
+                  title: 'حقول الزيارة الإضافية',
                   fields: form.value.form.definitionSnapshot.fields.filter(
-                    (field) => !field.legacyKey && !coreAlias(field),
+                    (field) =>
+                      !field.legacyKey &&
+                      !coreAlias(field) &&
+                      !(
+                        field.type === 'note' &&
+                        !field.text.trim() &&
+                        (field.id === 'visitSection' ||
+                          field.id === 'specialtySection' ||
+                          field.label.trim() === form.value?.form.definitionSnapshot.title.trim() ||
+                          field.label.trim() === 'بيانات الزيارة المسجلة')
+                      ),
                   ),
                 }}
                 values={state.answers ?? form.value.form.values}

@@ -135,6 +135,12 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
     'ملاحظة سامر الخاصة',
   );
   await expect(active.locator('.dynamic-medical-form')).toBeVisible();
+  await expect(
+    active.locator('.dynamic-medical-form').getByRole('heading', {
+      name: /^(القلب|بيانات الزيارة المسجلة)$/,
+    }),
+  ).toHaveCount(0);
+  await expect(active.getByRole('group', { name: 'العلامات الحيوية' })).toBeVisible();
   await active.getByLabel('ECG — وصف تخطيط القلب', { exact: true }).fill('ملاحظات تخطيط تجريبية');
   await expect(active.locator('.autosave')).toHaveText('تم الحفظ');
   const savedForm = await (
