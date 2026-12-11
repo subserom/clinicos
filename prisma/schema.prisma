@@ -89,6 +89,7 @@ model Branch {
   medicalFormAssignments MedicalFormAssignment[]
   clinicProfile ClinicProfile?
   clinicCommunicationSettings ClinicCommunicationSettings?
+  clinicPrescriptionTemplate ClinicPrescriptionTemplate?
   patients Patient[]
   queueEntries QueueEntry[]
   visits Visit[]
@@ -201,6 +202,14 @@ model ClinicCommunicationSettings {
   organizationId String @db.Uuid
   branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
   documentTypes String[] @default([])
+  @@unique([organizationId, branchId])
+}
+model ClinicPrescriptionTemplate {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  name String
+  file Bytes
   @@unique([organizationId, branchId])
 }
 model Patient {

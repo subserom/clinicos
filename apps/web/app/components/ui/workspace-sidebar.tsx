@@ -1,11 +1,11 @@
 'use client';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
 
 const compactWidth = 76;
 const expandedWidth = 220;
 const snapDistance = 24;
-const compactBelow = 170;
+const previousCompactThreshold = 170;
 const widthKey = 'clinicos_sidebar_width';
 
 export default function WorkspaceSidebar({
@@ -45,7 +45,7 @@ export default function WorkspaceSidebar({
   const resizeLabel = english ? 'Resize sidebar' : 'تغيير عرض القائمة';
   useEffect(() => {
     const saved = localStorage.getItem(widthKey);
-    if (saved && Number.isFinite(Number(saved))) setCompact(Number(saved) < compactBelow);
+    if (saved && Number.isFinite(Number(saved))) setCompact(Number(saved) < previousCompactThreshold);
     else setCompact(localStorage.getItem('clinicos_sidebar_compact') === 'true');
     return () => {
       document.body.style.removeProperty('--workspace-user-sidebar-width');
@@ -146,8 +146,11 @@ export default function WorkspaceSidebar({
     <aside
       ref={sidebar}
       className={`workspace-sidebar ${className}`}
-      data-compact={visibleWidth < compactBelow || undefined}
+      data-compact={compact || undefined}
       data-resizing={dragWidth !== null || undefined}
+      style={{
+        '--workspace-sidebar-open': (visibleWidth - compactWidth) / (expandedWidth - compactWidth),
+      } as CSSProperties}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-label={modal ? label : undefined}

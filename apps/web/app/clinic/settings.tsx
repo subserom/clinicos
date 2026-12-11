@@ -12,12 +12,14 @@ import ClinicDataManagement from './data-management';
 import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
 import SettingsTabs from '../components/ui/settings-tabs';
+import PrescriptionTemplateSettings from './prescription-template-settings';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
 const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 export default function ClinicSettings(
   a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
   const canManage = a.can('settings.manage');
+  const canViewTemplates = a.can('clinical.manage') && a.can('forms.view');
   const canManageStaff = a.clinicOS && a.can('staff.manage');
   const canManageConnections = canManage && a.owner;
   const connections = canManageConnections && (
@@ -58,7 +60,7 @@ export default function ClinicSettings(
     <SettingsTabs
       label="تبويبات إعدادات العيادات"
       tabs={[
-        ...(canManage
+        ...(canManage || (a.clinicOS && canViewTemplates)
           ? [
               {
                 id: 'profile',
@@ -84,7 +86,8 @@ export default function ClinicSettings(
                         }
                       />
                     )}
-                    {a.clinicOS && <SiteManagement organizationId={a.organizationId} />}
+                    {a.clinicOS && canManage && <SiteManagement organizationId={a.organizationId} />}
+                    {a.clinicOS && canViewTemplates && <TemplateManager {...a} />}
                   </>
                 ),
               },
@@ -110,7 +113,7 @@ export default function ClinicSettings(
               },
             ]
           : []),
-        ...(a.can('clinical.manage') && a.can('forms.view')
+        ...(!a.clinicOS && canViewTemplates
           ? [{ id: 'templates', label: 'القوالب الطبية', content: <TemplateManager {...a} /> }]
           : []),
         ...(a.clinicOS && (canManageStaff || canManageConnections)
@@ -484,6 +487,7 @@ function SettingsForm({
               </>
             )}
           </label>
+          {clinicOS && <PrescriptionTemplateSettings api={a.api} disabled={a.busy} />}
           {!clinicOS && (
             <>
               <h3>الخدمات والأسعار</h3>

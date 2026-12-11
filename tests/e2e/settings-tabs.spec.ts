@@ -2,9 +2,10 @@ import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { provisionTestClient } from './client-fixture';
 import { provisionSpecialist } from './specialist-fixture';
+import { setTheme } from './theme-helper';
 
 const systems = [
-  ['ClinicOS', '/clinic', 'إعدادات العيادات', 'العيادة والدوام', 'الفريق والدعوات'],
+  ['ClinicOS', '/clinic', 'إعدادات العيادة', 'العيادة والدوام', 'الفريق والدعوات'],
   ['ClinicOS+', '/complex', 'إعدادات المجمع', 'بيانات المجمع', 'الغرف والدوام'],
   ['PharmaOS', '/systems/PharmaOS', 'إعدادات الصيدلية', 'بيانات الجهة', 'الربط مع الأنظمة'],
   [
@@ -39,9 +40,16 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
     const grip = sidebar.getByRole('separator', { name: 'تغيير عرض القائمة', exact: true });
     if (page.viewportSize()!.width > 1149) {
       const settings = sidebar.getByRole('button', { name: label, exact: true });
+      const text = settings.locator('.workspace-sidebar-label');
       await expect(settings).toBeVisible();
-      await expect(sidebar).toHaveCSS('transition-duration', '0.18s');
+      await expect(sidebar).toHaveCSS('transition-duration', '0.18s, 0.18s');
       const wide = (await sidebar.boundingBox())!.width;
+      const textWidth = (await text.boundingBox())!.width;
+      for (const theme of ['light', 'glass', 'dark', 'glass-dark']) {
+        await setTheme(page, theme);
+        await expect(text).toHaveCSS('font-size', '14px');
+        await expect.poll(async () => (await text.boundingBox())!.width).toBe(textWidth);
+      }
       const bar = page.locator('.global-theme');
       const barWidth = (await bar.boundingBox())!.width;
       const direction = await grip.evaluate((node) =>
@@ -58,6 +66,9 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
           await expect
             .poll(async () => (await sidebar.boundingBox())!.width)
             .toBe(expectWidthDuringDrag);
+          const clipped = (await text.boundingBox())!.width;
+          expect(clipped).toBeGreaterThan(0);
+          expect(clipped).toBeLessThan(textWidth);
         }
         await page.mouse.up();
       };
@@ -68,6 +79,8 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       await expect(grip).toHaveAttribute('aria-valuenow', '76');
       await expect(sidebar).toHaveAttribute('data-compact', 'true');
       await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(76);
+      await expect(text).toBeHidden();
+      await expect(settings.locator('svg')).toBeVisible();
       await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(barWidth);
       await expect(settings).toBeVisible();
       await page.reload();
@@ -89,13 +102,19 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       .locator('.workspace-sidebar')
       .getByRole('button', { name: label, exact: true })
       .click();
-    await expect(page.getByRole('heading', { name: label, level: 1, exact: true })).toBeVisible();
+    const heading = system === 'ClinicOS' ? 'إعدادات العيادات' : label;
+    await expect(page.getByRole('heading', { name: heading, level: 1, exact: true })).toBeVisible();
     await expect(page.locator('html')).toHaveCSS('overscroll-behavior-y', 'none');
-    const tablist = page.getByRole('tablist', { name: 'تبويبات ' + label });
+    const tablist = page.getByRole('tablist', { name: 'تبويبات ' + heading });
     const initial = tablist.getByRole('tab', { name: firstTab, exact: true });
     await expect(initial).toHaveAttribute('aria-selected', 'true');
     const draft = page.getByLabel('اسم الطبيب', { exact: true });
-    if (system === 'ClinicOS') await draft.fill('طبيب تجريبي');
+    if (system === 'ClinicOS') {
+      await expect(tablist.getByRole('tab', { name: 'القوالب الطبية' })).toHaveCount(0);
+      const profile = page.getByRole('tabpanel', { name: firstTab, exact: true });
+      await expect(profile.locator(':scope > section').last()).toHaveText(/إدارة القوالب الطبية/);
+      await draft.fill('طبيب تجريبي');
+    }
     await tablist.getByRole('tab', { name: otherTab, exact: true }).click();
     await expect(page.getByRole('tabpanel', { name: otherTab, exact: true })).toBeVisible();
     await expect(page.getByRole('tabpanel', { name: firstTab, exact: true })).toHaveCount(0);

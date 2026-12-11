@@ -606,7 +606,7 @@ export default function Owner({ name }: { name: string }) {
         brand={
           <a className="workspace-sidebar-brand" href="/owner">
             <Layers aria-hidden="true" />
-            ClinicOS
+            <span className="workspace-sidebar-label">ClinicOS</span>
           </a>
         }
         close={
@@ -629,7 +629,7 @@ export default function Owner({ name }: { name: string }) {
             onClick={() => nav(key)}
           >
             <Icon size={19} />
-            {label}
+            <span className="workspace-sidebar-label">{label}</span>
           </button>
         ))}
       </WorkspaceSidebar>

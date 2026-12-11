@@ -24,6 +24,8 @@ export type PrescriptionDocument = {
     visit: { id: string; doctorName: string; createdAt: string; completedAt: string | null };
   };
   completed: boolean;
+  wordDocument?: string;
+  wordTemplateError?: boolean;
 };
 export type OrderDocument = {
   visitId: string;

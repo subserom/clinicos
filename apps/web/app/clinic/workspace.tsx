@@ -230,7 +230,9 @@ export default function ClinicWorkspace({
       }}
     >
       <ArrowRight size={19} aria-hidden="true" />
-      <span>{complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}</span>
+      <span className="workspace-sidebar-label">
+        {complexReturn ? 'العودة للمجمع' : 'اختيار عيادة أخرى'}
+      </span>
     </a>
   );
   return (
@@ -257,7 +259,7 @@ export default function ClinicWorkspace({
         brand={
           <a className="clinic-brand workspace-sidebar-brand" href="/">
             <SystemIcon system={workspace.system || 'ClinicOS'} />
-            {workspace.system || 'ClinicOS'}
+            <span className="workspace-sidebar-label">{workspace.system || 'ClinicOS'}</span>
           </a>
         }
         close={
@@ -280,11 +282,13 @@ export default function ClinicWorkspace({
               key={s.id}
               className={(screen === 'visits' ? 'work' : screen) === s.id ? 'active' : ''}
               aria-current={(screen === 'visits' ? 'work' : screen) === s.id ? 'page' : undefined}
-              title={s.name}
+              title={s.id === 'settings' ? 'إعدادات العيادة' : s.name}
               onClick={() => navigate(s.id)}
             >
               <s.icon size={19} />
-              {s.name}
+              <span className="workspace-sidebar-label">
+                {s.id === 'settings' ? 'إعدادات العيادة' : s.name}
+              </span>
             </button>
           ))}
         {switchClinic}
@@ -457,6 +461,7 @@ export default function ClinicWorkspace({
               )}
               {screen === 'settings' && (
                 <ClinicSettings
+                  key={prefix}
                   {...actions}
                   organizationId={org}
                   branchId={branch}

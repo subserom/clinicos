@@ -51,8 +51,7 @@ test('all specialty templates share one workspace; specialized widgets save and 
     await p.locator('.clinic-sidebar').getByRole('button', { name: label, exact: true }).click();
   };
   await page.goto('/clinic');
-  await go(page, 'إعدادات العيادات');
-  await page.getByRole('tab', { name: 'القوالب الطبية', exact: true }).click();
+  await go(page, 'إعدادات العيادة');
   await expect(page.getByLabel('إدارة القالب', { exact: true }).locator('optgroup')).toHaveCount(
     10,
   );
@@ -215,7 +214,7 @@ test('all specialty templates share one workspace; specialized widgets save and 
       expect((await denied.request.get(root + '/visits/' + visitId)).status()).toBe(403);
       const dp = await denied.newPage();
       await dp.goto('/clinic');
-      await go(dp, 'إعدادات العيادات');
+      await go(dp, 'إعدادات العيادة');
       await expect(
         dp.getByLabel('إدارة القالب').locator(`option[value="${t.templateId}"]`),
       ).toHaveCount(0);

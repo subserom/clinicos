@@ -47,7 +47,7 @@ async function settings(page: Page) {
   if (await menu.isVisible()) await menu.click();
   await page
     .locator('.clinic-sidebar')
-    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادة', exact: true })
     .click();
 }
 test('first comprehensive clinic opens the work area immediately and bypasses selection after another login', async ({

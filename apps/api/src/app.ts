@@ -324,11 +324,12 @@ export async function createApp() {
   const express = await import('express');
   app.use(helmet());
   app.use(cookieParser());
-  // Larger bodies are accepted only by the two existing attachment POST routes.
-  for (const path of [
-    '/api/organizations/:org/clinic/:branch/patients/:id/attachments',
-    '/api/specialist/LabOS/:branch/requests/:requestId/files',
-  ]) {
+  // Only file-upload POST routes accept larger JSON bodies.
+  for (const [path, limit] of [
+    ['/api/organizations/:org/clinic/:branch/patients/:id/attachments', 7 * 1024 * 1024],
+    ['/api/specialist/LabOS/:branch/requests/:requestId/files', 7 * 1024 * 1024],
+    ['/api/organizations/:org/clinic/:branch/prescription-template', 720 * 1024],
+  ] as const) {
     app.use(path, (req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'POST') return next();
       if (
@@ -339,7 +340,7 @@ export async function createApp() {
         res.status(403).json({ code: 'CSRF' });
         return;
       }
-      return express.json({ limit: 7 * 1024 * 1024 })(req, res, next);
+      return express.json({ limit })(req, res, next);
     });
   }
   app.use('/api/organizations/:org/clinic/:branch', express.json({ limit: '128kb' }));

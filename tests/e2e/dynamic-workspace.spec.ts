@@ -46,8 +46,7 @@ test('doctor manages templates, autosaves, retries offline, resolves two-tab con
     if (await menu.isVisible()) await menu.click();
     await page.locator('.clinic-sidebar').getByRole('button', { name: label, exact: true }).click();
   };
-  await go('إعدادات العيادات');
-  await page.getByRole('tab', { name: 'القوالب الطبية', exact: true }).click();
+  await go('إعدادات العيادة');
   const manager = page
     .locator('section')
     .filter({ has: page.getByRole('heading', { name: 'إدارة القوالب الطبية', exact: true }) })

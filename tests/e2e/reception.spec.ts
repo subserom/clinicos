@@ -51,7 +51,7 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     'جدول المراجعين',
     'الحسابات',
     'التقارير',
-    'إعدادات العيادات',
+    'إعدادات العيادة',
   ]);
   if (info.project.name === 'mobile')
     await page.getByRole('button', { name: 'إغلاق القائمة', exact: true }).click();
