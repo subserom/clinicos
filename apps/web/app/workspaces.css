@@ -223,7 +223,7 @@ body .workspace-sidebar-nav > :is(button, a) {
 body .workspace-sidebar-nav > :is(button, a):hover {
   background: var(--surface);
 }
-.workspace-sidebar-toggle {
+.workspace-sidebar-resizer {
   display: none;
 }
 body
@@ -311,18 +311,39 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
   display: none;
 }
 @media (min-width: 1150px) {
-  body:has(.unified-workspace .workspace-sidebar[data-compact='true']) {
-    --workspace-sidebar-width: 76px;
+  body:has(.unified-workspace .workspace-sidebar) {
+    --workspace-sidebar-width: var(--workspace-user-sidebar-width, 220px);
     --workspace-sidebar-offset: calc(var(--workspace-sidebar-width) + 28px);
   }
   body .unified-workspace .workspace-sidebar[data-compact='true'] {
     padding-inline: var(--space-8);
   }
-  body .workspace-sidebar-toggle {
-    display: inline-grid;
-    place-self: center;
-    width: 36px;
-    min-height: 36px;
+  .workspace-sidebar-resizer {
+    position: absolute;
+    inset-block: var(--space-16);
+    inset-inline-end: 0;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 14px;
+    cursor: ew-resize;
+    user-select: none;
+    touch-action: none;
+  }
+  .workspace-sidebar-resizer::before {
+    content: '';
+    inline-size: 3px;
+    block-size: 30px;
+    border-radius: 999px;
+    background: var(--control-border);
+  }
+  .workspace-sidebar-resizer:is(:hover, :focus-visible)::before,
+  .workspace-sidebar[data-resizing='true'] .workspace-sidebar-resizer::before {
+    background: var(--green);
+  }
+  .workspace-sidebar-resizer:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: -2px;
   }
   .workspace-sidebar[data-compact='true'] .workspace-sidebar-heading {
     padding-block-end: var(--space-8);
@@ -361,6 +382,24 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
   html[dir='ltr'] body:has(.unified-workspace) .global-theme {
     margin-right: 12px;
     margin-left: var(--workspace-sidebar-offset);
+  }
+}
+@media (min-width: 1150px) and (prefers-reduced-motion: no-preference) {
+  body:has(.workspace-sidebar) {
+    --workspace-resize-duration: 180ms;
+  }
+  body:has(.workspace-sidebar[data-resizing='true']) {
+    --workspace-resize-duration: 60ms;
+    cursor: ew-resize;
+  }
+  body .unified-workspace .workspace-sidebar {
+    transition: width var(--workspace-resize-duration, 180ms) ease-out;
+  }
+  body .unified-workspace > :is(.workspace-content, .clinic-main, .main-column),
+  body:has(.unified-workspace .workspace-sidebar) .global-theme {
+    transition:
+      margin var(--workspace-resize-duration, 180ms) ease-out,
+      width var(--workspace-resize-duration, 180ms) ease-out;
   }
 }
 @media (max-width: 1149px) {

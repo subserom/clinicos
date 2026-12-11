@@ -36,23 +36,48 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
     }
     await page.goto(path);
     const sidebar = page.locator('.workspace-sidebar');
+    const grip = sidebar.getByRole('separator', { name: 'تغيير عرض القائمة', exact: true });
     if (page.viewportSize()!.width > 1149) {
       const settings = sidebar.getByRole('button', { name: label, exact: true });
       await expect(settings).toBeVisible();
+      await expect(sidebar).toHaveCSS('transition-duration', '0.18s');
       const wide = (await sidebar.boundingBox())!.width;
       const bar = page.locator('.global-theme');
       const barWidth = (await bar.boundingBox())!.width;
-      await sidebar.getByRole('button', { name: 'طيّ القائمة', exact: true }).click();
+      const direction = await grip.evaluate((node) =>
+        getComputedStyle(node).direction === 'rtl' ? -1 : 1,
+      );
+      const dragSidebar = async (distance: number) => {
+        const box = (await grip.boundingBox())!;
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + distance * direction, y, { steps: 6 });
+        await page.mouse.up();
+      };
+      await dragSidebar(-30);
+      await expect(grip).toHaveAttribute('aria-valuenow', '190');
+      await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(190);
+      await dragSidebar(-130);
+      await expect(grip).toHaveAttribute('aria-valuenow', '76');
       await expect(sidebar).toHaveAttribute('data-compact', 'true');
-      expect((await sidebar.boundingBox())!.width).toBeLessThan(wide);
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(wide);
       await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(barWidth);
       await expect(settings).toBeVisible();
       await page.reload();
+      await expect(grip).toHaveAttribute('aria-valuenow', '76');
       await expect(sidebar).toHaveAttribute('data-compact', 'true');
-      await sidebar.getByRole('button', { name: 'توسيع القائمة', exact: true }).click();
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(76);
+      await dragSidebar(144);
+      await expect(grip).toHaveAttribute('aria-valuenow', '220');
       await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await expect(sidebar).toHaveCSS('transition-duration', '0s');
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
     } else {
-      await expect(sidebar.locator('.workspace-sidebar-toggle')).toBeHidden();
+      await expect(sidebar.locator('.workspace-sidebar-resizer')).toBeHidden();
     }
     if (page.viewportSize()!.width <= 1149) await page.locator('.workspace-drawer-toggle').click();
     await page

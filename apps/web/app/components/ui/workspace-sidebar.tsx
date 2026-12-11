@@ -1,7 +1,13 @@
 'use client';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { PanelRightClose, PanelRightOpen } from 'lucide-react';
 import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
+
+const minWidth = 76;
+const defaultWidth = 220;
+const maxWidth = 300;
+const compactBelow = 170;
+const clampWidth = (width: number) => Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
+const widthKey = 'clinicos_sidebar_width';
 
 export default function WorkspaceSidebar({
   className,
@@ -25,22 +31,41 @@ export default function WorkspaceSidebar({
   const sidebar = useRef<HTMLElement>(null);
   const dismiss = useRef(onClose);
   const [modal, setModal] = useState(false);
-  const [compact, setCompact] = useState(false);
+  const [width, setWidth] = useState(defaultWidth);
+  const [dragging, setDragging] = useState(false);
+  const drag = useRef<{
+    id: number;
+    startX: number;
+    startWidth: number;
+    direction: number;
+    width: number;
+  } | null>(null);
+  const compact = width < compactBelow;
   const navigationId = useId();
   const english = account.language === 'en';
-  const toggleLabel = compact
-    ? english
-      ? 'Expand navigation'
-      : 'توسيع القائمة'
-    : english
-      ? 'Collapse navigation'
-      : 'طيّ القائمة';
+  const resizeLabel = english ? 'Resize sidebar' : 'تغيير عرض القائمة';
   useEffect(() => {
-    setCompact(localStorage.getItem('clinicos_sidebar_compact') === 'true');
+    const saved = localStorage.getItem(widthKey);
+    if (saved && Number.isFinite(Number(saved))) setWidth(clampWidth(Number(saved)));
+    else if (localStorage.getItem('clinicos_sidebar_compact') === 'true') setWidth(minWidth);
+    return () => {
+      document.body.style.removeProperty('--workspace-user-sidebar-width');
+    };
   }, []);
-  function updateCompact(next: boolean) {
-    setCompact(next);
-    localStorage.setItem('clinicos_sidebar_compact', String(next));
+  useEffect(() => {
+    document.body.style.setProperty('--workspace-user-sidebar-width', `${width}px`);
+  }, [width]);
+  function saveWidth(value: number) {
+    const next = clampWidth(value);
+    setWidth(next);
+    localStorage.setItem(widthKey, String(next));
+  }
+  function finishDrag(pointerId: number) {
+    if (!drag.current || drag.current.id !== pointerId) return;
+    const next = drag.current.width;
+    drag.current = null;
+    setDragging(false);
+    saveWidth(next);
   }
   const open = Boolean(close);
   useEffect(() => {
@@ -121,6 +146,7 @@ export default function WorkspaceSidebar({
       ref={sidebar}
       className={`workspace-sidebar ${className}`}
       data-compact={compact || undefined}
+      data-resizing={dragging || undefined}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-label={modal ? label : undefined}
@@ -131,21 +157,6 @@ export default function WorkspaceSidebar({
         <b className="workspace-sidebar-name clinic-sidebar-name" title={identity}>
           {identity}
         </b>
-        <button
-          type="button"
-          className="icon-button workspace-sidebar-toggle"
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          aria-controls={navigationId}
-          aria-expanded={!compact}
-          onClick={() => updateCompact(!compact)}
-        >
-          {compact ? (
-            <PanelRightOpen size={18} aria-hidden="true" />
-          ) : (
-            <PanelRightClose size={18} aria-hidden="true" />
-          )}
-        </button>
       </header>
       <nav id={navigationId} className="workspace-sidebar-nav" aria-label={label}>
         {children}
@@ -153,10 +164,56 @@ export default function WorkspaceSidebar({
           {...account}
           closeDrawer={onClose}
           onOpen={() => {
-            if (compact && matchMedia('(min-width: 1150px)').matches) updateCompact(false);
+            if (compact && matchMedia('(min-width: 1150px)').matches) saveWidth(defaultWidth);
           }}
         />
       </nav>
+      <div
+        className="workspace-sidebar-resizer"
+        role="separator"
+        tabIndex={0}
+        aria-label={resizeLabel}
+        aria-controls={navigationId}
+        aria-orientation="vertical"
+        aria-valuemin={minWidth}
+        aria-valuemax={maxWidth}
+        aria-valuenow={width}
+        title={resizeLabel}
+        onPointerDown={(event) => {
+          if (event.button !== 0 || drag.current) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+          drag.current = {
+            id: event.pointerId,
+            startX: event.clientX,
+            startWidth: width,
+            direction: getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1,
+            width,
+          };
+          setDragging(true);
+        }}
+        onPointerMove={(event) => {
+          const state = drag.current;
+          if (!state || state.id !== event.pointerId) return;
+          state.width = clampWidth(
+            state.startWidth + (event.clientX - state.startX) * state.direction,
+          );
+          setWidth(state.width);
+        }}
+        onPointerUp={(event) => finishDrag(event.pointerId)}
+        onPointerCancel={(event) => finishDrag(event.pointerId)}
+        onLostPointerCapture={(event) => finishDrag(event.pointerId)}
+        onKeyDown={(event) => {
+          const direction = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
+          let next: number;
+          if (event.key === 'Home') next = minWidth;
+          else if (event.key === 'End') next = maxWidth;
+          else if (event.key === 'ArrowLeft') next = width - 16 * direction;
+          else if (event.key === 'ArrowRight') next = width + 16 * direction;
+          else return;
+          event.preventDefault();
+          saveWidth(next);
+        }}
+      />
     </aside>
   );
 }
