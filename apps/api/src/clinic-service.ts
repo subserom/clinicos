@@ -179,11 +179,18 @@ export class ClinicalService {
     const actor = await this.scope(req, org, branch, 'settings.manage');
     if (actor.system !== 'ClinicOS') throw new ForbiddenException();
     const where = { organizationId_branchId: { organizationId: org, branchId: branch } };
-    const select = { documentTypes: true };
+    const select = {
+      documentTypes: true,
+      whatsappEnabled: true,
+      followUpReminderEnabled: true,
+      followUpReminderDaysBefore: true,
+      followUpReminderLocalTime: true,
+    };
     if (body === undefined)
       return (
         (await this.db.clinicCommunicationSettings.findUnique({ where, select })) ?? {
           documentTypes: [],
+          ...c.clinicCommunicationDefaults,
         }
       );
     const data = parse(c.clinicCommunicationSettingsSchema, body);

@@ -182,6 +182,10 @@ model ClinicCommunicationSettings {
   organizationId String @db.Uuid
   branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
   documentTypes String[] @default([])
+  whatsappEnabled Boolean @default(false)
+  followUpReminderEnabled Boolean @default(false)
+  followUpReminderDaysBefore Int @default(2)
+  followUpReminderLocalTime String @default("10:00") @db.VarChar(5)
   @@unique([organizationId, branchId])
 }
 model Patient {

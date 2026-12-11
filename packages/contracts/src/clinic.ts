@@ -12,13 +12,33 @@ const label = z.string().trim().min(2).max(120);
 export const moneySchema = z.number().int().min(0).max(1_000_000_000);
 const communicationDocumentType = z.enum(['prescription', 'exams', 'treatment_plan', 'receipt']);
 export type CommunicationDocumentType = z.infer<typeof communicationDocumentType>;
-export const clinicCommunicationSettingsSchema = z.strictObject({
+export const clinicCommunicationDefaults = {
+  whatsappEnabled: false,
+  followUpReminderEnabled: false,
+  followUpReminderDaysBefore: 2,
+  followUpReminderLocalTime: '10:00',
+};
+const communicationPreferences = {
+  whatsappEnabled: z.boolean(),
+  followUpReminderEnabled: z.boolean(),
+  followUpReminderDaysBefore: z.number().int().min(1).max(30),
+  followUpReminderLocalTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+};
+const clinicCommunicationResponseSchema = z.strictObject({
+  ...communicationPreferences,
   documentTypes: z
     .array(communicationDocumentType)
     .max(4)
     .refine((types) => new Set(types).size === types.length),
 });
-export type ClinicCommunicationSettings = z.infer<typeof clinicCommunicationSettingsSchema>;
+// Keep older callers that update document types only from overwriting WhatsApp preferences.
+export const clinicCommunicationSettingsSchema = clinicCommunicationResponseSchema.partial({
+  whatsappEnabled: true,
+  followUpReminderEnabled: true,
+  followUpReminderDaysBefore: true,
+  followUpReminderLocalTime: true,
+});
+export type ClinicCommunicationSettings = z.infer<typeof clinicCommunicationResponseSchema>;
 export const patientSchema = z.strictObject({
   name: label,
   phone: z.string().trim().max(40).default(''),

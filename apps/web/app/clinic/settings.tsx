@@ -154,7 +154,7 @@ export default function ClinicSettings(
           content: a.clinicOS ? (
             <Panel title="إعدادات التواصل">
               {canManage ? (
-                <CommunicationSettings actions={a} />
+                <CommunicationSettings key={`${a.organizationId}:${a.branchId}`} actions={a} />
               ) : (
                 <p>إعدادات التواصل متاحة للحسابات المخوّلة بإدارة إعدادات العيادة.</p>
               )}
@@ -177,31 +177,76 @@ const communicationDocuments = {
 function CommunicationSettings({ actions: a }: { actions: Actions }) {
   const path = 'communication-settings';
   const { value, error, loading } = useLoad<ClinicCommunicationSettings>(a.api, path);
-  const [selection, setSelection] = useState<string[]>();
+  const [draft, setDraft] = useState<ClinicCommunicationSettings>();
   const [saved, setSaved] = useState(false);
-  const documentTypes = selection ?? value?.documentTypes ?? [];
+  const settings = draft ?? value;
+  function change(patch: Partial<ClinicCommunicationSettings>) {
+    if (!settings) return;
+    setDraft({ ...settings, ...patch });
+    setSaved(false);
+  }
   return (
     <>
-      <p>حدّد الوثائق التي تريد إتاحتها للمشاركة مع المريض في هذه العيادة.</p>
-      <small>سيُحدّد أسلوب الإرسال لاحقاً.</small>
+      <p>اضبط تفضيلات واتساب ومشاركة الوثائق لهذا الفرع.</p>
+      <small>تُحفظ التفضيلات فقط. الإرسال وجدولة التذكيرات غير مفعّلين في هذه المرحلة.</small>
       <ErrorBox message={error} />
       {loading && <p role="status">جارٍ تحميل إعدادات التواصل…</p>}
-      {value && (
+      {settings && (
         <form
           className="form"
           onSubmit={(event) => {
             event.preventDefault();
             void a.run(async () => {
-              const result = await a.api<ClinicCommunicationSettings>(
-                path,
-                { documentTypes },
-                'PATCH',
-              );
-              setSelection(result.documentTypes);
+              const result = await a.api<ClinicCommunicationSettings>(path, settings, 'PATCH');
+              setDraft(result);
               setSaved(true);
             });
           }}
         >
+          <fieldset disabled={a.busy}>
+            <legend>واتساب وتذكير المتابعة</legend>
+            <div className="clinic-form-grid">
+              <label className="clinic-check">
+                <input
+                  type="checkbox"
+                  checked={settings.whatsappEnabled}
+                  onChange={(event) => change({ whatsappEnabled: event.target.checked })}
+                />
+                تفعيل واتساب لهذا الفرع
+              </label>
+              <label className="clinic-check">
+                <input
+                  type="checkbox"
+                  checked={settings.followUpReminderEnabled}
+                  onChange={(event) => change({ followUpReminderEnabled: event.target.checked })}
+                />
+                تفعيل تذكير المتابعة
+              </label>
+              <label>
+                عدد الأيام قبل الموعد
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  step={1}
+                  required
+                  value={settings.followUpReminderDaysBefore || ''}
+                  onChange={(event) =>
+                    change({ followUpReminderDaysBefore: Number(event.target.value) })
+                  }
+                />
+              </label>
+              <label>
+                ساعة التذكير (بتوقيت بغداد)
+                <input
+                  type="time"
+                  required
+                  value={settings.followUpReminderLocalTime}
+                  onChange={(event) => change({ followUpReminderLocalTime: event.target.value })}
+                />
+              </label>
+            </div>
+          </fieldset>
           <fieldset disabled={a.busy}>
             <legend>الوثائق المتاحة للمشاركة</legend>
             <div className="clinic-form-grid">
@@ -209,22 +254,21 @@ function CommunicationSettings({ actions: a }: { actions: Actions }) {
                 <label className="clinic-check" key={type}>
                   <input
                     type="checkbox"
-                    checked={documentTypes.includes(type)}
-                    onChange={(event) => {
-                      setSelection(
-                        event.target.checked
-                          ? [...documentTypes, type]
-                          : documentTypes.filter((item) => item !== type),
-                      );
-                      setSaved(false);
-                    }}
+                    checked={settings.documentTypes.includes(type)}
+                    onChange={(event) =>
+                      change({
+                        documentTypes: event.target.checked
+                          ? [...settings.documentTypes, type]
+                          : settings.documentTypes.filter((item) => item !== type),
+                      })
+                    }
                   />
                   {label}
                 </label>
               ))}
             </div>
           </fieldset>
-          <button type="submit" className="button primary" disabled={a.busy || !selection || saved}>
+          <button type="submit" className="button primary" disabled={a.busy || !draft || saved}>
             حفظ إعدادات التواصل
           </button>
           {saved && (

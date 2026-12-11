@@ -84,14 +84,58 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       await expect(contact.getByRole('heading', { name: 'إعدادات التواصل' })).toBeVisible();
       const prescription = contact.getByRole('checkbox', { name: 'الوصفة الطبية', exact: true });
       const receipt = contact.getByRole('checkbox', { name: 'وصل الدفع', exact: true });
+      const whatsapp = contact.getByRole('checkbox', { name: 'تفعيل واتساب لهذا الفرع' });
+      const reminder = contact.getByRole('checkbox', { name: 'تفعيل تذكير المتابعة' });
+      const days = contact.getByLabel('عدد الأيام قبل الموعد');
+      const time = contact.getByLabel('ساعة التذكير (بتوقيت بغداد)');
       await expect(prescription).not.toBeChecked();
+      await expect(whatsapp).not.toBeChecked();
+      await expect(reminder).not.toBeChecked();
+      await expect(days).toHaveValue('2');
+      await expect(time).toHaveValue('10:00');
+      await whatsapp.check();
+      await reminder.check();
+      await days.fill('3');
+      await time.fill('09:30');
       await prescription.check();
       await receipt.check();
       await contact.getByRole('button', { name: 'حفظ إعدادات التواصل' }).click();
       await expect(contact.getByRole('status')).toHaveText('تم حفظ إعدادات التواصل.');
+      const preferences = {
+        whatsappEnabled: true,
+        followUpReminderEnabled: true,
+        followUpReminderDaysBefore: 3,
+        followUpReminderLocalTime: '09:30',
+      };
       expect(await (await page.request.get(path)).json()).toEqual({
         documentTypes: ['prescription', 'receipt'],
+        ...preferences,
       });
+      await page.reload();
+      await tablist.getByRole('tab', { name: 'التواصل', exact: true }).click();
+      await expect(whatsapp).toBeChecked();
+      await expect(reminder).toBeChecked();
+      await expect(days).toHaveValue('3');
+      await expect(time).toHaveValue('09:30');
+      await expect(contact.getByRole('button', { name: /إرسال/ })).toHaveCount(0);
+      const legacy = await page.request.patch(path, {
+        headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+        data: { documentTypes: ['prescription', 'receipt'] },
+      });
+      expect(legacy.ok()).toBeTruthy();
+      expect(await legacy.json()).toEqual({
+        documentTypes: ['prescription', 'receipt'],
+        ...preferences,
+      });
+      const invalidTiming = await page.request.patch(path, {
+        headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+        data: {
+          documentTypes: [],
+          followUpReminderDaysBefore: 0,
+          followUpReminderLocalTime: '25:00',
+        },
+      });
+      expect(invalidTiming.status()).toBe(400);
       const bad = await page.request.patch(path, {
         headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
         data: { documentTypes: ['prescription', 'unknown'] },
