@@ -47,32 +47,37 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       const direction = await grip.evaluate((node) =>
         getComputedStyle(node).direction === 'rtl' ? -1 : 1,
       );
-      const dragSidebar = async (distance: number) => {
+      const dragSidebar = async (distance: number, expectWidthDuringDrag?: number) => {
         const box = (await grip.boundingBox())!;
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;
         await page.mouse.move(x, y);
         await page.mouse.down();
         await page.mouse.move(x + distance * direction, y, { steps: 6 });
+        if (expectWidthDuringDrag !== undefined) {
+          await expect
+            .poll(async () => (await sidebar.boundingBox())!.width)
+            .toBe(expectWidthDuringDrag);
+        }
         await page.mouse.up();
       };
-      await dragSidebar(-30);
-      await expect(grip).toHaveAttribute('aria-valuenow', '190');
-      await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
-      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(190);
-      await dragSidebar(-130);
+      await dragSidebar(-10, 210);
+      await expect(grip).toHaveAttribute('aria-valuenow', '220');
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(wide);
+      await dragSidebar(-30, 190);
       await expect(grip).toHaveAttribute('aria-valuenow', '76');
       await expect(sidebar).toHaveAttribute('data-compact', 'true');
-      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(wide);
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(76);
       await expect.poll(async () => (await bar.boundingBox())!.width).toBeGreaterThan(barWidth);
       await expect(settings).toBeVisible();
       await page.reload();
       await expect(grip).toHaveAttribute('aria-valuenow', '76');
       await expect(sidebar).toHaveAttribute('data-compact', 'true');
       await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(76);
-      await dragSidebar(144);
+      await dragSidebar(30, 106);
       await expect(grip).toHaveAttribute('aria-valuenow', '220');
       await expect(sidebar).not.toHaveAttribute('data-compact', 'true');
+      await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(wide);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await expect(sidebar).toHaveCSS('transition-duration', '0s');
       await page.emulateMedia({ reducedMotion: 'no-preference' });

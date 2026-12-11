@@ -209,7 +209,7 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
       .toBe(76);
     await page.screenshot({ path: info.outputPath('workbench-compact-dark.png'), fullPage: true });
     await grip.press('End');
-    await expect(grip).toHaveAttribute('aria-valuenow', '300');
+    await expect(grip).toHaveAttribute('aria-valuenow', '220');
   }
   await setTheme(page, 'glass-dark');
   await page.screenshot({ path: info.outputPath('workbench-glass-dark.png'), fullPage: true });

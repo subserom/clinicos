@@ -2,11 +2,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
 
-const minWidth = 76;
-const defaultWidth = 220;
-const maxWidth = 300;
+const compactWidth = 76;
+const expandedWidth = 220;
+const snapDistance = 24;
 const compactBelow = 170;
-const clampWidth = (width: number) => Math.min(maxWidth, Math.max(minWidth, Math.round(width)));
 const widthKey = 'clinicos_sidebar_width';
 
 export default function WorkspaceSidebar({
@@ -31,41 +30,43 @@ export default function WorkspaceSidebar({
   const sidebar = useRef<HTMLElement>(null);
   const dismiss = useRef(onClose);
   const [modal, setModal] = useState(false);
-  const [width, setWidth] = useState(defaultWidth);
-  const [dragging, setDragging] = useState(false);
+  const [compact, setCompact] = useState(false);
+  const [dragWidth, setDragWidth] = useState<number | null>(null);
   const drag = useRef<{
     id: number;
     startX: number;
-    startWidth: number;
+    compact: boolean;
     direction: number;
-    width: number;
   } | null>(null);
-  const compact = width < compactBelow;
+  const width = compact ? compactWidth : expandedWidth;
+  const visibleWidth = dragWidth ?? width;
   const navigationId = useId();
   const english = account.language === 'en';
   const resizeLabel = english ? 'Resize sidebar' : 'تغيير عرض القائمة';
   useEffect(() => {
     const saved = localStorage.getItem(widthKey);
-    if (saved && Number.isFinite(Number(saved))) setWidth(clampWidth(Number(saved)));
-    else if (localStorage.getItem('clinicos_sidebar_compact') === 'true') setWidth(minWidth);
+    if (saved && Number.isFinite(Number(saved))) setCompact(Number(saved) < compactBelow);
+    else setCompact(localStorage.getItem('clinicos_sidebar_compact') === 'true');
     return () => {
       document.body.style.removeProperty('--workspace-user-sidebar-width');
     };
   }, []);
   useEffect(() => {
-    document.body.style.setProperty('--workspace-user-sidebar-width', `${width}px`);
-  }, [width]);
-  function saveWidth(value: number) {
-    const next = clampWidth(value);
-    setWidth(next);
-    localStorage.setItem(widthKey, String(next));
+    document.body.style.setProperty('--workspace-user-sidebar-width', `${visibleWidth}px`);
+  }, [visibleWidth]);
+  function saveCompact(next: boolean) {
+    setCompact(next);
+    localStorage.setItem(widthKey, String(next ? compactWidth : expandedWidth));
   }
-  function finishDrag(pointerId: number) {
-    if (!drag.current || drag.current.id !== pointerId) return;
-    const next = drag.current.width;
+  function finishDrag(pointerId: number, clientX?: number) {
+    const state = drag.current;
+    if (!state || state.id !== pointerId) return;
     drag.current = null;
-    setDragging(false);
-    saveWidth(next);
+    setDragWidth(null);
+    if (clientX === undefined) return;
+    const distance = (clientX - state.startX) * state.direction;
+    const distanceTowardsOtherSize = state.compact ? distance : -distance;
+    if (distanceTowardsOtherSize >= snapDistance) saveCompact(!state.compact);
   }
   const open = Boolean(close);
   useEffect(() => {
@@ -145,8 +146,8 @@ export default function WorkspaceSidebar({
     <aside
       ref={sidebar}
       className={`workspace-sidebar ${className}`}
-      data-compact={compact || undefined}
-      data-resizing={dragging || undefined}
+      data-compact={visibleWidth < compactBelow || undefined}
+      data-resizing={dragWidth !== null || undefined}
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-label={modal ? label : undefined}
@@ -164,7 +165,7 @@ export default function WorkspaceSidebar({
           {...account}
           closeDrawer={onClose}
           onOpen={() => {
-            if (compact && matchMedia('(min-width: 1150px)').matches) saveWidth(defaultWidth);
+            if (compact && matchMedia('(min-width: 1150px)').matches) saveCompact(false);
           }}
         />
       </nav>
@@ -175,8 +176,8 @@ export default function WorkspaceSidebar({
         aria-label={resizeLabel}
         aria-controls={navigationId}
         aria-orientation="vertical"
-        aria-valuemin={minWidth}
-        aria-valuemax={maxWidth}
+        aria-valuemin={compactWidth}
+        aria-valuemax={expandedWidth}
         aria-valuenow={width}
         title={resizeLabel}
         onPointerDown={(event) => {
@@ -185,33 +186,32 @@ export default function WorkspaceSidebar({
           drag.current = {
             id: event.pointerId,
             startX: event.clientX,
-            startWidth: width,
+            compact,
             direction: getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1,
-            width,
           };
-          setDragging(true);
+          setDragWidth(width);
         }}
         onPointerMove={(event) => {
           const state = drag.current;
           if (!state || state.id !== event.pointerId) return;
-          state.width = clampWidth(
-            state.startWidth + (event.clientX - state.startX) * state.direction,
-          );
-          setWidth(state.width);
+          const startWidth = state.compact ? compactWidth : expandedWidth;
+          const distance = (event.clientX - state.startX) * state.direction;
+          setDragWidth(Math.min(expandedWidth, Math.max(compactWidth, startWidth + distance)));
         }}
-        onPointerUp={(event) => finishDrag(event.pointerId)}
+        onPointerUp={(event) => finishDrag(event.pointerId, event.clientX)}
         onPointerCancel={(event) => finishDrag(event.pointerId)}
         onLostPointerCapture={(event) => finishDrag(event.pointerId)}
         onKeyDown={(event) => {
+          if (drag.current) return;
           const direction = getComputedStyle(event.currentTarget).direction === 'rtl' ? -1 : 1;
-          let next: number;
-          if (event.key === 'Home') next = minWidth;
-          else if (event.key === 'End') next = maxWidth;
-          else if (event.key === 'ArrowLeft') next = width - 16 * direction;
-          else if (event.key === 'ArrowRight') next = width + 16 * direction;
+          let next: boolean;
+          if (event.key === 'Home') next = true;
+          else if (event.key === 'End') next = false;
+          else if (event.key === 'ArrowLeft') next = direction === 1;
+          else if (event.key === 'ArrowRight') next = direction === -1;
           else return;
           event.preventDefault();
-          saveWidth(next);
+          saveCompact(next);
         }}
       />
     </aside>
