@@ -8,6 +8,7 @@ import type {
   CommunicationDocumentType,
 } from '../../../../packages/contracts/src/clinic';
 import DataExport from '../components/ui/data-export';
+import ClinicDataManagement from './data-management';
 import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
 import SettingsTabs from '../components/ui/settings-tabs';
@@ -17,6 +18,11 @@ export default function ClinicSettings(
   a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
   const canManage = a.can('settings.manage');
+  const canManageStaff = a.clinicOS && a.can('staff.manage');
+  const canManageConnections = canManage && a.owner;
+  const connections = canManageConnections && (
+    <ConnectionSettings org={a.organizationId} branch={a.branchId} mode="source" />
+  );
   const { value: loaded, error } = useLoad<Profile>(a.api, canManage ? 'profile' : '');
   const [savedProfile, setSavedProfile] = useState<Profile>();
   const profile = savedProfile ?? loaded;
@@ -56,7 +62,7 @@ export default function ClinicSettings(
           ? [
               {
                 id: 'profile',
-                label: 'العيادة والدوام والأسعار',
+                label: a.clinicOS ? 'العيادة والدوام' : 'العيادة والدوام والأسعار',
                 content: (
                   <>
                     <ErrorBox message={error} />
@@ -71,6 +77,9 @@ export default function ClinicSettings(
                             version: profile.version,
                             waitingAlertMinutes: profile.waitingAlertMinutes,
                             debtAlertDays: profile.debtAlertDays,
+                            ...(a.clinicOS
+                              ? { defaultFee: profile.defaultFee, services: profile.services }
+                              : {}),
                           })
                         }
                       />
@@ -81,37 +90,68 @@ export default function ClinicSettings(
               },
             ]
           : []),
+        ...(a.clinicOS && canManage
+          ? [
+              {
+                id: 'services',
+                label: 'الخدمات والأسعار',
+                content: (
+                  <>
+                    <ErrorBox message={error} />
+                    {profile && (
+                      <ServicePriceSettings
+                        initial={{ defaultFee: profile.defaultFee, services: profile.services }}
+                        save={(prices) => save({ ...profile, ...prices })}
+                        actions={a}
+                      />
+                    )}
+                  </>
+                ),
+              },
+            ]
+          : []),
         ...(a.can('clinical.manage') && a.can('forms.view')
           ? [{ id: 'templates', label: 'القوالب الطبية', content: <TemplateManager {...a} /> }]
           : []),
-        ...(a.clinicOS && a.can('staff.manage')
+        ...(a.clinicOS && (canManageStaff || canManageConnections)
           ? [
               {
                 id: 'staff',
                 label: 'الفريق والدعوات',
                 content: (
-                  <SecretarySettings
-                    key={a.organizationId + a.branchId}
-                    organizationId={a.organizationId}
-                    branchId={a.branchId}
-                  />
+                  <>
+                    {canManageStaff && (
+                      <SecretarySettings
+                        key={a.organizationId + a.branchId}
+                        organizationId={a.organizationId}
+                        branchId={a.branchId}
+                      />
+                    )}
+                    {connections}
+                  </>
                 ),
               },
             ]
           : []),
-        ...(canManage && a.owner
+        ...(!a.clinicOS && canManageConnections
           ? [
               {
                 id: 'connections',
                 label: 'الربط مع الأنظمة',
-                content: (
-                  <ConnectionSettings org={a.organizationId} branch={a.branchId} mode="source" />
-                ),
+                content: connections,
               },
+            ]
+          : []),
+        ...(canManageConnections
+          ? [
               {
                 id: 'export',
-                label: 'تصدير البيانات',
-                content: <DataExport organizationId={a.organizationId} />,
+                label: a.clinicOS ? 'إدارة البيانات' : 'تصدير البيانات',
+                content: a.clinicOS ? (
+                  <ClinicDataManagement organizationId={a.organizationId} actions={a} />
+                ) : (
+                  <DataExport organizationId={a.organizationId} />
+                ),
               },
             ]
           : []),
@@ -444,70 +484,17 @@ function SettingsForm({
               </>
             )}
           </label>
-          <h3>الخدمات والأسعار</h3>
-          <p>تطبّق الأسعار على الزيارات الجديدة فقط. أجرة الزيارة السابقة تبقى محفوظة.</p>
-          <Field
-            label="أجرة الكشف الافتراضية بالدينار"
-            type="number"
-            min={0}
-            max={1000000000}
-            required
-            value={profile.defaultFee}
-            onChange={(e) => update('defaultFee', Number(e.target.value))}
-          />
-          {profile.services.map((s, i) => (
-            <div className="clinic-form-grid" key={i}>
-              <Field
-                label={`اسم الخدمة ${i + 1}`}
-                value={s.name}
-                required
-                minLength={2}
-                maxLength={120}
-                onChange={(e) =>
-                  update(
-                    'services',
-                    profile.services.map((v, k) => (k === i ? { ...v, name: e.target.value } : v)),
-                  )
-                }
+          {!clinicOS && (
+            <>
+              <h3>الخدمات والأسعار</h3>
+              <ServicePriceFields
+                defaultFee={profile.defaultFee}
+                services={profile.services}
+                onFeeChange={(fee) => update('defaultFee', fee)}
+                onServicesChange={(services) => update('services', services)}
               />
-              <Field
-                label={`سعر الخدمة ${i + 1}`}
-                type="number"
-                value={s.price}
-                min={0}
-                required
-                max={1000000000}
-                onChange={(e) =>
-                  update(
-                    'services',
-                    profile.services.map((v, k) =>
-                      k === i ? { ...v, price: Number(e.target.value) } : v,
-                    ),
-                  )
-                }
-              />
-              <button
-                type="button"
-                className="text-button"
-                onClick={() =>
-                  update(
-                    'services',
-                    profile.services.filter((_, k) => k !== i),
-                  )
-                }
-              >
-                حذف الخدمة من القائمة
-              </button>
-            </div>
-          ))}
-          <button
-            type="button"
-            className="button secondary"
-            disabled={profile.services.length >= 30}
-            onClick={() => update('services', [...profile.services, { name: '', price: 0 }])}
-          >
-            إضافة خدمة
-          </button>
+            </>
+          )}
           <Field
             label="تذييل الوصفة والوصل"
             maxLength={300}
@@ -535,6 +522,123 @@ function SettingsForm({
           </a>
         </Panel>
       )}
+    </>
+  );
+}
+
+type ServicePrices = Pick<Profile, 'defaultFee' | 'services'>;
+
+function ServicePriceSettings({
+  initial,
+  save,
+  actions: a,
+}: {
+  initial: ServicePrices;
+  save: (prices: ServicePrices) => Promise<Profile>;
+  actions: Actions;
+}) {
+  const [prices, setPrices] = useState(initial);
+  const [saved, setSaved] = useState(false);
+  const update = <K extends keyof ServicePrices>(key: K, value: ServicePrices[K]) => {
+    setSaved(false);
+    setPrices((current) => ({ ...current, [key]: value }));
+  };
+  return (
+    <Panel title="الخدمات والأسعار">
+      <form
+        className="form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void a.run(async () => {
+            const { defaultFee, services } = await save(prices);
+            setPrices({ defaultFee, services });
+            setSaved(true);
+          });
+        }}
+      >
+        <ServicePriceFields
+          {...prices}
+          onFeeChange={(fee) => update('defaultFee', fee)}
+          onServicesChange={(services) => update('services', services)}
+        />
+        <button className="button primary" disabled={a.busy}>
+          حفظ الخدمات والأسعار
+        </button>
+        {saved && (
+          <p role="status" className="notice success">
+            تم حفظ الخدمات والأسعار.
+          </p>
+        )}
+      </form>
+    </Panel>
+  );
+}
+
+function ServicePriceFields({
+  defaultFee,
+  services,
+  onFeeChange,
+  onServicesChange,
+}: ServicePrices & {
+  onFeeChange: (value: number) => void;
+  onServicesChange: (value: ServicePrices['services']) => void;
+}) {
+  return (
+    <>
+      <p>تطبّق الأسعار على الزيارات الجديدة فقط. أجرة الزيارة السابقة تبقى محفوظة.</p>
+      <Field
+        label="أجرة الكشف الافتراضية بالدينار"
+        type="number"
+        min={0}
+        max={1000000000}
+        required
+        value={defaultFee}
+        onChange={(e) => onFeeChange(Number(e.target.value))}
+      />
+      {services.map((s, i) => (
+        <div className="clinic-form-grid" key={i}>
+          <Field
+            label={`اسم الخدمة ${i + 1}`}
+            value={s.name}
+            required
+            minLength={2}
+            maxLength={120}
+            onChange={(e) =>
+              onServicesChange(
+                services.map((v, k) => (k === i ? { ...v, name: e.target.value } : v)),
+              )
+            }
+          />
+          <Field
+            label={`سعر الخدمة ${i + 1}`}
+            type="number"
+            value={s.price}
+            min={0}
+            required
+            max={1000000000}
+            onChange={(e) =>
+              onServicesChange(
+                services.map((v, k) => (k === i ? { ...v, price: Number(e.target.value) } : v)),
+              )
+            }
+          />
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => onServicesChange(services.filter((_, k) => k !== i))}
+          >
+            حذف الخدمة من القائمة
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className="button secondary"
+        disabled={services.length >= 30}
+        onClick={() => onServicesChange([...services, { name: '', price: 0 }])}
+      >
+        إضافة خدمة
+      </button>
     </>
   );
 }

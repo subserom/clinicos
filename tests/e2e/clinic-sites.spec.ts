@@ -246,7 +246,7 @@ test('owner previews split from clinic settings and keeps historic patient, visi
   await settings(page);
   await expect(page.getByRole('tab', { name: 'إدارة العيادات', exact: true })).toHaveCount(0);
   const clinicSettings = page.getByRole('tabpanel', {
-    name: 'العيادة والدوام والأسعار',
+    name: 'العيادة والدوام',
     exact: true,
   });
   await expect(clinicSettings.getByRole('heading', { level: 2 })).toHaveText([

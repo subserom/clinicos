@@ -27,8 +27,11 @@ async function pairUI(source: Page, target: Page) {
   await expect(field).toHaveValue(/^[a-f0-9]{64}$/);
   const code = await field.inputValue();
   await clinicNav(source, 'إعدادات العيادات');
-  await source.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true }).click();
-  const panel = source.getByRole('region', { name: 'ربط الأنظمة', exact: true });
+  await expect(source.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true })).toHaveCount(0);
+  await source.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
+  const team = source.getByRole('tabpanel', { name: 'الفريق والدعوات', exact: true });
+  await expect(team.getByRole('heading', { name: 'إضافة سكرتير', exact: true })).toBeVisible();
+  const panel = team.getByRole('region', { name: 'ربط الأنظمة', exact: true });
   await panel.getByRole('textbox', { name: 'رمز ربط الجهة المستقبلة', exact: true }).fill(code);
   await panel.getByRole('button', { name: 'معاينة الجهة', exact: true }).click();
   await panel.getByRole('checkbox').check();
@@ -125,7 +128,8 @@ test('ClinicOS pairs with LabOS, sends once after a lost reply, and receives an 
     ).json();
     expect(links).toHaveLength(1);
     await clinicNav(page, 'مساحة العمل');
-    await page.getByLabel('سبب الزيارة', { exact: true }).fill('كشف ربط صناعي');
+    await page.getByLabel('التاريخ المرضي', { exact: true }).fill('كشف ربط صناعي');
+    await page.getByText('إدارة الطلبات والربط بالجهات', { exact: true }).click();
     await page.getByLabel('اسم الفحص المطلوب', { exact: true }).fill('فحص صناعي يصل للمختبر');
     await page
       .getByLabel('تفاصيل طلب الفحص', { exact: true })
@@ -166,9 +170,9 @@ test('ClinicOS pairs with LabOS, sends once after a lost reply, and receives an 
         await page.request.get(source.root + '/visits/' + source.visit.id + '/transfers')
       ).json()
     )[0];
-    await page.getByRole('button', { name: 'إنهاء الزيارة', exact: true }).click();
+    await page.getByRole('button', { name: 'إكمال الزيارة', exact: true }).click();
     await expect(
-      page.getByText('تم إكمال الزيارة وتحديث الدور والمخزون.', { exact: false }),
+      page.locator('.workbench-visit-title').getByText('تم الكشف', { exact: true }),
     ).toBeVisible();
     await lab.goto('/systems/LabOS?specialty=pathology&view=requests');
     const inbox = lab.getByRole('region', { name: 'التحويلات الواردة من العيادات', exact: true });
@@ -195,8 +199,10 @@ test('ClinicOS pairs with LabOS, sends once after a lost reply, and receives an 
     await inbox.getByRole('button', { name: 'إرسال النتيجة المعتمدة للطبيب', exact: true }).click();
     await expect(inbox).toContainText('مكتمل');
     await shots(lab, 'التحويلات الواردة من العيادات', info, 'lab-incoming');
-    await page.getByRole('button', { name: 'تحديث الطلبات', exact: true }).click();
-    await expect(order).toContainText('نتيجة ربط صناعية معتمدة بعد إكمال الزيارة');
+    await page.getByRole('button', { name: 'عرض النتيجة', exact: true }).click();
+    const resultDialog = page.getByRole('dialog');
+    await expect(resultDialog).toContainText('نتيجة ربط صناعية معتمدة بعد إكمال الزيارة');
+    await resultDialog.getByRole('button', { name: 'إغلاق', exact: true }).click();
     if (!(await transfer.isVisible()))
       await page.getByText('إرسال طلب أو وصفة إلى جهة مرتبطة', { exact: true }).click();
     await transfer.getByRole('button', { name: 'تحديث التحويلات والنتائج', exact: true }).click();
@@ -258,7 +264,8 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
       ],
     });
     await clinicNav(page, 'مساحة العمل');
-    await page.getByLabel('سبب الزيارة', { exact: true }).fill('كشف وصفة صناعية للربط');
+    await page.getByLabel('التاريخ المرضي', { exact: true }).fill('كشف وصفة صناعية للربط');
+    await page.getByText('الوصفة والمتابعة والمواد', { exact: true }).click();
     await page.getByRole('button', { name: 'إضافة دواء', exact: true }).click();
     await page.getByLabel('اسم الدواء 1', { exact: true }).fill('دواء ربط صناعي');
     await page
@@ -266,10 +273,16 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
       .fill('جرعة مكتوبة يدوياً للاختبار');
     await page.getByRole('button', { name: 'حفظ الوصفة المنظمة', exact: true }).click();
     await expect(page.getByText('تم حفظ الوصفة', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'إنهاء الزيارة', exact: true }).click();
+    await page.getByRole('button', { name: 'إكمال الزيارة', exact: true }).click();
     await expect(
-      page.getByText('تم إكمال الزيارة وتحديث الدور والمخزون.', { exact: false }),
+      page.locator('.workbench-visit-title').getByText('تم الكشف', { exact: true }),
     ).toBeVisible();
+    await clinicNav(page, 'إعدادات العيادات');
+    await page.getByRole('tab', { name: 'إدارة البيانات', exact: true }).click();
+    await page.getByRole('button', { name: 'اختيار زيارة للنقل', exact: true }).click();
+    await page
+      .getByRole('combobox', { name: 'الزيارة للنقل', exact: true })
+      .selectOption(source.visit.id);
     await page.getByText('إرسال طلب أو وصفة إلى جهة مرتبطة', { exact: true }).click();
     const transfer = page.getByRole('region', { name: 'إرسال واستلام بين الأنظمة', exact: true });
     await transfer.getByLabel('مستند التحويل', { exact: true }).selectOption('prescription');
