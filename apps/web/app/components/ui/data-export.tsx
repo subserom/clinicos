@@ -2,6 +2,16 @@
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import { baghdadDay } from '../../../../../packages/config/src/clinic-time';
+export function downloadDataFile(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
 export default function DataExport({
   organizationId,
   platform = false,
@@ -45,15 +55,10 @@ export default function DataExport({
                   ? 'التصدير متاح لمالك الجهة فقط.'
                   : 'تعذّر تصدير البيانات. حاول مجدداً.',
               );
-            const blob = await r.blob(),
-              url = URL.createObjectURL(blob),
-              a = document.createElement('a');
-            a.href = url;
-            a.download = `clinicos-${platform ? 'platform' : organizationId}-${baghdadDay()}.json`;
-            document.body.appendChild(a);
-            a.click();
-            a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 60000);
+            downloadDataFile(
+              await r.blob(),
+              `clinicos-${platform ? 'platform' : organizationId}-${baghdadDay()}.json`,
+            );
             setSaved(true);
           } catch (e) {
             setError(e instanceof Error ? e.message : 'تعذّر تنزيل الملف');

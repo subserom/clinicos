@@ -147,6 +147,9 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       });
       expect(backup.ok()).toBe(true);
       const attachment = data.getByLabel('ملف نسخة ClinicOS', { exact: true });
+      await expect(
+        data.getByRole('button', { name: 'اختيار ملف البيانات', exact: true }),
+      ).toBeVisible();
       await attachment.setInputFiles({
         name: 'backup.json',
         mimeType: 'application/json',
@@ -154,8 +157,8 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
       });
       await expect(data.getByRole('status')).toContainText('معاينة نسخة');
       await expect(data.getByText(/المرفقات الطبية ·/)).toBeVisible();
-      await data.getByRole('button', { name: 'اختيار زيارة للنقل' }).click();
-      await expect(data.getByText('لا توجد زيارات مطابقة.')).toBeVisible();
+      await expect(data.getByRole('button', { name: 'اختيار زيارة للنقل' })).toHaveCount(0);
+      await expect(data.getByRole('heading', { name: 'نسخ البيانات إلى نظام آخر' })).toBeVisible();
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
       false,

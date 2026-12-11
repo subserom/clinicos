@@ -21,6 +21,8 @@ model User {
   sessions Session[]
   memberships Membership[]
   ownedClientOrganizations Organization[] @relation("ClientOwner")
+  sentClinicCopies ClinicDataCopy[] @relation("ClinicCopySender")
+  receivedClinicCopies ClinicDataCopy[] @relation("ClinicCopyRecipient")
 }
 model Session {
   tokenHash String @id
@@ -55,7 +57,24 @@ model Organization {
   roles Role[]
   invitations Invitation[]
   audits AuditLog[]
+  clinicDataCopies ClinicDataCopy[]
   @@index([clientType, createdAt])
+}
+model ClinicDataCopy {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  senderId String @db.Uuid
+  sender User @relation("ClinicCopySender", fields: [senderId], references: [id], onDelete: Cascade)
+  recipientId String @db.Uuid
+  recipient User @relation("ClinicCopyRecipient", fields: [recipientId], references: [id], onDelete: Cascade)
+  payload String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  acceptedAt DateTime?
+  @@index([organizationId, expiresAt])
+  @@index([recipientId, expiresAt])
+  @@index([expiresAt])
 }
 model Branch {
   clinicActive Boolean @default(true)

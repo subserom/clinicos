@@ -1,9 +1,11 @@
 import { LabAttachmentsController } from './lab-attachments';
 import { mentalAccess } from './medical-privacy';
 import {
+  Body,
   Controller,
   Get,
   Post,
+  Delete,
   Req,
   Res,
   Param,
@@ -11,6 +13,9 @@ import {
   Inject,
   ForbiddenException,
   BadRequestException,
+  NotFoundException,
+  type OnModuleDestroy,
+  type OnModuleInit,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
@@ -23,6 +28,9 @@ import { tenantAccess } from './system-access';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import { ar } from '../../../packages/localization/src';
 import { daySchema } from '../../../packages/contracts/src/platform';
+import { usernameSchema } from '../../../packages/contracts/src';
+const clinicCopyLifetime = 24 * 60 * 60 * 1000;
+const maxClinicCopyBytes = 64 * 1024 * 1024;
 // Explicit allowlist: never serialize authentication tables or newly added models automatically.
 const exportModels = [
   'branch',
@@ -78,13 +86,29 @@ const exportModels = [
   'complexEvent',
 ] as const;
 @Controller('api')
-export class WorkspaceToolsController {
+export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
+  private copyCleanup?: ReturnType<typeof setInterval>;
   constructor(
     @Inject(ClinicService) readonly foundation: ClinicService,
     @Inject(ClinicalService) private readonly clinical: ClinicalService,
   ) {}
   get db() {
     return this.foundation.db;
+  }
+  onModuleInit() {
+    if (process.env.NODE_ENV === 'test') return;
+    this.copyCleanup = setInterval(
+      () => {
+        void this.db.clinicDataCopy
+          .deleteMany({ where: { expiresAt: { lte: new Date() } } })
+          .catch(() => console.error('Expired clinic copy cleanup failed'));
+      },
+      60 * 60 * 1000,
+    );
+    this.copyCleanup.unref();
+  }
+  onModuleDestroy() {
+    clearInterval(this.copyCleanup);
   }
   private async member(req: Request, org: string) {
     parse(z.uuid(), org);
@@ -110,6 +134,11 @@ export class WorkspaceToolsController {
       !!(await this.db.visit.count({ where: { organizationId: org, mentalHealth: true } })),
       m.role.permissions,
     );
+    const result = await this.snapshot(req, org);
+    await audit(this.db, org, user.id, 'data.exported', org);
+    return this.downloadSnapshot(res, org, JSON.stringify(result));
+  }
+  private async snapshot(req: Request, org: string, forCopy = false) {
     const result = await this.db.$transaction(
       async (tx) => {
         const tables: Record<string, unknown> = {};
@@ -120,6 +149,11 @@ export class WorkspaceToolsController {
                 ? { visit: { organizationId: org } }
                 : { organizationId: org },
           });
+        if (
+          forCopy &&
+          (tables.visit as { mentalHealth: boolean }[]).some((visit) => visit.mentalHealth)
+        )
+          throw new ForbiddenException('تحتوي النسخة سجلات مقيّدة لا يمكن مشاركتها مع جهة أخرى.');
         tables.medicalFormTemplate = await tx.medicalFormTemplate.findMany({
           where: { OR: [{ builtInKey: { not: null } }, { organizationId: org }] },
         });
@@ -266,14 +300,157 @@ export class WorkspaceToolsController {
         )
       ).contentBase64;
     }
-    await audit(this.db, org, user.id, 'data.exported', org);
+    return result;
+  }
+  private downloadSnapshot(res: Response, org: string, json: string) {
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="clinicos-${org}-${baghdadDay()}.json"`,
     );
     res.setHeader('Cache-Control', 'no-store');
-    res.json(result);
+    return res.send(json);
+  }
+  private async clinicCopyOwner(req: Request, org: string) {
+    const actor = await this.member(req, org);
+    if (
+      actor.m.organization.system !== 'ClinicOS' ||
+      actor.m.role.systemKey !== 'owner' ||
+      !actor.m.organizationWide
+    )
+      throw new ForbiddenException();
+    return actor.user;
+  }
+  @Get('organizations/:org/data-copies')
+  async clinicCopies(@Req() req: Request, @Param('org') org: string) {
+    const user = await this.clinicCopyOwner(req, org);
+    const valid = { expiresAt: { gt: new Date() } };
+    const status = { id: true, createdAt: true, expiresAt: true, acceptedAt: true };
+    const orderBy = { createdAt: 'desc' } as const;
+    const [incoming, outgoing] = await Promise.all([
+      this.db.clinicDataCopy.findMany({
+        where: { ...valid, recipientId: user.id, organizationId: { not: org } },
+        select: {
+          ...status,
+          organization: { select: { name: true } },
+          sender: { select: { name: true } },
+        },
+        orderBy,
+        take: 50,
+      }),
+      this.db.clinicDataCopy.findMany({
+        where: { ...valid, organizationId: org, senderId: user.id },
+        select: { ...status, recipient: { select: { name: true, username: true } } },
+        orderBy,
+        take: 50,
+      }),
+    ]);
+    return { incoming, outgoing };
+  }
+  @Post('organizations/:org/data-copies')
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  async sendClinicCopy(@Req() req: Request, @Param('org') org: string, @Body() body: unknown) {
+    const user = await this.clinicCopyOwner(req, org);
+    const { username } = parse(
+      z.strictObject({ username: usernameSchema, confirmed: z.literal(true) }),
+      body,
+    );
+    const recipient = await this.db.user.findFirst({
+      where: {
+        username,
+        active: true,
+        platformAdmin: false,
+        mustChangePassword: false,
+        id: { not: user.id },
+        memberships: {
+          some: {
+            active: true,
+            organizationWide: true,
+            role: { systemKey: 'owner' },
+            organization: { id: { not: org }, system: 'ClinicOS', accessEnabled: true },
+          },
+        },
+      },
+      select: { id: true },
+    });
+    if (!recipient)
+      throw new BadRequestException('اسم المستخدم لا يطابق صاحب حساب ClinicOS آخر متاح للاستلام.');
+    const payload = JSON.stringify(await this.snapshot(req, org, true));
+    if (Buffer.byteLength(payload) > maxClinicCopyBytes)
+      throw new BadRequestException('هذه النسخة أكبر من حد المشاركة الحالي، وهو ٦٤ ميبيبايت.');
+    return this.db.$transaction(async (tx) => {
+      const copy = await tx.clinicDataCopy.create({
+        data: {
+          organizationId: org,
+          senderId: user.id,
+          recipientId: recipient.id,
+          payload,
+          expiresAt: new Date(Date.now() + clinicCopyLifetime),
+        },
+        select: { id: true },
+      });
+      await audit(tx, org, user.id, 'data.copy.sent', copy.id);
+      return copy;
+    });
+  }
+  @Post('organizations/:org/data-copies/:id/accept')
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  async acceptClinicCopy(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Res() res: Response,
+  ) {
+    const user = await this.clinicCopyOwner(req, org);
+    parse(z.uuid(), id);
+    parse(z.strictObject({ confirmed: z.literal(true) }), body);
+    const where = {
+      id,
+      recipientId: user.id,
+      organizationId: { not: org },
+      organization: { accessEnabled: true, system: 'ClinicOS' },
+      sender: { active: true },
+      expiresAt: { gt: new Date() },
+    };
+    const copy = await this.db.$transaction(async (tx) => {
+      const accepted = await tx.clinicDataCopy.updateMany({
+        where: { ...where, acceptedAt: null },
+        data: { acceptedAt: new Date() },
+      });
+      const row = await tx.clinicDataCopy.findFirst({
+        where,
+        select: { organizationId: true, senderId: true, payload: true },
+      });
+      if (!row) throw new NotFoundException();
+      const sender = await tx.membership.findFirst({
+        where: {
+          organizationId: row.organizationId,
+          userId: row.senderId,
+          organizationWide: true,
+          active: true,
+          role: { systemKey: 'owner' },
+        },
+        select: { id: true },
+      });
+      if (!sender) throw new NotFoundException();
+      if (accepted.count) await audit(tx, org, user.id, 'data.copy.accepted', id);
+      return row;
+    });
+    return this.downloadSnapshot(res, copy.organizationId, copy.payload);
+  }
+  @Delete('organizations/:org/data-copies/:id')
+  async revokeClinicCopy(@Req() req: Request, @Param('org') org: string, @Param('id') id: string) {
+    const user = await this.clinicCopyOwner(req, org);
+    parse(z.uuid(), id);
+    await this.db.$transaction(async (tx) => {
+      const removed = await tx.clinicDataCopy.deleteMany({
+        where: { id, organizationId: org, senderId: user.id },
+      });
+      if (!removed.count) throw new NotFoundException();
+      await audit(tx, org, user.id, 'data.copy.revoked', id);
+    });
+    return { ok: true };
   }
   @Post('platform/export')
   @Throttle({ default: { limit: 5, ttl: 60000 } })

@@ -277,12 +277,7 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
     await expect(
       page.locator('.workbench-visit-title').getByText('تم الكشف', { exact: true }),
     ).toBeVisible();
-    await clinicNav(page, 'إعدادات العيادات');
-    await page.getByRole('tab', { name: 'إدارة البيانات', exact: true }).click();
-    await page.getByRole('button', { name: 'اختيار زيارة للنقل', exact: true }).click();
-    await page
-      .getByRole('combobox', { name: 'الزيارة للنقل', exact: true })
-      .selectOption(source.visit.id);
+    await page.getByText('إدارة الطلبات والربط بالجهات', { exact: true }).click();
     await page.getByText('إرسال طلب أو وصفة إلى جهة مرتبطة', { exact: true }).click();
     const transfer = page.getByRole('region', { name: 'إرسال واستلام بين الأنظمة', exact: true });
     await transfer.getByLabel('مستند التحويل', { exact: true }).selectOption('prescription');

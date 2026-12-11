@@ -148,7 +148,7 @@ export default function ClinicSettings(
                 id: 'export',
                 label: a.clinicOS ? 'إدارة البيانات' : 'تصدير البيانات',
                 content: a.clinicOS ? (
-                  <ClinicDataManagement organizationId={a.organizationId} actions={a} />
+                  <ClinicDataManagement organizationId={a.organizationId} />
                 ) : (
                   <DataExport organizationId={a.organizationId} />
                 ),
