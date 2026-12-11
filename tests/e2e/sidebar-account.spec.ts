@@ -60,5 +60,7 @@ for (const system of ['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS'] as const) {
     await signOut.click();
     expect((await logout).ok()).toBe(true);
     await expect.poll(async () => (await page.request.get('/api/auth/me')).status()).toBe(401);
+    await page.waitForURL((url) => url.pathname === (system === 'ClinicOS' ? '/login' : '/'));
+    await expect(sidebar).toBeHidden();
   });
 }

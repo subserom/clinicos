@@ -202,9 +202,14 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
     await expect.poll(() => form.evaluate((node) => node.scrollTop)).toBeCloseTo(savedPosition, -1);
     await expect(page.locator('.workbench-queue h2')).toBeInViewport();
     await expect(active.getByRole('heading', { name: 'ملف المريض', exact: true })).toBeInViewport();
-    await page.getByRole('button', { name: 'طيّ القائمة', exact: true }).click();
+    const grip = page.getByRole('separator', { name: 'تغيير عرض القائمة', exact: true });
+    await grip.press('Home');
+    await expect
+      .poll(async () => (await page.locator('.workspace-sidebar').boundingBox())!.width)
+      .toBe(76);
     await page.screenshot({ path: info.outputPath('workbench-compact-dark.png'), fullPage: true });
-    await page.getByRole('button', { name: 'توسيع القائمة', exact: true }).click();
+    await grip.press('End');
+    await expect(grip).toHaveAttribute('aria-valuenow', '300');
   }
   await setTheme(page, 'glass-dark');
   await page.screenshot({ path: info.outputPath('workbench-glass-dark.png'), fullPage: true });
