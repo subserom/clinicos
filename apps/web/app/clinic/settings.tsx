@@ -75,6 +75,7 @@ export default function ClinicSettings(
                         }
                       />
                     )}
+                    {a.clinicOS && <SiteManagement organizationId={a.organizationId} />}
                   </>
                 ),
               },
@@ -95,15 +96,6 @@ export default function ClinicSettings(
                     branchId={a.branchId}
                   />
                 ),
-              },
-            ]
-          : []),
-        ...(a.clinicOS && canManage
-          ? [
-              {
-                id: 'sites',
-                label: 'إدارة العيادات',
-                content: <SiteManagement organizationId={a.organizationId} />,
               },
             ]
           : []),
