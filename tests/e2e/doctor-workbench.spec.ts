@@ -88,6 +88,13 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
   };
   const samerVisit = await savedVisit(samerBooking.id);
   await page.screenshot({ path: info.outputPath('first-visit.png'), fullPage: true });
+  const heading = active.locator('.workbench-visit-title');
+  const savingIcon = heading.locator('.workbench-visit-actions .autosave');
+  await expect(savingIcon).toHaveAttribute('title', 'تم الحفظ');
+  if (info.project.name === 'desktop') {
+    await setTheme(page, 'glass-dark');
+    await heading.screenshot({ path: info.outputPath('save-complete.png') });
+  }
   await zaidRow.getByRole('button', { name: 'نداء', exact: true }).click();
   await expect(zaidRow.getByRole('button', { name: 'إعادة النداء', exact: true })).toBeVisible();
   await expect(
@@ -105,6 +112,14 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
     await route.continue();
   });
   await active.getByLabel('التاريخ المرضي', { exact: true }).fill('ملاحظة سامر الخاصة');
+  await expect(savingIcon).toHaveAttribute('title', 'جارٍ الحفظ…');
+  await expect(savingIcon.locator('svg')).toHaveCSS('animation-name', 'workbench-save-spin');
+  if (info.project.name === 'desktop') {
+    await heading.screenshot({ path: info.outputPath('save-in-progress.png') });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect(savingIcon.locator('svg')).toHaveCSS('animation-name', 'none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  }
   await zaidRow.locator('.workbench-queue-name').click();
   await expect(
     active.getByRole('heading', { name: 'الزيارة الحالية — زيد عادل حسن' }),
