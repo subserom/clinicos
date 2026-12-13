@@ -64,6 +64,35 @@ export function WorkbenchDialog({
   );
 }
 
+
+export function PreviousExamResults({
+  api, visitId, openResult,
+}: { api: Api; visitId: string; openResult: (result: ResultSelection) => void }) {
+  const [open, setOpen] = useState(false);
+  const { value, error, loading } = useLoad<{ rows: OrderDocument[] }>(
+    api, open ? `visits/${visitId}/orders?history=1` : '',
+  );
+  const prior = value?.rows.filter((row) => row.visitId !== visitId && row.results.length);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>نتائج الفحوص المسجّلة في زيارات سابقة</summary>
+      <ErrorBox message={error} />
+      {loading && open && <p role="status">جارٍ تحميل نتائج الفحوص…</p>}
+      {prior?.length === 0 && <p>لا توجد نتائج سابقة متاحة لهذه الزيارة.</p>}
+      <ul>
+        {prior?.flatMap((row) => row.results.map((result) => (
+          <li key={result.id}>
+            <button type="button" className="text-button"
+              onClick={() => openResult({ visitId: row.visitId, resultId: result.id })}>
+              {row.title} · {date(result.createdAt)}
+              {result.numericValue != null && result.unit && <bdi> · {result.numericValue} {result.unit}</bdi>}
+            </button>
+          </li>
+        )))}
+      </ul>
+    </details>
+  );
+}
 export function RequestExams({
   api,
   visit,

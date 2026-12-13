@@ -7,6 +7,7 @@ import type {
 import { sameValues } from './template-tools';
 import { type Api, describeError } from '../shared';
 export type FormDocument = {
+  tracking?: import('../../../../../packages/contracts/src/specialty-tracking').SpecialtyTracking;
   growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue;
   form: {
     templateId: string;

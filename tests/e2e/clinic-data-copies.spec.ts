@@ -23,7 +23,7 @@ async function openCopies(page: Page) {
   if (page.viewportSize()!.width < 1150) await drawer.click();
   await page
     .locator('.workspace-sidebar')
-    .getByRole('button', { name: 'إعدادات العيادات', exact: true })
+    .getByRole('button', { name: 'إعدادات العيادة', exact: true })
     .click();
   await page.getByRole('tab', { name: 'إدارة البيانات', exact: true }).click();
   return page.getByRole('region', { name: 'نسخ البيانات إلى نظام آخر', exact: true });

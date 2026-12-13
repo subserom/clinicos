@@ -348,7 +348,7 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await reception.close();
   const menu = page.getByRole('button', { name: 'فتح القائمة', exact: true });
   if (await menu.isVisible()) await menu.click();
-  await page.getByRole('button', { name: 'إعدادات العيادات', exact: true }).click();
+  await page.getByRole('button', { name: 'إعدادات العيادة', exact: true }).click();
   await page.getByRole('tab', { name: 'الحساب والأمان', exact: true }).click();
   const security = page
     .locator('section')

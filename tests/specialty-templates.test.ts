@@ -1,3 +1,4 @@
+import { bodyMassIndex, cigarettePackYears } from '../packages/contracts/src/specialty-tracking';
 import { describe, it, expect } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -20,7 +21,7 @@ import {
   imagePairValue,
 } from '../packages/contracts/src/specialty-fields';
 import SpecialtyWidget, { bodyRegionX } from '../apps/web/app/clinic/forms/specialty-widgets';
-describe('18 versioned specialty definitions in ten shared groups', () => {
+describe('27 versioned specialty definitions in ten shared groups', () => {
   it.each(specialtyTemplates)(
     '$code has unique stable IDs, safe schema and synthetic values',
     (t) => {
@@ -90,8 +91,24 @@ describe('18 versioned specialty definitions in ten shared groups', () => {
     },
   );
   it('all published identities are stable, and psychiatry prohibits shared-file fields', () => {
-    expect(specialtyTemplates).toHaveLength(18);
-    expect(new Set(specialtyTemplates.map((t) => t.templateId)).size).toBe(18);
+    expect(specialtyTemplates).toHaveLength(27);
+    expect(new Set(specialtyTemplates.map((t) => t.templateId)).size).toBe(27);
+    expect(new Set(specialtyTemplates.map((t) => t.versionId)).size).toBe(27);
+    expect(Object.keys(specialtyGroups)).toHaveLength(10);
+    expect(specialtyTemplates.filter((t) => t.group === 'clinical')).toHaveLength(11);
+    expect(specialtyTemplates.filter((t) => t.group === 'surgical')).toHaveLength(7);
+    expect(specialtyTemplates.map((t) => t.code)).toEqual([
+      'internalMedicine', 'cardiology', 'diabetesEndocrinology', 'nephrology', 'gastroenterology',
+      'generalSurgery', 'orthopedics', 'neurosurgery', 'urology', 'obstetricsGynecology',
+      'pediatrics', 'ophthalmology', 'ent', 'dermatologyCosmetics', 'dentistry', 'radiologyUltrasound',
+      'psychiatry', 'otherSpecialties', 'neurology', 'hematology', 'medicalOncology', 'familyMedicine',
+      'clinicalNutritionObesity', 'pulmonology', 'cardiothoracicVascularSurgery',
+      'plasticReconstructiveSurgery', 'gastrointestinalBariatricSurgery',
+    ]);
+    specialtyTemplates.forEach((t, i) => {
+      expect(t.templateId).toBe('00000000-0000-4000-8000-000000000' + (201 + i));
+      expect(t.versionId).toBe('00000000-0000-4000-8000-00000000' + (1201 + i));
+    });
     const p = specialtyTemplates.find((t) => t.code === 'psychiatry')!;
     expect(p.definition.confidentiality).toBe('mental_health');
     expect(p.definition.fields.some((f) => f.legacyKey)).toBe(false);
@@ -144,4 +161,13 @@ it('keeps read-only chart navigation available without assuming undocumented tee
   );
   expect(body).toContain('<textarea');
   expect(body).toContain('disabled=""');
+});
+
+it('computes BMI and cigarette pack-years without replacing missing or zero inputs', () => {
+  expect(bodyMassIndex(81, 180)).toBe(25);
+  expect(bodyMassIndex(81, 0)).toBeUndefined();
+  expect(bodyMassIndex(undefined, 180)).toBeUndefined();
+  expect(cigarettePackYears(10, 8)).toBe(4);
+  expect(cigarettePackYears(0, 8)).toBe(0);
+  expect(cigarettePackYears(null, 8)).toBeUndefined();
 });

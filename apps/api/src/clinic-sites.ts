@@ -188,6 +188,13 @@ export class ClinicSitesController {
         : await tx.branch.create({
             data: { organizationId: id, name: input.name, address: input.address },
           });
+      if (input.specialty) {
+        await tx.clinicProfile.upsert({
+          where: { branchId: branch.id },
+          create: { branchId: branch.id, organizationId: id, specialty: input.specialty, doctorName: user.name },
+          update: { specialty: input.specialty, version: { increment: 1 } },
+        });
+      }
       if (input.mode === 'separate') {
         const previousSites = active
           ? await tx.branch.findMany({

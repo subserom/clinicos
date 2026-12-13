@@ -427,7 +427,7 @@ export default function Application({
         brand={
           <a className="workspace-sidebar-brand" href="/">
             <SystemIcon system={workspace?.system || 'ClinicOS'} />
-            {workspace?.system || 'ClinicOS'}
+            <span className="workspace-sidebar-label">{workspace?.system || 'ClinicOS'}</span>
           </a>
         }
         close={
@@ -451,7 +451,7 @@ export default function Application({
               className={page === n.key ? 'nav-link active' : 'nav-link'}
             >
               <n.icon size={19} />
-              <span>{t(n.key)}</span>
+              <span className="workspace-sidebar-label">{t(n.key)}</span>
               {n.key === 'modules' && <span className="nav-dot" />}
             </button>
           ))}
@@ -460,7 +460,7 @@ export default function Application({
         ) && (
           <a className="nav-link" href="/clinic">
             <Stethoscope size={19} />
-            {t('clinicWorkspace')}
+            <span className="workspace-sidebar-label">{t('clinicWorkspace')}</span>
           </a>
         )}
 

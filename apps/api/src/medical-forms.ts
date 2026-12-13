@@ -1,4 +1,5 @@
 import { growthValue, type GrowthValue } from '../../../packages/contracts/src/specialty-fields';
+import { bloodPoints, tracksBlood, tracksWeight, weightPoints, type SpecialtyTracking } from '../../../packages/contracts/src/specialty-tracking';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   Body,
@@ -169,7 +170,7 @@ export class MedicalFormsController {
     const a = await this.scope(r, o, b, 'forms.view');
     const rows = await this.db.medicalFormTemplate.findMany({
       where: { OR: [{ builtInKey: { not: null } }, { organizationId: o, branchId: b }] },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
       take: 100,
     });
     const result = [];
@@ -511,36 +512,50 @@ export class MedicalFormsController {
       take: 100,
     });
     const growthHistory: GrowthValue = [];
-    if (
-      row &&
-      c.medicalFormSchema
-        .parse(row.definitionSnapshot)
-        .fields.some((f) => f.type === 'growth_chart')
-    ) {
+    const definition = row && c.medicalFormSchema.parse(row.definitionSnapshot);
+    const weight = definition && tracksWeight(definition);
+    const blood = definition && tracksBlood(definition);
+    const growth = definition && definition.fields.some((f) => f.type === 'growth_chart');
+    const tracking: SpecialtyTracking | undefined = weight || blood
+      ? { day: baghdadDay(visit.createdAt), visitId: visit.id,
+          ...(weight ? { weights: [] } : {}), ...(blood ? { blood: [] } : {}) }
+      : undefined;
+    if (growth || tracking) {
       const previous = await this.db.visitMedicalForm.findMany({
         where: {
           organizationId: o,
           branchId: b,
           visit: {
             patientId: visit.patientId,
-            completedAt: { not: null },
+            completedAt: { lt: visit.completedAt ?? new Date() },
             createdAt: { lt: visit.createdAt },
             ...mentalFilter(actor.member.role.permissions),
           },
         },
-        select: { definitionSnapshot: true, values: true },
+        select: {
+          definitionSnapshot: true,
+          values: true,
+          visit: { select: { id: true, createdAt: true } },
+        },
         orderBy: { createdAt: 'desc' },
         take: 100,
       });
       for (const old of previous) {
         const schema = c.medicalFormSchema.safeParse(old.definitionSnapshot);
         if (!schema.success) continue;
-        for (const f of schema.data.fields.filter((f) => f.type === 'growth_chart')) {
-          const v = growthValue.safeParse((old.values as c.MedicalValues)[f.id]);
+        const values = old.values as c.MedicalValues;
+        if (growth) for (const f of schema.data.fields.filter((f) => f.type === 'growth_chart')) {
+          const v = growthValue.safeParse(values[f.id]);
           if (v.success) growthHistory.push(...v.data);
         }
+        tracking?.weights?.push(...weightPoints(
+          schema.data, values, baghdadDay(old.visit.createdAt), old.visit.id,
+        ));
+        tracking?.blood?.push(...bloodPoints(schema.data, values, old.visit.id));
       }
     }
+    if (tracking?.weights) tracking.weights = tracking.weights.slice(0, 100);
+    if (tracking?.blood) tracking.blood = tracking.blood.slice(0, 1200);
     const legacyDefinition = row
       ? c.generalMedicalForm
       : parse(
@@ -562,6 +577,7 @@ export class MedicalFormsController {
         revision: 0,
       },
       growthHistory: growthHistory.slice(0, 100),
+      tracking,
       visitVersion: visit.version,
       completed: !!visit.completedAt,
       legacy: !row,
@@ -595,7 +611,7 @@ export class MedicalFormsController {
         form.revision !== v.revision
       )
         throw new ConflictException('Form changed, completed or uses legacy compatibility; reload');
-      if (form.assignmentId) await usableAssignment(tx, o, b, form.assignmentId, a.user.id);
+      if (form.assignmentId) await usableAssignment(tx, o, b, form.assignmentId, a.user.id, 'savedVisit');
       const patch = checkedValues(form.definitionSnapshot, v.values);
       const { definition, values } = checkedValues(form.definitionSnapshot, {
         ...(form.values as c.MedicalValues),

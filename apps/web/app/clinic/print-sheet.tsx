@@ -1,8 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { PrescriptionDocument } from './documents-types';
 import PrescriptionLines from './prescription-lines';
+import PrescriptionWordPreview from './prescription-word-preview';
 import { X, Printer } from 'lucide-react';
 import {
   type Visit,
@@ -37,7 +38,9 @@ export default function PrintSheet({
   const [document, setDocument] = useState<PrescriptionDocument>(),
     [error, setError] = useState(''),
     [retry, setRetry] = useState(0),
-    [mounted, setMounted] = useState(false);
+    [mounted, setMounted] = useState(false),
+    [wordResult, setWordResult] = useState<{ file: string; rendered: boolean }>();
+  const wordRendered = useCallback((file: string, rendered: boolean) => setWordResult({ file, rendered }), []);
   useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (!api || !visit) return;
@@ -57,7 +60,9 @@ export default function PrintSheet({
   }, [api, visit?.id, visit?.completedAt, retry]);
   const clinic = document?.context.clinic || initialClinic,
     patient = document?.context.patient || initialPatient;
-  const ready = !api || !!document;
+  const word = !receipt ? document?.wordDocument : undefined;
+  const wordFailed = !!word && wordResult?.file === word && !wordResult.rendered;
+  const ready = (!api || !!document) && (!word || wordResult?.file === word);
   useEffect(() => {
     if (!printOnReady || !ready || !mounted) return;
     const frame = requestAnimationFrame(() => window.print());
@@ -81,12 +86,21 @@ export default function PrintSheet({
         </div>
         <ErrorBox message={error} />
         {api && !document && !error && <p role="status">جارٍ تحميل النسخة المحفوظة للطباعة…</p>}
+        {word && !ready && <p role="status">جارٍ تجهيز قالب Word…</p>}
+        {(document?.wordTemplateError || wordFailed) && (
+          <p role="status">تعذّر عرض قالب Word. تعرض المعاينة تصميم الوصفة الافتراضي.</p>
+        )}
         {error && (
           <button className="button secondary no-print" onClick={() => setRetry((v) => v + 1)}>
             إعادة تحميل الوصفة للطباعة
           </button>
         )}
-        {ready && (
+        {word && !wordFailed && (
+          <article className="clinic-print clinic-word-print" aria-busy={!ready}>
+            <PrescriptionWordPreview file={word} onRendered={wordRendered} />
+          </article>
+        )}
+        {ready && (!word || wordFailed) && (
           <article className="clinic-print">
             <header>
               {clinic.logo && <img src={clinic.logo} alt="شعار العيادة" />}

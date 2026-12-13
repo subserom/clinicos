@@ -337,7 +337,7 @@ export default function ComplexWorkspace({
         brand={
           <a className="workspace-sidebar-brand" href="/complex">
             <SystemIcon system="ClinicOS+" />
-            ClinicOS+
+            <span className="workspace-sidebar-label">ClinicOS+</span>
           </a>
         }
         close={
@@ -360,7 +360,7 @@ export default function ComplexWorkspace({
             onClick={() => go(key)}
           >
             <Icon size={22} />
-            {label}
+            <span className="workspace-sidebar-label">{label}</span>
           </button>
         ))}
       </WorkspaceSidebar>

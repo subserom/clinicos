@@ -90,6 +90,7 @@ export const entitySchema = z
     governorate: z.string().trim().max(100),
     phone: z.string().trim().max(40),
     accountName: text,
+    specialty: z.string().trim().max(120).optional(),
     username: usernameSchema,
     password: passwordSchema.optional(),
     labSpecialties: z.array(z.enum(labSpecialties)).max(4).default([]),
@@ -98,6 +99,8 @@ export const entitySchema = z
   .superRefine((v, c) => {
     if (v.system === 'LabOS' && !v.labSpecialties.length)
       c.addIssue({ code: 'custom', message: 'Lab specialties required', path: ['labSpecialties'] });
+    if (v.specialty && v.system !== 'ClinicOS')
+      c.addIssue({ code: 'custom', message: 'Clinic specialty only', path: ['specialty'] });
     if (v.system !== 'LabOS' && v.labSpecialties.length)
       c.addIssue({ code: 'custom', message: 'Lab only', path: ['labSpecialties'] });
   });
@@ -121,6 +124,7 @@ export const entityUpdateSchema = z.strictObject({
   governorate: z.string().trim().max(100).optional(),
   accessEnabled: z.boolean().optional(),
   labSpecialties: z.array(z.enum(labSpecialties)).min(1).max(4).optional(),
+  specialty: z.string().trim().max(120).optional(),
 });
 export const receiptSchema = z
   .strictObject({

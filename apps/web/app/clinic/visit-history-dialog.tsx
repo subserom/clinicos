@@ -50,7 +50,7 @@ export default function VisitHistoryDialog({
         {previous.medicalForm &&
           previous.medicalForm.template.builtInKey !== 'general-v1' &&
           canViewForm && (
-            <VisitMedicalFormPanel api={api} visitId={previous.id} completed onSaved={() => {}} />
+            <VisitMedicalFormPanel api={api} visitId={previous.id} completed coreFieldsSeparate onSaved={() => {}} />
           )}
         {enableDocuments && can && (
           <ClinicalDocumentsPanel

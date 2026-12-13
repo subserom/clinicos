@@ -65,7 +65,11 @@ async function custom(b = branch, def = definition()) {
   ).body;
   return { base, t, published, assigned };
 }
-async function visit(customized = true, def = definition()) {
+async function visit(
+  customized = true,
+  def = definition(),
+  builtin?: (typeof specialtyTemplates)[number],
+) {
   const b = await s.db.branch.create({
     data: { organizationId: org, name: 'Forms ' + randomUUID(), address: 'Synthetic' },
   });
@@ -73,10 +77,19 @@ async function visit(customized = true, def = definition()) {
   const { clinicName, branchName, branchId, organizationId, ...profile } = (
     await call('get', base + '/profile').expect(200)
   ).body;
-  await call('patch', base + '/profile', { ...profile, workdays: [0, 1, 2, 3, 4, 5, 6] }).expect(
-    200,
-  );
-  const form = customized ? await custom(b.id, def) : null;
+  await call('patch', base + '/profile', {
+    ...profile, ...(builtin ? { specialty: builtin.name } : {}), workdays: [0, 1, 2, 3, 4, 5, 6],
+  }).expect(200);
+  if (builtin) {
+    const ownerMember = await s.db.membership.findFirstOrThrow({
+      where: { organizationId: org, role: { systemKey: 'owner' } },
+    });
+    for (const doctor of [null, ownerMember.userId])
+      await call('post', base + '/medical-forms/assignments', {
+        versionId: builtin.versionId, specialty: builtin.code, doctorId: doctor,
+      }).expect(201);
+  }
+  const form = customized && !builtin ? await custom(b.id, def) : null;
   const p = (
     await call('post', base + '/patients', { name: 'مراجع صناعي', phone: '07000000000' }).expect(
       201,
@@ -89,7 +102,7 @@ async function visit(customized = true, def = definition()) {
     await call(
       'post',
       base + '/queue/' + q.id + '/start',
-      form ? { formAssignmentId: form.assigned.id } : {},
+      form ? { formAssignmentId: form.assigned.id } : builtin ? { useDefaultForm: true } : {},
     ).expect(201)
   ).body;
   return { base, b, p, q, v, form };
@@ -346,9 +359,10 @@ describe('scoped medical forms API and persistence', () => {
       expect(builtin.specialtyKey).toBe(t.code);
       expect(released.status).toBe('published');
       expect(released.definition).toEqual(t.definition);
-      const x = await visit(true, t.definition);
+      const x = await visit(true, t.definition, t);
       const endpoint = x.base + '/visits/' + x.v.id + '/medical-form';
       const initial = (await call('get', endpoint).expect(200)).body;
+      expect(initial.form.versionId).toBe(t.versionId);
       const saved = (
         await call('patch', endpoint, {
           revision: 0,
@@ -587,6 +601,11 @@ describe('scoped medical forms API and persistence', () => {
       (await call('get', x.base + '/visits/' + x.v.id + '/medical-form').expect(200)).body.form
         .definitionSnapshot,
     ).toEqual(old.form.definitionSnapshot);
+    const saved = await call('patch', x.base + '/visits/' + x.v.id + '/medical-form', {
+      revision: old.form.revision, visitVersion: old.visitVersion,
+      values: { reason: 'استمرار الزيارة السابقة', teeth: [] },
+    }).expect(200);
+    expect(saved.body.form.definitionSnapshot).toEqual(old.form.definitionSnapshot);
   });
   it('rejects invalid JSON schema, stale draft edits and modifications of published versions', async () => {
     await call('post', root + '/medical-forms/templates', {

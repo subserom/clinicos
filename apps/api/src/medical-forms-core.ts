@@ -1,3 +1,5 @@
+import { ar, en, type TranslationKey } from '../../../packages/localization/src';
+import { specialtyTemplates } from '../../../packages/contracts/src/specialty-templates';
 import { mentalAccess } from './medical-privacy';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma, type Visit } from '@prisma/client';
@@ -45,7 +47,16 @@ export async function specialtyMatches(
     tx.clinicProfile.findUnique({ where: { branchId: branch }, select: { specialty: true } }),
   ]);
   const configured = p?.specialty?.trim() || o?.specialty?.trim();
-  return configured?.toLowerCase() === specialty.trim().toLowerCase();
+  const canonicalize = (value: string) => {
+    const normalized = value.trim().toLowerCase();
+    const known = specialtyTemplates.find(({ code, name }) =>
+      [code, name, ar[code as TranslationKey], en[code as TranslationKey]].some(
+        (alias) => alias?.toLowerCase() === normalized,
+      ),
+    );
+    return known?.code || normalized;
+  };
+  return Boolean(configured && canonicalize(configured) === canonicalize(specialty));
 }
 export async function usableAssignment(
   tx: Tx,
@@ -53,6 +64,7 @@ export async function usableAssignment(
   branch: string,
   id: string,
   userId: string,
+  use: 'newVisit' | 'savedVisit' = 'newVisit',
 ) {
   const row = await tx.medicalFormAssignment.findFirst({
     where: { id, organizationId: org, branchId: branch, active: true },
@@ -61,7 +73,7 @@ export async function usableAssignment(
   if (!row) throw new NotFoundException();
   if (
     (row.doctorId && row.doctorId !== userId) ||
-    !(await specialtyMatches(tx, org, branch, row.specialty))
+    (use === 'newVisit' && !(await specialtyMatches(tx, org, branch, row.specialty)))
   )
     throw new ForbiddenException('Medical form assignment is not available');
   if (row.version.template.sensitivity === 'mental_health') {
@@ -213,6 +225,7 @@ export async function syncMedicalForm(
         visit.branchId,
         current.assignmentId,
         userId,
+        'savedVisit',
       );
   }
   const definition = medicalFormSchema.parse(current.definitionSnapshot);
@@ -246,7 +259,7 @@ export async function validateMedicalCompletion(
   if (custom) {
     if (!permissions.includes('forms.use')) throw new ForbiddenException();
     if (f.assignmentId)
-      await usableAssignment(tx, visit.organizationId, visit.branchId, f.assignmentId, userId);
+      await usableAssignment(tx, visit.organizationId, visit.branchId, f.assignmentId, userId, 'savedVisit');
   }
   const { values } = checkedValues(f.definitionSnapshot, f.values, true);
   return (

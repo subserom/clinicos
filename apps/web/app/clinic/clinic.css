@@ -1300,6 +1300,10 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 .structured-legacy-text {
   min-height: 0;
 }
+.clinic-print.clinic-word-print {
+  padding: 0;
+  overflow-x: auto;
+}
 @media print {
   body:has(> .clinic-print-root) > :not(.clinic-print-root) {
     display: none !important;
@@ -1321,6 +1325,16 @@ body .clinic-content > .clinic-title.clinic-title-compact {
   }
   .clinic-print-root .structured-legacy-text {
     min-height: 0;
+  }
+  .clinic-print-root .clinic-word-print {
+    overflow: visible;
+  }
+  body:has(> .clinic-print-root .clinic-word-print) {
+    page: clinic-prescription-word;
+  }
+  @page clinic-prescription-word {
+    size: A4;
+    margin: 0;
   }
 }
 

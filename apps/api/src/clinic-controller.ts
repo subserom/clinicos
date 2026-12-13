@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { ClinicalService } from './clinic-service';
 
@@ -15,6 +15,28 @@ export class ClinicalController {
     @Body() v: unknown,
   ) {
     return this.service.profile(r, o, b, v);
+  }
+  @Get('prescription-template') prescriptionTemplate(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    return this.service.prescriptionTemplate(r, o, b);
+  }
+  @Post('prescription-template') uploadPrescriptionTemplate(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+    @Body() v: unknown,
+  ) {
+    return this.service.prescriptionTemplate(r, o, b, v);
+  }
+  @Delete('prescription-template') removePrescriptionTemplate(
+    @Req() r: Request,
+    @Param('org') o: string,
+    @Param('branch') b: string,
+  ) {
+    return this.service.prescriptionTemplate(r, o, b);
   }
   @Get('communication-settings') communicationSettings(
     @Req() r: Request,

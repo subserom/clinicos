@@ -26,7 +26,7 @@ async function pairUI(source: Page, target: Page) {
   const field = target.getByRole('textbox', { name: 'رمز الربط المؤقت', exact: true });
   await expect(field).toHaveValue(/^[a-f0-9]{64}$/);
   const code = await field.inputValue();
-  await clinicNav(source, 'إعدادات العيادات');
+  await clinicNav(source, 'إعدادات العيادة');
   await expect(source.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true })).toHaveCount(0);
   await source.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
   const team = source.getByRole('tabpanel', { name: 'الفريق والدعوات', exact: true });

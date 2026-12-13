@@ -23,9 +23,23 @@ import { mentalAccess, mentalFilter } from './medical-privacy';
 import { asJson } from './medical-forms-core';
 import { activeConnection } from './system-connections-core';
 import { prescriptionContext } from './clinical-documents-core';
+import { renderPrescriptionTemplate } from './prescription-template';
 import * as c from '../../../packages/contracts/src/clinical-documents';
 type Tx = Prisma.TransactionClient;
 const hash = (v: unknown) => createHash('sha256').update(c.stableJson(v)).digest('hex');
+const printDate = new Intl.DateTimeFormat('ar-IQ', { dateStyle: 'medium', timeZone: 'Asia/Baghdad' });
+const templateContext = z.object({
+  clinic: z.object({ name: z.string(), printFooter: z.string() }),
+  patient: z.object({ name: z.string(), fileNumber: z.number() }),
+  visit: z.object({ doctorName: z.string(), createdAt: z.string(), completedAt: z.string().nullable() }),
+});
+const medicationText = (items: c.Medication[]) => items.map((item, index) => [
+  `${index + 1}. ${[item.name, item.form, item.strength].filter(Boolean).join(' · ')}`,
+  `الجرعة: ${item.dose}`,
+  item.frequency && `التكرار: ${item.frequency}`,
+  item.duration && `المدة: ${item.duration}`,
+  item.instructions && `التعليمات: ${item.instructions}`,
+].filter(Boolean).join('\n')).join('\n\n');
 const scopeFields = (v: Visit) => ({
   organizationId: v.organizationId,
   branchId: v.branchId,
@@ -175,15 +189,57 @@ export class ClinicalDocumentsController {
     @Param('visit') id: string,
   ) {
     const data = await this.prescription(r, o, b, id);
+    const { a, v } = await this.scope(r, o, b, id);
     await audit(
       this.db,
       o,
-      (await this.scope(r, o, b, id)).a.user.id,
+      a.user.id,
       'prescription.print.viewed',
       id,
       { branchId: b },
     );
-    return data;
+    if (a.system !== 'ClinicOS') return data;
+    const template = await this.db.clinicPrescriptionTemplate.findUnique({
+      where: { organizationId_branchId: { organizationId: o, branchId: b } },
+      select: { file: true },
+    });
+    if (!template) return data;
+    const legacyCorrections = await this.db.visitCorrection.findMany({
+      where: { visitId: id },
+      orderBy: { createdAt: 'asc' },
+      select: { doctorName: true, createdAt: true, text: true },
+    });
+    try {
+      const { clinic, patient, visit } = templateContext.parse(data.context);
+      const structured = data.original ? medicationText(c.prescriptionItems.parse(data.original.items)) : '';
+      const corrections = data.changes.filter((change) => change.kind === 'correction').map((change) =>
+        `تصحيح مستقل للوصفة · ${change.actorName} · ${printDate.format(change.createdAt)}\n` +
+        `سبب التصحيح: ${change.reason}\n${medicationText(c.prescriptionItems.parse(change.items))}`,
+      );
+      const prescription = [
+        !v.completedAt && 'مسودة للمعاينة · لم يتم إكمال الزيارة',
+        data.legacyText || (!structured && 'لا توجد وصفة نصية مسجّلة لهذه الزيارة.'),
+        structured && `الوصفة المنظمة الأصلية\n${structured}`,
+        ...corrections,
+        ...legacyCorrections.map(({ doctorName, createdAt, text }) =>
+          `تصحيح موثّق · ${doctorName} · ${printDate.format(createdAt)}\n${text}`,
+        ),
+      ].filter(Boolean).join('\n\n');
+      return {
+        ...data,
+        wordDocument: renderPrescriptionTemplate(template.file, {
+          clinic: clinic.name,
+          doctor: visit.doctorName,
+          patient: patient.name,
+          fileNumber: patient.fileNumber.toLocaleString('ar-IQ', { useGrouping: false }),
+          date: printDate.format(new Date(visit.completedAt || visit.createdAt)),
+          prescription,
+          footer: clinic.printFooter,
+        }),
+      };
+    } catch {
+      return { ...data, wordTemplateError: true };
+    }
   }
   @Patch('prescription') async save(
     @Req() r: Request,

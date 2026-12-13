@@ -5,6 +5,7 @@ import { ClinicBillingService } from './clinic-billing-service';
 import { ClinicAttachmentService } from './clinic-attachments';
 import { createHash } from 'node:crypto';
 import { freezePrescription } from './clinical-documents-core';
+import { prescriptionTemplateUpload, validatePrescriptionTemplate } from './prescription-template';
 import { mentalAccess, mentalFilter } from './medical-privacy';
 import {
   attachMedicalForm,
@@ -173,6 +174,37 @@ export class ClinicalService {
       });
       await audit(tx, org, actor.user.id, 'clinic.settings.updated', branch, { branchId: branch });
       return row;
+    });
+  }
+  async prescriptionTemplate(req: Request, org: string, branch: string, input?: unknown) {
+    const actor = await this.scope(req, org, branch, 'settings.manage');
+    if (actor.system !== 'ClinicOS') throw new ForbiddenException();
+    const where = { organizationId_branchId: { organizationId: org, branchId: branch } };
+    const select = { name: true };
+    if (req.method === 'GET') {
+      return (await this.db.clinicPrescriptionTemplate.findUnique({ where, select })) ?? { name: null };
+    }
+    if (req.method === 'DELETE') {
+      return this.locked(branch, async (tx) => {
+        const deleted = await tx.clinicPrescriptionTemplate.deleteMany({
+          where: { organizationId: org, branchId: branch },
+        });
+        if (deleted.count)
+          await audit(tx, org, actor.user.id, 'prescription.template.removed', branch, { branchId: branch });
+        return { name: null };
+      });
+    }
+    const template = parse(prescriptionTemplateUpload, input);
+    const file = await validatePrescriptionTemplate(template.file);
+    return this.locked(branch, async (tx) => {
+      const saved = await tx.clinicPrescriptionTemplate.upsert({
+        where,
+        create: { organizationId: org, branchId: branch, name: template.name, file },
+        update: { name: template.name, file },
+        select,
+      });
+      await audit(tx, org, actor.user.id, 'prescription.template.saved', branch, { branchId: branch });
+      return saved;
     });
   }
   async communicationSettings(req: Request, org: string, branch: string, body?: unknown) {

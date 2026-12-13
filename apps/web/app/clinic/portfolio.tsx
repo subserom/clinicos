@@ -84,7 +84,7 @@ export default function ClinicPortfolio({
         brand={
           <a className="clinic-brand workspace-sidebar-brand" href="/">
             <SystemIcon system="ClinicOS" />
-            ClinicOS
+            <span className="workspace-sidebar-label">ClinicOS</span>
           </a>
         }
         close={
@@ -112,7 +112,7 @@ export default function ClinicPortfolio({
             }}
           >
             <Icon size={19} />
-            {t(ar, en)}
+            <span className="workspace-sidebar-label">{t(ar, en)}</span>
           </button>
         ))}
       </WorkspaceSidebar>

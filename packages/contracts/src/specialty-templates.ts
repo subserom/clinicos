@@ -1,4 +1,5 @@
 import { medicalFormSchema, type MedicalField } from './medical-forms';
+import { expandedSpecialtySpecs } from './specialty-expansion';
 import { specialtyGroups } from './specialty-fields';
 export { specialtyGroups } from './specialty-fields';
 const text = (id: string, label: string) => ({ id, label, type: 'long_text' });
@@ -319,6 +320,8 @@ const specs: {
     ],
   },
 ];
+// Keep the first 18 positions stable. Grouping is handled by the catalog UI.
+specs.push(...expandedSpecialtySpecs.map((s) => ({ ...s, fields: [vital, ...s.fields] })));
 export const specialtyTemplates = specs.map((s, i) => ({
   code: s.code,
   name: s.label,

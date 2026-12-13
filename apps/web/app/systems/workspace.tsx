@@ -148,7 +148,7 @@ export default function SpecialistWorkspace({
         brand={
           <a className="workspace-sidebar-brand" href="/">
             <SystemIcon system={system} />
-            {system}
+            <span className="workspace-sidebar-label">{system}</span>
           </a>
         }
         close={
@@ -172,13 +172,13 @@ export default function SpecialistWorkspace({
             onClick={() => go(key)}
           >
             <Icon size={21} />
-            <span>{label}</span>
+            <span className="workspace-sidebar-label">{label}</span>
           </button>
         ))}
         {complexReturn && (
           <a href={complexReturn} title="العودة إلى المجمع">
             <ArrowRight size={19} />
-            العودة إلى المجمع
+            <span className="workspace-sidebar-label">العودة إلى المجمع</span>
           </a>
         )}
       </WorkspaceSidebar>
