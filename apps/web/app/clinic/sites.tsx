@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Plus, X } from 'lucide-react';
 import { type SiteDirectory } from '../../../../packages/contracts/src/clinic-sites';
+import SpecialtyOptions from '../components/ui/specialty-options';
 import { SystemIcon } from '../components/ui/system-icon';
 import './sites.css';
 type Org = SiteDirectory['organizations'][number];
@@ -131,6 +132,7 @@ export function AddClinic({
                 const result = await call<{ id: string; mode: string }>('/' + target.id, {
                   name: f.get('name'),
                   address: f.get('address'),
+                  specialty: f.get('specialty') || undefined,
                   mode,
                   version: target.version,
                 });
@@ -174,6 +176,7 @@ export function AddClinic({
               {t('الموقع', 'Address')}
               <input dir="auto" name="address" minLength={2} maxLength={300} required disabled={busy} />
             </label>
+            <SpecialtyOptions label={t('الاختصاص', 'Specialty')} english={t('ar', 'en') === 'en'} name="specialty" disabled={busy} />
             <fieldset className="clinic-mode">
               <legend>{t('طريقة إدارة العيادة', 'Clinic setup')}</legend>
               <label>

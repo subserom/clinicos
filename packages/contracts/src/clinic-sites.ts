@@ -5,6 +5,7 @@ export const siteInput = z.strictObject({
   address: z.string().trim().min(2).max(300),
 });
 export const addSiteSchema = siteInput.extend({
+  specialty: z.string().trim().max(120).optional(),
   mode: clinicModeSchema,
   version: z.number().int().min(0),
 });

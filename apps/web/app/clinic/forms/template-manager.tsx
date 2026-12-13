@@ -498,6 +498,21 @@ export default function TemplateManager(a: Actions) {
                     حفظ قالب مفضل وتفعيله لي
                   </button>
                 )}
+              {version?.status === 'published' && !restricted && a.can('forms.publish') && (
+                <button className="button secondary" disabled={busy} onClick={() =>
+                  void run(async () => {
+                    const assignments = await a.api<{ doctorId: string | null; versionId: string; active: boolean }[]>(
+                      'medical-forms/assignments?available=1',
+                    );
+                    const current = assignments.find((assignment) => assignment.active && !assignment.doctorId);
+                    if (current?.versionId !== version.id)
+                      await a.api('medical-forms/assignments', { versionId: version.id, doctorId: null });
+                    setMessage('تم تعيين القالب للزيارات الجديدة في هذه العيادة');
+                  })
+                }>
+                  اعتماد القالب للعيادة
+                </button>
+              )}
               {preview && (
                 <div role="region" aria-label="معاينة القالب">
                   <MedicalFormRenderer

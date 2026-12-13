@@ -107,7 +107,7 @@ async function main() {
       { timeout: 30000 },
     );
     console.log(
-      '18 synthetic previews created in ONE clinic. No credentials created or displayed.',
+      `${specialtyTemplates.length} synthetic previews created in ONE clinic. No credentials created or displayed.`,
     );
   } finally {
     await db.$disconnect();

@@ -1,4 +1,6 @@
 'use client';
+import { SpecialtyTrackingPanel } from './specialty-tracking';
+import type { SpecialtyTracking } from '../../../../../packages/contracts/src/specialty-tracking';
 import { useId, useEffect } from 'react';
 import SpecialtyWidget from './specialty-widgets';
 import { useFormDraft } from './use-form-draft';
@@ -19,6 +21,7 @@ export function MedicalFormRenderer({
   attachments = [],
   clinicalActionsSeparate = false,
   growthHistory,
+  tracking,
 }: {
   definition: MedicalFormDefinition;
   values: MedicalValues;
@@ -26,33 +29,36 @@ export function MedicalFormRenderer({
   disabled?: boolean;
   attachments?: Attachment[];
   clinicalActionsSeparate?: boolean;
+  tracking?: SpecialtyTracking;
   growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue;
 }) {
   const prefix = useId();
+  const groups: { heading?: Extract<MedicalField, { type: 'note' }>; fields: MedicalField[] }[] = [{ fields: [] }];
+  for (const field of definition.fields) {
+    if (field.hidden ||
+        (clinicalActionsSeparate && ['prescription', 'followUpDay', 'followUpPeriod'].includes(field.legacyKey || '')))
+      continue;
+    if (field.type === 'note' && field.collapsible) groups.push({ heading: field, fields: [] });
+    else groups.at(-1)!.fields.push(field);
+  }
+  const content = (fields: MedicalField[]) => fields.map((field) => (
+    <div key={field.id}>
+      {render(field, values[field.id], (value) => onChange({ ...values, [field.id]: value }),
+        disabled, attachments, prefix + '-' + field.id, growthHistory)}
+    </div>
+  ));
   return (
     <div className="form" aria-label={definition.title}>
-      {definition.fields
-        .filter(
-          (f) =>
-            !f.hidden &&
-            !(
-              clinicalActionsSeparate &&
-              ['prescription', 'followUpDay', 'followUpPeriod'].includes(f.legacyKey || '')
-            ),
-        )
-        .map((f) => (
-          <div key={f.id}>
-            {render(
-              f,
-              values[f.id],
-              (v) => onChange({ ...values, [f.id]: v }),
-              disabled,
-              attachments,
-              prefix + '-' + f.id,
-              growthHistory,
-            )}
+      {groups.map(({ heading, fields }) => heading ? (
+        <details key={heading.id}>
+          <summary>{heading.label}</summary>
+          <div className="form">
+            {heading.text && <p>{heading.text}</p>}
+            {content(fields)}
           </div>
-        ))}
+        </details>
+      ) : content(fields))}
+      <SpecialtyTrackingPanel definition={definition} values={values} tracking={tracking} />
     </div>
   );
 }
@@ -282,8 +288,9 @@ function render(
           </div>
         </fieldset>
       );
-    case 'attachment':
-      return label(
+    case 'attachment': {
+      const selected = attachments.find((asset) => asset.id === value);
+      return <> {label(
         <select
           {...input}
           value={String(value ?? '')}
@@ -296,7 +303,12 @@ function render(
             </option>
           ))}
         </select>,
-      );
+      )}
+      {selected?.url?.startsWith('/api/organizations/') && (
+        <a className="text-button" href={selected.url}>فتح المرفق · {selected.filename}</a>
+      )}
+      </>;
+    }
     case 'repeating_table': {
       const rows = (Array.isArray(value) ? value : []) as MedicalValues[];
       return (
@@ -394,6 +406,7 @@ export default function VisitMedicalFormPanel({
   savingOtherChanges = false,
   visitVersion,
   registerSave,
+  coreFieldsSeparate = false,
 }: {
   api: Api;
   visitId: string;
@@ -403,6 +416,7 @@ export default function VisitMedicalFormPanel({
   savingOtherChanges?: boolean;
   visitVersion?: number;
   registerSave?: (save: (() => Promise<void>) | null) => void;
+  coreFieldsSeparate?: boolean;
 }) {
   const draft = useFormDraft(api, visitId, completed, visitVersion, onSaved, onDirtyChange);
   const { data, values, status, error, remote } = draft;
@@ -411,6 +425,15 @@ export default function VisitMedicalFormPanel({
     return () => registerSave?.(null);
   }, [registerSave, draft.save]);
   if (data?.form.templateId === generalTemplateId) return null;
+  const definition = data?.form.definitionSnapshot;
+  const filtered = coreFieldsSeparate && definition?.fields.some((field) =>
+    field.type === 'note' && field.collapsible,
+  ) ? {
+    ...definition,
+    fields: definition.fields.filter((field) =>
+      !field.legacyKey && field.id !== 'visitSection' && field.id !== 'specialtySection',
+    ),
+  } : definition;
   return (
     <section className="dynamic-medical-form">
       <h3>{data?.form.definitionSnapshot.title || 'النموذج الطبي'}</h3>
@@ -433,11 +456,12 @@ export default function VisitMedicalFormPanel({
         </p>
       )}
       <ErrorBox message={error} />
-      {data && (
+      {data && filtered && (
         <MedicalFormRenderer
           clinicalActionsSeparate
           growthHistory={data.growthHistory}
-          definition={data.form.definitionSnapshot}
+          tracking={data.tracking}
+          definition={filtered}
           values={values}
           onChange={draft.change}
           disabled={

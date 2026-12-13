@@ -108,7 +108,7 @@ export const fieldSchema = z.union([
     columns: z.array(cell).min(1).max(8),
     maxRows: z.number().int().min(1).max(50).default(20),
   }),
-  z.strictObject({ ...base, type: z.literal('note'), text: z.string().max(4000).default('') }),
+  z.strictObject({ ...base, type: z.literal('note'), text: z.string().max(4000).default(''), collapsible: z.boolean().optional() }),
   z.strictObject({ ...base, type: z.literal('attachment') }),
   z.strictObject({
     ...base,

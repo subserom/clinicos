@@ -252,6 +252,7 @@ test('owner previews split from clinic settings and keeps historic patient, visi
   await expect(clinicSettings.getByRole('heading', { level: 2 })).toHaveText([
     'العيادة والطبيب والدوام',
     'إدارة المواقع',
+    'إدارة القوالب الطبية',
   ]);
   await clinicSettings.getByRole('button', { name: 'فصل العيادات', exact: true }).click();
   const dialog = page.getByRole('dialog');

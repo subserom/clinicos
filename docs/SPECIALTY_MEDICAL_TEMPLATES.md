@@ -1,8 +1,8 @@
 # Specialty medical templates — نماذج الاختصاصات
 
-Current fifth increment: [structured prescriptions and clinical orders](CLINICAL_DOCUMENTS.md). The historical deferral statements below describe the preceding increment; prescriptions/orders now run inside the same ClinicOS workspace.
+يضم الكتالوج **٢٧ قالبًا تخصصيًا** في **١٠ مجموعات**، منها ١١ سريريًا و٧ جراحية. قالب `general-v1` مستقل. تعمل جميع القوالب في مساحة الطبيب نفسها وتستخدم الوصفة وطلبات الفحوص والمرفقات الخاصة وسجل الزيارات. الحقول المدخلة توثيق سريري للطبيب.
 
-Built on a1aa2cc in feat/clinicos-finalization. One engine, one doctor workspace, shared components. Eighteen published base templates in ten groups; fixed English keys and Arabic labels. None generates a diagnosis, dose, prescription, order, treatment decision or clinical recommendation. Existing prescription and step-five ordering scope are unchanged.
+العناوين الثمانية عشر الأولى أدناه توثّق النسخ الأصلية. توسعة المرحلة الأولى ومعرّفاتها موضّحة في القسم الأخير.
 
 ## جدول الاختصاصات والحقول الفعلية
 
@@ -62,13 +62,13 @@ The UI denies clinical display without read and presents the record as read-only
 
 ## Synthetic preview seed
 
-`DEMO_SEED=true SPECIALTY_DEMO_OWNER=<existing non-platform username> npm run demo:specialties`, with NODE_ENV=development and an isolated local DATABASE_URL ending in _demo. Use the existing secure environment setup; do not paste database credentials. The script creates ONE clearly named synthetic preview clinic for that user, with 18 historical synthetic patient visits and assignments. It creates no credentials and does not edit existing clinics/patients. A second run is a no-op. All definitions have typed synthetic preview values; sample growth/LMP/dental/body answers are explicitly synthetic. Images can be uploaded through the existing private synthetic-patient attachment UI/API.
+`DEMO_SEED=true SPECIALTY_DEMO_OWNER=<existing non-platform username> npm run demo:specialties`, with NODE_ENV=development and an isolated local DATABASE_URL ending in _demo. Use the existing secure environment setup; do not paste database credentials. The script creates ONE clearly named synthetic preview clinic for that user, with one historical synthetic patient visit per catalog template and assignments. It creates no credentials and does not edit existing clinics/patients. A second run is a no-op. All definitions have typed synthetic preview values; sample growth/LMP/dental/body answers are explicitly synthetic. Images can be uploaded through the existing private synthetic-patient attachment UI/API.
 
 ## PACS extension point
 
 `PacsExtension.lookupStudy(context, studyUid)` is a typed future boundary in specialty-fields.ts. A connector would have to verify tenant/branch/patient/visit and return an opaque authorized study reference. No implementation, credentials, network requests, DICOM viewer, public URLs, upload or PACS service is installed. The imaging template records report text/measurements and an optional opaque study reference only; clinic report formats can be cloned/customized in Settings.
 
-## Verification
+## التحقق التاريخي للقوالب الأصلية
 
 Verified 2026-11-13 (Baghdad-facing date), synthetic local development/test databases only:
 
@@ -120,3 +120,190 @@ The pre-existing pg/Prisma concurrent-query deprecation warning remains; all tra
 - `tests/e2e/specialty-templates.spec.ts`
 - `tests/medical-forms.test.ts`
 - `tests/specialty-templates.test.ts`
+
+
+## توسعة المرحلة الأولى
+
+ينص الترحيل `202612130001_clinical_surgical_expansion` على إدراج القوالب التسعة وإصداراتها المنشورة فقط. مُعرّفات القوالب تنتهي بـ `219–227` ومُعرّفات إصداراتها بـ `1219–1227`. تختار العيادة اختصاصها من إعدادات الفرع أو أثناء الإنشاء. في «إدارة القوالب الطبية»، يعتمد صاحب الصلاحية إصدارًا منشورًا للعيادة أو يفعّل التفضيل لحسابه. يستمر المحرك بإعطاء الأولوية للتفضيل ثم تعيين الطبيب ثم تعيين العيادة، مع الاحتفاظ بلقطة القالب في الزيارة بعد تبديل الاختصاص أو نشر إصدار جديد.
+
+تظهر العلامات الحيوية المشتركة والخانات الأساسية الأربع مرة واحدة في مساحة الطبيب. الأقسام الإضافية قابلة للفتح عند الحاجة. يمكن مراجعة نتائج الفحوص السابقة مباشرةً من مساحة العمل باستخدام صلاحيات الزيارة والمريض الحالية. الجداول المحلية تسجّل يدويًا الوصف أو القياس والتاريخ، وتبقى الطلبات والنتائج الرسمية في سجل الفحوص. يظل توثيق مناقشة الموافقة منفصلًا عن مرفق وثيقتها الرسمية.
+
+### الوحدات والحسابات
+
+- **BMI** يحسب بقسمة الوزن بالكيلوغرام على مربع الطول بالأمتار، اعتمادًا على العلامات الحيوية. لا تُعرض قيمة عند غياب مدخل موجب صالح. تعرض متابعة التغذية والسمنة النقاط من الزيارة المعروضة والزيارات السابقة المصرح بها، وفروق المقياس المختار عن القياسين الأول والسابق. [CDC، مؤشر كتلة الجسم](https://www.cdc.gov/bmi/about/index.html)
+- **Pack-years** يساوي عدد السجائر يوميًا ÷ ٢٠ × سنوات تدخين السجائر. القيمة الصفرية الموثقة صالحة، والمدخل الناقص يبقى بلا قيمة محسوبة. [NCI، تعريف Pack-year](https://www.cancer.gov/publications/dictionaries/cancer-terms/def/pack-year)
+- **تعداد الدم والتخثر** تُعرض للمقارنة فقط القياسات المؤرخة للمؤشر نفسه وبوحدة مطابقة. يجب التحقق من نوع الإبلاغ، مثل FEU مقابل DDU أو النسبة مقابل العد المطلق، قبل إدخال الأرقام. **وظائف الرئة** تحفظ القياس ونسبة المتوقع في حقلين مستقلين، مع مرحلة القياس قبل الموسّع أو بعده.
+- **مرحلة الورم** يسجلها الطبيب مع نظام التصنيف وإصداره. [NCI، تصنيف مرحلة السرطان](https://www.cancer.gov/about-cancer/diagnosis-staging/staging)
+
+بعد مراجعة هذه المواصفات برمجيًا، تبقى مراجعة اختصاصي مطلوبة لمجالات القياس المحلية ووحداتها، وصياغة البنود، ومراجعة موارد التشخيص المرحلي لكل نوع ورم، وتقييم حفظ نتائج الفحوص وموافقات التصوير والجراحة قبل الاعتماد السريري. روابط الجهات أعلاه مراجع للمراجعة، وقد منع وكيل الشبكة فتحها في بيئة التنفيذ.
+
+### الحقول الخاصة بالقوالب التسعة
+
+#### طب الأعصاب — `neurology` (clinical)
+
+**التاريخ العصبي**
+
+بداية الأعراض (`onset`)؛ مدة الأعراض (`duration`)؛ تكرار الأعراض (`frequency`)؛ تطور الأعراض (`course`)؛ التاريخ العصبي العائلي (`familyHistory`)؛ الصداع (`headache`)؛ الدوار واختلال التوازن (`dizziness`)؛ فقدان الوعي (`lossOfConsciousness`)؛ التشنجات والنوبات (`seizures`)؛ ضعف الأطراف (`weakness`)؛ الخدر واضطرابات الإحساس (`sensorySymptoms`)؛ اضطرابات الكلام (`speech`)؛ اضطرابات الذاكرة (`memory`)؛ اضطرابات الحركة (`movement`).
+
+**الفحص العصبي**
+
+مستوى الوعي (`consciousness`)؛ الحالة الذهنية والإدراكية (`cognition`)؛ الأعصاب القحفية (`cranialNerves`)؛ توتر العضلات (`tone`)؛ المنعكسات (`reflexes`)؛ الإحساس (`sensation`)؛ التناسق الحركي (`coordination`)؛ المشي والتوازن (`gait`)؛ الملاحظات العصبية (`examNotes`)؛ القوة العضلية (`strength`)، جدول متكرر بأعمدة الطرف أو العضلة (`limb`)، الجهة (`side`)، درجة القوة التي سجّلها الطبيب (`grade`)، الملاحظات (`notes`).
+
+**متابعة النوبات**
+
+سجل النوبات (`seizureLog`)، جدول متكرر بأعمدة التاريخ (`day`)، نوع النوبة (`kind`)، المدة (`duration`)، عدد النوبات (`count`)، المحفزات المحتملة (`triggers`)، الملاحظات (`notes`).
+
+**الفحوص العصبية**
+
+نتائج الفحوص العصبية (`neuroResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — نتائج الفحوص العصبية (`neuroResultsFile`)، `attachment`.
+
+#### أمراض الدم — `hematology` (clinical)
+
+**التاريخ الدموي**
+
+التعب والإرهاق (`fatigue`)؛ الشحوب (`pallor`)؛ النزف (`bleeding`)؛ الكدمات (`bruising`)؛ الالتهابات المتكررة (`infections`)؛ التاريخ العائلي لأمراض الدم (`familyHistory`)؛ تاريخ نقل الدم (`transfusionHistory`)؛ اضطرابات التخثر السابقة (`coagulationHistory`).
+
+**تعداد الدم الكامل CBC**
+
+CBC — التعداد والهيموغلوبين (`cbcCounts`)، جدول متكرر بأعمدة التاريخ (`day`)، Hb (`hb`، g/dL)، RBC (`rbc`، 10⁶/µL)، WBC (`wbc`، 10³/µL)، Platelets (`platelets`، 10³/µL)، HCT (`hct`، %)؛ CBC — مؤشرات الكريات والتفريق (`cbcIndices`)، جدول متكرر بأعمدة التاريخ (`day`)، MCV (`mcv`، fL)، MCH (`mch`، pg)، MCHC (`mchc`، g/dL)، RDW-CV (`rdw`، %)، Neutrophils (`neutrophils`، %)، Lymphocytes (`lymphocytes`، %).
+
+**فحوص الدم والتخثر**
+
+فحوص الدم الإضافية (`bloodMeasures`)، جدول متكرر بأعمدة التاريخ (`day`)، Ferritin (`ferritin`، ng/mL)، Serum Iron (`iron`، µg/dL)، TIBC (`tibc`، µg/dL)، Vitamin B12 (`b12`، pg/mL)، Folate (`folate`، ng/mL)، Reticulocyte Count (`reticulocytes`، %)، LDH (`ldh`، U/L)؛ اختبارات التخثر (`coagMeasures`)، جدول متكرر بأعمدة التاريخ (`day`)، PT (`pt`، s)، INR (`inr`، ratio)، aPTT (`aptt`، s)، D-dimer (`dDimer`، ng/mL FEU)، Fibrinogen (`fibrinogen`، mg/dL)؛ الفحوص التخصصية (`hematologyResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — الفحوص التخصصية (`hematologyResultsFile`)، `attachment`.
+
+**نقل الدم**
+
+سجل نقل الدم (`transfusionLog`)، جدول متكرر بأعمدة التاريخ (`day`)، فصيلة الدم المسجّلة (`bloodType`)، نوع مكوّن الدم (`component`)، عدد الوحدات (`units`)، التفاعلات المسجّلة (`reaction`)، الملاحظات (`notes`).
+
+#### طب الأورام — `medicalOncology` (clinical)
+
+**معلومات الورم**
+
+موقع الورم الأساسي (`primarySite`)؛ نوع الورم (`tumorType`)؛ تاريخ التشخيص (`diagnosedOn`)؛ التشخيص النسيجي (`histologyDiagnosis`)؛ نتيجة الخزعة (`biopsy`)؛ المؤشرات الجزيئية المسجّلة (`molecularMarkers`)؛ النوع النسيجي Histological Type (`histologicType`)؛ درجة الورم Tumor Grade (`grade`).
+
+**مرحلة الورم وانتشاره — حسب توثيق الطبيب**
+
+نظام التصنيف وإصداره (`stagingSystem`)؛ حجم الورم (`tumorSize`، mm / cm)؛ T Stage (`tStage`)؛ N Stage (`nStage`)؛ M Stage (`mStage`)؛ Overall Stage (`overallStage`)؛ مواضع الانتشار (`spreadSites`)؛ تاريخ التقييم (`stagedOn`).
+
+**الفحوص والمتابعة**
+
+نتائج فحوص الأورام (`oncResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — نتائج فحوص الأورام (`oncResultsFile`)، `attachment`.
+
+**سجل العلاج**
+
+جلسات العلاج المسجّلة (`sessions`)، جدول متكرر بأعمدة التاريخ (`day`)، نوع العلاج (`type`)، اسم البروتوكول المسجّل (`protocol`)، رقم الدورة (`cycle`)، رقم الجلسة (`session`)، حالة الجلسة (`status`)، الملاحظات (`notes`).
+
+**متابعة الحالة**
+
+الاستجابة للعلاج حسب الطبيب (`response`)؛ الآثار الجانبية (`adverseEffects`)؛ الحالة الوظيفية (`performance`)؛ نتائج التصوير المقارن (`comparativeImaging`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`).
+
+#### طب الأسرة — `familyMedicine` (clinical)
+
+**التاريخ الصحي الشامل**
+
+الأمراض المزمنة (`chronicConditions`)؛ العمليات السابقة (`priorOperations`)؛ التاريخ العائلي (`familyHistory`)؛ نمط الحياة (`lifestyle`)؛ التدخين (`smoking`)؛ النشاط البدني (`activity`)؛ النوم (`sleep`)؛ التاريخ الغذائي (`nutrition`)؛ متابعة الأمراض المزمنة (`chronicLog`)، جدول متكرر بأعمدة اسم المرض (`condition`)، تاريخ التشخيص (`diagnosedOn`)، العلاج الحالي (`treatment`)، آخر تقييم (`assessedOn`)، حالة المتابعة المسجّلة (`status`)، الملاحظات (`notes`).
+
+**الرعاية الوقائية**
+
+الفحوص الدورية (`routineChecks`)؛ اللقاحات السابقة (`pastVaccines`)؛ اللقاحات المخطط لها (`plannedVaccines`)؛ فحوص الكشف المبكر المسجّلة (`screening`)؛ التثقيف الصحي (`education`)؛ الإحالات الطبية (`referrals`)، جدول متكرر بأعمدة التاريخ (`day`)، الاختصاص المحال إليه (`specialty`)، سبب الإحالة (`reason`)، نتيجة الإحالة (`result`)، المتابعة المطلوبة (`followUp`).
+
+**المتابعة المستمرة**
+
+السكر المسجّل (`glucose`، mg/dL / mmol/L)؛ القياسات الدورية (`monitoring`)، جدول متكرر بأعمدة التاريخ (`day`)، الضغط الانقباضي (`systolic`، mmHg)، الضغط الانبساطي (`diastolic`، mmHg)، الوزن (`weight`، kg)، السكر (`glucose`، mg/dL / mmol/L)، الملاحظات (`notes`)؛ الملاحظات الصحية العامة (`generalNotes`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`).
+
+#### التغذية العلاجية والسمنة — `clinicalNutritionObesity` (clinical)
+
+**القياسات الجسمية**
+
+محيط الخصر (`waist`، cm)؛ محيط الورك (`hip`، cm)؛ نسبة الدهون المسجّلة (`bodyFat`، %)؛ الكتلة العضلية المسجّلة (`muscleMass`، kg / %)؛ الوزن المستهدف الذي حدّده المختص (`targetWeight`، kg).
+
+**التاريخ الغذائي**
+
+عدد الوجبات (`mealCount`)؛ استهلاك الماء (`water`، mL/day / L/day)؛ مواعيد الوجبات (`mealSchedule`)؛ أنواع الطعام المعتادة (`foods`)؛ المشروبات (`drinks`)؛ المكملات الغذائية (`supplements`)؛ العادات الغذائية (`habits`)؛ القيود الغذائية (`restrictions`)؛ النشاط البدني (`activity`)؛ ساعات النوم (`sleepHours`، h).
+
+**الحالة الصحية**
+
+السكري (`diabetes`)؛ ارتفاع ضغط الدم (`hypertension`)؛ اضطرابات الدهون (`lipids`)؛ اضطرابات الغدة الدرقية (`thyroid`)؛ الأمراض المصاحبة (`comorbidities`)؛ العمليات السابقة المتعلقة بالسمنة (`priorBariatric`).
+
+**الخطة الغذائية التي حدّدها المختص**
+
+السعرات الحرارية (`energy`، kcal/day)؛ البروتين (`protein`، g/day)؛ الكربوهيدرات (`carbohydrates`، g/day)؛ الدهون (`fat`، g/day)؛ الألياف (`fiber`، g/day)؛ السوائل (`fluids`، mL/day / L/day)؛ التعليمات الغذائية (`instructions`)؛ جدول الوجبات (`meals`)، جدول متكرر بأعمدة اسم الوجبة (`meal`)، وقت الوجبة (`time`)، المادة الغذائية (`food`)، الكمية (`amount`)، الوحدة (`unit`)، الملاحظات (`notes`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`).
+
+#### الأمراض الصدرية والتنفسية — `pulmonology` (clinical)
+
+**التاريخ التنفسي**
+
+السعال (`cough`)؛ البلغم (`sputum`)؛ ضيق التنفس (`dyspnea`)؛ الصفير (`wheeze`)؛ ألم الصدر (`chestPain`)؛ نفث الدم (`hemoptysis`)؛ الأعراض الليلية (`nightSymptoms`)؛ مدة السعال (`coughDuration`)؛ طبيعة السعال (`coughType`)؛ لون البلغم وكميته (`sputumDescription`)؛ تاريخ الربو (`asthma`)؛ تاريخ الأمراض التنفسية (`respHistory`)؛ التعرضات المهنية والبيئية (`exposures`).
+
+**تاريخ التدخين**
+
+حالة التدخين (`smokingStatus`)؛ نوع التدخين (`smokingType`)؛ عدد السجائر يومياً (`cigarettesPerDay`)؛ سنوات تدخين السجائر (`smokingYears`)؛ تاريخ الإقلاع (`quitDate`)؛ التعرض للتدخين السلبي (`passiveSmoking`).
+
+**الفحص التنفسي**
+
+الفحص الظاهري للصدر (`inspection`)؛ الجس (`palpation`)؛ القرع (`percussion`)؛ التسمّع (`auscultation`)؛ الأصوات التنفسية الإضافية (`addedSounds`)؛ الملاحظات السريرية (`examNotes`).
+
+**وظائف الرئة قبل موسّع القصبات وبعده**
+
+قياسات التنفس القسري (`pft1`)، جدول متكرر بأعمدة التاريخ (`day`)، مرحلة القياس (`phase`)، FEV1 (`fev1`، L)، FEV1 — من المتوقع (`fev1Pred`، %)، FVC (`fvc`، L)، FVC — من المتوقع (`fvcPred`، %)، FEV1/FVC (`ratio`، %)، FEV1/FVC — من المتوقع (`ratioPred`، %)؛ الأحجام والتدفق والانتشار (`pft2`)، جدول متكرر بأعمدة التاريخ (`day`)، مرحلة القياس (`phase`)، PEF (`pef`، L/min)، PEF — من المتوقع (`pefPred`، %)، TLC (`tlc`، L)، TLC — من المتوقع (`tlcPred`، %)، DLCO (`dlco`، mL/min/mmHg)، DLCO — من المتوقع (`dlcoPred`، %)؛ غازات الدم ABG (`abg`)، جدول متكرر بأعمدة التاريخ (`day`)، pH (`ph`، pH)، PaO2 (`pao2`، mmHg)، PaCO2 (`paco2`، mmHg)، HCO3 (`hco3`، mmol/L)، SaO2 (`sao2`، %)، FiO2 (`fio2`، %)؛ الفحوص التنفسية الأخرى (`pulmResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — الفحوص التنفسية الأخرى (`pulmResultsFile`)، `attachment`.
+
+**متابعة الحالة**
+
+البخاخات المستخدمة (`inhalers`)؛ أجهزة الأكسجين (`oxygenDevices`)؛ دخول المستشفى (`admissions`)؛ الاستجابة للعلاج (`response`)؛ عدد نوبات التفاقم (`exacerbations`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`).
+
+#### جراحة القلب والصدر والأوعية الدموية — `cardiothoracicVascularSurgery` (surgical)
+مجال الحالة (`domain`).
+
+**التقييم القلبي**
+
+التاريخ القلبي (`cardiacHistory`)؛ أمراض الصمامات (`valves`)؛ أمراض الشرايين التاجية (`coronary`)؛ العمليات القلبية السابقة (`priorCardiacOperations`)؛ الأجهزة القلبية المزروعة (`implantedDevices`)؛ ألم الصدر (`chestPain`)؛ ضيق التنفس (`dyspnea`)؛ الكسر القذفي EF (`ef`، %)؛ الفحوص القلبية (`cardiacResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — الفحوص القلبية (`cardiacResultsFile`)، `attachment`.
+
+**التقييم الصدري**
+
+أمراض الرئة (`lungs`)؛ أمراض المنصف (`mediastinum`)؛ أمراض جدار الصدر (`chestWall`)؛ الكتل الصدرية (`masses`)؛ وظائف الرئة (`pulmonaryFunction`)؛ التصوير الصدري (`chestImaging`).
+
+**تقييم الأوعية الدموية**
+
+موضع الوعاء (`vessel`)؛ الجهة (`vesselSide`)؛ النبض الطرفي (`peripheralPulse`)؛ التروية الدموية (`perfusion`)؛ التقرحات (`ulcers`)؛ الدوالي (`varices`)؛ مؤشر الكاحل إلى العضد ABI (`abi`، ratio)؛ فحوص الأوعية (`vascularResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — فحوص الأوعية (`vascularResultsFile`)، `attachment`.
+
+**التقييم والإجراء الجراحي**
+
+التقييم الجراحي (`surgicalAssessment`)؛ موضع المرض أو التدخل (`site`)؛ الجهة (`side`)؛ النتائج التخصصية (`specialtyFindings`)؛ الإجراء المقترح (`procedure`)؛ قرار العملية الموثّق (`operativeDecision`)؛ التقييم قبل العملية (`preoperative`)؛ توثيق مناقشة الموافقة (`consentDocumented`)؛ ملاحظات المناقشة — وثيقة الموافقة الرسمية مستقلة (`consentNotes`)؛ وثيقة الموافقة الرسمية (`consentFile`)، `attachment`؛ تاريخ العملية (`operationDay`)؛ تفاصيل العملية المنفّذة (`performedProcedure`)؛ المتابعة بعد العملية (`postoperative`)؛ المضاعفات المسجّلة (`complications`)؛ حالة الجرح (`wound`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`)؛ سجل الإجراءات الجراحية (`surgicalLog`)، جدول متكرر بأعمدة التاريخ (`day`)، اسم العملية (`operation`)، نوع الإجراء (`kind`)، موضع التدخل (`site`)، الطعوم أو الأجهزة (`devices`)، نتائج المتابعة (`outcome`)، المضاعفات (`complications`).
+
+#### الجراحة التجميلية والترميمية — `plasticReconstructiveSurgery` (surgical)
+نوع الحالة (`caseType`).
+
+**تقييم المنطقة**
+
+المنطقة التشريحية (`area`)؛ الجهة (`areaSide`)؛ وصف المشكلة (`problem`)؛ الأبعاد والقياسات مع وحداتها (`dimensions`)؛ حالة الجلد (`skin`)؛ حالة الأنسجة (`tissue`)؛ العمليات السابقة (`priorOperations`)؛ الهدف من الإجراء (`goal`)؛ خريطة الجسم — موضع الإصابة أو الإجراء (`bodyMap`)، `body_map`.
+
+**الصور الطبية الخاصة**
+
+صور قبل الإجراء وبعده (`imagePair`)، `image_pair`؛ تاريخ الصورة قبل الإجراء (`beforeImageDay`)؛ تاريخ الصورة بعد الإجراء (`afterImageDay`)؛ تسجيل توثيق موافقة التصوير الطبي (`photoConsent`)؛ مرجع الموافقة وملاحظات الصور (`photoConsentNotes`).
+
+**التقييم والإجراء الجراحي**
+
+التقييم الجراحي (`surgicalAssessment`)؛ موضع المرض أو التدخل (`site`)؛ الجهة (`side`)؛ النتائج التخصصية (`specialtyFindings`)؛ الإجراء المقترح (`procedure`)؛ قرار العملية الموثّق (`operativeDecision`)؛ التقييم قبل العملية (`preoperative`)؛ توثيق مناقشة الموافقة (`consentDocumented`)؛ ملاحظات المناقشة — وثيقة الموافقة الرسمية مستقلة (`consentNotes`)؛ وثيقة الموافقة الرسمية (`consentFile`)، `attachment`؛ تاريخ العملية (`operationDay`)؛ تفاصيل العملية المنفّذة (`performedProcedure`)؛ المتابعة بعد العملية (`postoperative`)؛ المضاعفات المسجّلة (`complications`)؛ حالة الجرح (`wound`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`)؛ العمليات والإجراءات (`plasticOperations`)، جدول متكرر بأعمدة التاريخ (`day`)، نوع العملية (`kind`)، التقنية الجراحية (`technique`)، المواد أو الغرسات (`implants`)، تفاصيل الإجراء (`details`)، الملاحظات (`notes`).
+
+**التئام الجروح والمتابعة**
+
+التئام الجروح (`healing`)؛ التورم (`swelling`)؛ الندبات (`scars`)؛ النتيجة المسجّلة (`outcome`).
+
+#### جراحة الجهاز الهضمي والسمنة — `gastrointestinalBariatricSurgery` (surgical)
+نوع الحالة (`caseType`).
+
+**التاريخ الهضمي**
+
+ألم البطن (`abdominalPain`)؛ الغثيان والقيء (`nauseaVomiting`)؛ الارتجاع (`reflux`)؛ صعوبة البلع (`dysphagia`)؛ اضطرابات الإخراج (`bowelChanges`)؛ النزف الهضمي (`giBleeding`)؛ فقدان الوزن (`weightLoss`)؛ العمليات البطنية السابقة (`priorAbdominal`).
+
+**الفحص الجراحي**
+
+فحص البطن (`abdominalExam`)؛ موضع الألم (`painSite`)؛ الكتل (`masses`)؛ الفتق (`hernia`)؛ الندبات الجراحية (`surgicalScars`)؛ العلامات السريرية الأخرى (`otherSigns`)؛ الفحوص الهضمية (`giResults`)، جدول متكرر بأعمدة التاريخ (`day`)، الفحص (`test`)، وصف النتيجة (`result`)، مرجع الطلب أو الجهة المنفذة (`source`)؛ مرفق — الفحوص الهضمية (`giResultsFile`)، `attachment`.
+
+**التقييم والإجراء الجراحي**
+
+التقييم الجراحي (`surgicalAssessment`)؛ موضع المرض أو التدخل (`site`)؛ الجهة (`side`)؛ النتائج التخصصية (`specialtyFindings`)؛ الإجراء المقترح (`procedure`)؛ قرار العملية الموثّق (`operativeDecision`)؛ التقييم قبل العملية (`preoperative`)؛ توثيق مناقشة الموافقة (`consentDocumented`)؛ ملاحظات المناقشة — وثيقة الموافقة الرسمية مستقلة (`consentNotes`)؛ وثيقة الموافقة الرسمية (`consentFile`)، `attachment`؛ تاريخ العملية (`operationDay`)؛ تفاصيل العملية المنفّذة (`performedProcedure`)؛ المتابعة بعد العملية (`postoperative`)؛ المضاعفات المسجّلة (`complications`)؛ حالة الجرح (`wound`)؛ موعد المراجعة القادمة (`nextReview`)؛ خطة المتابعة (`followUpPlan`).
+
+**تقييم جراحة السمنة والقياسات**
+
+محيط الخصر (`waist`، cm)؛ محيط الورك (`hip`، cm)؛ نسبة الدهون المسجّلة (`bodyFat`، %)؛ الكتلة العضلية المسجّلة (`muscleMass`، kg / %)؛ أعلى وزن مسجّل (`highestWeight`، kg)؛ محاولات إنقاص الوزن السابقة (`weightAttempts`)؛ الأمراض المصاحبة (`comorbidities`)؛ التقييم الغذائي (`nutritionReview`)؛ التقييمات السابقة للعملية (`preopReviews`)؛ العملية التي اختارها الطبيب (`selectedProcedure`)؛ المتابعة بعد العملية (`bariatricFollowUp`)، جدول متكرر بأعمدة التاريخ (`day`)، الوزن (`weight`، kg)، BMI المسجّل (`bmi`، kg/m²)، التغيّر المسجّل في الوزن مع وحدته (`weightChange`)، الحالة الغذائية (`nutrition`)، المكملات المسجّلة (`supplements`)، الأعراض والمضاعفات (`symptoms`)، الملاحظات (`notes`).

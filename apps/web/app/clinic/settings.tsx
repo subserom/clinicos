@@ -11,6 +11,7 @@ import DataExport from '../components/ui/data-export';
 import ClinicDataManagement from './data-management';
 import ConnectionSettings from '../components/connections/settings';
 import PasswordChange from '../components/ui/password-change';
+import SpecialtyOptions from '../components/ui/specialty-options';
 import SettingsTabs from '../components/ui/settings-tabs';
 import PrescriptionTemplateSettings from './prescription-template-settings';
 import { type Actions, type Profile, Panel, Field, ErrorBox, useLoad, money } from './shared';
@@ -374,7 +375,7 @@ function SettingsForm({
               value={profile.doctorName}
               onChange={(e) => update('doctorName', e.target.value)}
             />
-            <Field
+            <SpecialtyOptions
               label="الاختصاص"
               maxLength={120}
               value={profile.specialty}

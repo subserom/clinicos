@@ -100,12 +100,13 @@ test('all specialty templates share one workspace; specialized widgets save and 
       ).id;
     }
     const queued = await post('queue', { patientId: patient.id, day: baghdadDay(), walkIn: true });
-    await post('queue/' + queued.id + '/start', { formAssignmentId: assignment.id });
+    const visit = await post('queue/' + queued.id + '/start', { formAssignmentId: assignment.id });
     await go(page, 'مساحة العمل');
     await page.getByTitle(patient.name, { exact: true }).click();
-    const panel = page.locator('.dynamic-medical-form');
-    await expect(panel.getByRole('heading', { name: t.name, exact: true }).first()).toBeVisible();
-    await panel.getByLabel('سبب الزيارة', { exact: true }).fill('بيانات اختصاص صناعية ' + t.code);
+    const active = page.locator('.workbench-visit:not([hidden])');
+    const panel = active.locator('.dynamic-medical-form');
+    await expect(panel).toBeVisible();
+    await active.getByLabel('التاريخ المرضي', { exact: true }).fill('بيانات اختصاص صناعية ' + t.code);
     if (t.code === 'dentistry') {
       await panel.getByRole('button', { name: 'السن 16', exact: true }).click();
       await panel.getByLabel('حالة السن 16', { exact: true }).selectOption('caries');
@@ -163,9 +164,8 @@ test('all specialty templates share one workspace; specialized widgets save and 
     }
     if (t.code === 'psychiatry')
       await panel.getByLabel('التاريخ النفسي', { exact: true }).fill('معلومة نفسية خاصة صناعية');
-    await expect(panel.getByText('تم الحفظ', { exact: true })).toBeVisible();
-    const queue = await (await page.request.get(root + '/queue')).json(),
-      visitId = queue.current.visit.id,
+    await expect(active.locator('.autosave')).toHaveAttribute('title', 'تم الحفظ');
+    const visitId = visit.id,
       endpoint = root + '/visits/' + visitId + '/medical-form';
     const initial = await (await page.request.get(endpoint)).json();
     expect(initial.form.versionId).toBe(versionId);
@@ -247,11 +247,12 @@ test('all specialty templates share one workspace; specialized widgets save and 
       const rp = await readonly.newPage();
       await rp.goto('/clinic');
       await go(rp, 'مساحة العمل');
+      await rp.getByTitle(patient.name, { exact: true }).click();
       await expect(rp.getByLabel('التاريخ النفسي', { exact: true })).toHaveValue(
         'معلومة نفسية خاصة صناعية',
       );
       await expect(rp.getByLabel('التاريخ النفسي', { exact: true })).toBeDisabled();
-      await expect(rp.getByRole('button', { name: 'إنهاء الزيارة', exact: true })).toBeDisabled();
+      await expect(rp.getByRole('button', { name: 'إكمال الزيارة', exact: true })).toBeDisabled();
       await readonly.close();
     }
     if (shots.has(t.code))
@@ -284,6 +285,7 @@ test('all specialty templates share one workspace; specialized widgets save and 
       await patch('medical-forms/assignments/' + assignment.id, { revision: 0, versionId: v.id });
       await page.reload();
       await go(page, 'مساحة العمل');
+      await page.getByTitle(patient.name, { exact: true }).click();
       await expect(panel.getByText('مخطط الأسنان وحالة كل سن', { exact: true })).toBeVisible();
       await panel.getByRole('button', { name: 'السن 16', exact: true }).click();
       await expect(panel.getByLabel('حالة السن 16', { exact: true })).toHaveValue('caries');
@@ -291,13 +293,8 @@ test('all specialty templates share one workspace; specialized widgets save and 
         initial.form.definitionSnapshot,
       );
     }
-    await page.getByRole('button', { name: 'إنهاء الزيارة', exact: true }).click();
-    await expect(
-      page.getByText(
-        'تم إكمال الزيارة وتحديث الدور والمخزون. التعديلات التالية تُحفظ كتصحيح موثّق.',
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await active.getByRole('button', { name: 'إكمال الزيارة', exact: true }).click();
+    await expect(active.locator('.workbench-visit-title').getByText('تم الكشف', { exact: true })).toBeVisible();
 
     if (t.code === 'dentistry') {
       await panel.getByRole('button', { name: 'السن 16', exact: true }).click();

@@ -1,4 +1,5 @@
 'use client';
+import SpecialtyOptions from '../components/ui/specialty-options';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Home,
@@ -36,6 +37,7 @@ type Entity = {
   governorate: string;
   accessEnabled: boolean;
   labSpecialties: string[];
+  specialty: string;
   state: string;
   ownerAccount: { id: string; name: string; username: string } | null;
   periods: Period[];
@@ -1295,6 +1297,7 @@ export default function Owner({ name }: { name: string }) {
                       accountName: f.get('accountName'),
                       username: f.get('username'),
                       ...(f.get('password') ? { password: f.get('password') } : {}),
+                      ...(formSystem === 'ClinicOS' ? { specialty: f.get('specialty') } : {}),
                       labSpecialties: formSystem === 'LabOS' ? f.getAll('lab') : [],
                       period: periodData(f, requestKey.current),
                     });
@@ -1308,6 +1311,7 @@ export default function Owner({ name }: { name: string }) {
                         name: f.get('name'),
                         phone: f.get('phone'),
                         governorate: f.get('governorate'),
+                        ...(entity.system === 'ClinicOS' ? { specialty: f.get('specialty') } : {}),
                         ...(entity.system === 'LabOS' ? { labSpecialties: f.getAll('lab') } : {}),
                       },
                       'PATCH',
@@ -1378,6 +1382,7 @@ export default function Owner({ name }: { name: string }) {
                       required={false}
                     />
                   </div>
+                  {formSystem === 'ClinicOS' && <SpecialtyOptions name="specialty" />}
                   {formSystem === 'LabOS' && <LabChecks />}
                   <h2>الاشتراك الأول</h2>
                   <PeriodFields config={config} system={formSystem} start={baghdadDay()} />
@@ -1393,6 +1398,7 @@ export default function Owner({ name }: { name: string }) {
                     required={false}
                   />
                   <Field label="رقم التواصل" name="phone" value={entity.phone} required={false} />
+                  {entity.system === 'ClinicOS' && <SpecialtyOptions name="specialty" defaultValue={entity.specialty} />}
                   {entity.system === 'LabOS' && <LabChecks selected={entity.labSpecialties} />}
                 </>
               )}

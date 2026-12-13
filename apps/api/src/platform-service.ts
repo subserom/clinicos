@@ -110,6 +110,7 @@ export class PlatformService {
         governorate: true,
         accessEnabled: true,
         labSpecialties: true,
+        specialty: true,
         createdAt: true,
         ownerAccount: { select: { id: true, name: true, username: true } },
       },
@@ -358,7 +359,7 @@ export class PlatformService {
         where: { id: org.id },
         data: {
           system: input.system,
-          ...(input.system === 'ClinicOS' ? { clinicMode: null } : {}),
+          ...(input.system === 'ClinicOS' ? { clinicMode: null, specialty: input.specialty } : {}),
           phone: input.phone,
           governorate: input.governorate,
           labSpecialties: input.labSpecialties,
@@ -395,6 +396,7 @@ export class PlatformService {
     return this.locked(orgId, async (tx) => {
       const before = await tx.organization.findUniqueOrThrow({ where: { id: orgId } });
       if (input.labSpecialties && before.system !== 'LabOS') throw new BadRequestException();
+      if (input.specialty !== undefined && before.system !== 'ClinicOS') throw new BadRequestException();
       const after = await tx.organization.update({ where: { id: orgId }, data: input });
       if (input.labSpecialties) {
         const members = await tx.membership.findMany({ where: { organizationId: orgId } });

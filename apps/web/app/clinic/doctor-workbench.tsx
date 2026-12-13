@@ -27,6 +27,7 @@ import {
   ExamsList,
   ExamResult,
   RequestExams,
+  PreviousExamResults,
   type ResultNotice,
   type ResultSelection,
 } from './workbench-orders';
@@ -323,6 +324,7 @@ function VisitSession({
   const form = useLoad<{
     form: { definitionSnapshot: MedicalFormDefinition; values: MedicalValues };
     growthHistory?: GrowthValue;
+    tracking?: import('../../../../packages/contracts/src/specialty-tracking').SpecialtyTracking;
     attachments: { id: string; filename: string; mime?: string; url?: string }[];
   }>(a.api, customized && a.can('forms.view') ? `visits/${visit.id}/medical-form` : '');
   const stock = useLoad<Stock[]>(a.api, 'materials');
@@ -498,7 +500,11 @@ function VisitSession({
                 disabled={!canSave || finalizing}
                 attachments={form.value.attachments}
                 growthHistory={form.value.growthHistory}
+                tracking={form.value.tracking}
               />
+              {form.value.form.definitionSnapshot.fields.some((field) =>
+                field.type === 'note' && field.collapsible,
+              ) && <PreviousExamResults api={a.api} visitId={visit.id} openResult={openResult} />}
             </section>
           )}
           <details
