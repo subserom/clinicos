@@ -103,7 +103,9 @@ test('all specialty templates share one workspace; specialized widgets save and 
     const visit = await post('queue/' + queued.id + '/start', { formAssignmentId: assignment.id });
     await go(page, 'مساحة العمل');
     await page.getByTitle(patient.name, { exact: true }).click();
-    const active = page.locator('.workbench-visit:not([hidden])');
+    const active = page.locator('.workbench-visit:not([hidden])').filter({
+      has: page.getByRole('heading', { name: 'الزيارة الحالية — ' + patient.name, exact: true }),
+    });
     const panel = active.locator('.dynamic-medical-form');
     await expect(panel).toBeVisible();
     await active.getByLabel('التاريخ المرضي', { exact: true }).fill('بيانات اختصاص صناعية ' + t.code);
