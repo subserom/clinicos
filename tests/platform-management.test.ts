@@ -1,3 +1,4 @@
+import { vetFixture } from './vet-fixture';
 import { requireTestDatabaseURL } from './test-database';
 import { effectivePeriods } from '../apps/api/src/system-access';
 import { beforeAll, afterAll, it, expect, vi } from 'vitest';
@@ -102,6 +103,7 @@ it.each(systems)(
         username,
         password: 'testpass',
         labSpecialties: system === 'LabOS' ? ['pathology'] : [],
+        ...(system === 'VetOS' ? { vet: vetFixture } : {}),
         period: period(),
       })
       .expect(201);
@@ -467,4 +469,134 @@ it('calendar boundaries, free expiry and trial state are deterministic in Baghda
   );
   expect(subscriptionState([{ startsOn: today, endsOn: null, trial: false }])).toBe('active');
   expect(subscriptionState([{ startsOn: today, endsOn: today, trial: true }])).toBe('trial');
+});
+
+it('scopes VetOS by membership, branch grant and subscription while preserving access to another system', async () => {
+  const vet = entities.VetOS;
+  const initial = (await get('vet/clinics', vet.cookie).expect(200)).body[0];
+  const prefix = 'vet/' + vet.id + '/branches';
+  const initialPath = prefix + '/' + initial.branchId;
+  const original = (await get(initialPath, vet.cookie).expect(200)).body;
+  expect(original.settings).toMatchObject({
+    ...vetFixture,
+    name: 'Synthetic VetOS',
+    doctorName: 'Synthetic manager',
+  });
+  expect(original.subscription).toBe('active');
+  expect(original.members).toBe(1);
+
+  const roles = (await get('organizations/' + vet.id + '/roles', vet.cookie).expect(200)).body;
+  expect(roles.map((role: { systemKey: string }) => role.systemKey)).toEqual(
+    expect.arrayContaining([
+      'owner',
+      'admin',
+      'doctor',
+      'vet_assistant',
+      'receptionist',
+      'accountant',
+    ]),
+  );
+  const doctor = roles.find((role: { systemKey: string }) => role.systemKey === 'doctor');
+  expect(doctor.permissions).toContain('vet.access');
+  expect(doctor.permissions).not.toContain('settings.manage');
+
+  const second = await post(prefix, vet.cookie)
+    .send({
+      ...vetFixture,
+      name: 'عيادة الطيور التجريبية',
+      clinicType: 'avian',
+      doctorName: 'طبيب تجريبي',
+      governorate: 'بغداد',
+      phone: '07000000000',
+    })
+    .expect(201);
+  const secondPath = prefix + '/' + second.body.id;
+  const settings = {
+    ...original.settings,
+    name: 'عيادة بيطرية محدّثة',
+    whatsapp: '07800000000',
+    clinicType: 'equine',
+    timezone: 'Etc/UTC',
+    locale: 'en',
+    theme: 'glass-dark',
+  };
+  await post(initialPath + '/settings', vet.cookie, 'patch')
+    .send(settings)
+    .expect(200);
+  await post(initialPath + '/settings', vet.cookie, 'patch')
+    .send(settings)
+    .expect(409);
+  await post(secondPath + '/settings', vet.cookie, 'patch')
+    .send({ ...settings, timezone: 'Invalid/Zone' })
+    .expect(400);
+  expect((await get(initialPath, vet.cookie).expect(200)).body.settings).toEqual({
+    ...settings,
+    version: 1,
+  });
+  expect((await get(secondPath, vet.cookie).expect(200)).body.settings.clinicType).toBe('avian');
+  expect(
+    await service.db.auditLog.count({
+      where: { organizationId: vet.id, branchId: initial.branchId, action: 'vet.settings.updated' },
+    }),
+  ).toBe(1);
+
+  const shared = entities.ClinicOS;
+  await get('auth/access?system=VetOS', shared.cookie).expect(403);
+  await get(initialPath, shared.cookie).expect(403);
+  const invitation = await post('organizations/' + vet.id + '/invitations', vet.cookie)
+    .send({
+      username: shared.username,
+      roleId: doctor.id,
+      organizationWide: false,
+      branchIds: [second.body.id],
+    })
+    .expect(201);
+  await post('invitations/accept', shared.cookie)
+    .send({ token: invitation.body.token })
+    .expect(201);
+  await get('auth/access?system=VetOS', shared.cookie).expect(200);
+  const clinics = await get('vet/clinics', shared.cookie).expect(200);
+  expect(clinics.body.map((site: { branchId: string }) => site.branchId)).toEqual([second.body.id]);
+  await get(initialPath, shared.cookie).expect(403);
+  await get(secondPath, shared.cookie).expect(200);
+  await post(secondPath + '/settings', shared.cookie, 'patch')
+    .send(settings)
+    .expect(403);
+  await get('vet/' + shared.id + '/branches/' + second.body.id, shared.cookie).expect(403);
+  await get(
+    'organizations/' + vet.id + '/clinic/' + second.body.id + '/profile',
+    vet.cookie,
+  ).expect(403);
+  const platformSession = 'clinicos_session=' + (await service.newSession(ownerId));
+  await get('platform/entities?system=VetOS', platformSession).expect(200);
+  const otherVet = await post('platform/entities', platformSession)
+    .send({
+      system: 'VetOS',
+      name: 'Synthetic isolated veterinary clinic',
+      governorate: 'بغداد',
+      phone: '07000000000',
+      accountName: 'Synthetic manager',
+      username: 'other-vet-' + suffix,
+      password: 'testpass',
+      vet: vetFixture,
+      period: period(),
+    })
+    .expect(201);
+  const otherBranch = await service.db.branch.findFirstOrThrow({
+    where: { organizationId: otherVet.body.id },
+  });
+  await get('vet/' + otherVet.body.id + '/branches/' + otherBranch.id, vet.cookie).expect(403);
+  await post(prefix + '/' + otherBranch.id + '/settings', vet.cookie, 'patch')
+    .send(settings)
+    .expect(404);
+
+  await post('platform/entities/' + vet.id, platformSession, 'patch')
+    .send({ accessEnabled: false })
+    .expect(200);
+  await get('vet/clinics', shared.cookie).expect(200, []);
+  await get('auth/access?system=VetOS', shared.cookie).expect(403);
+  await get('auth/access?system=ClinicOS', shared.cookie).expect(200);
+  await post('platform/entities/' + vet.id, platformSession, 'patch')
+    .send({ accessEnabled: true })
+    .expect(200);
 });

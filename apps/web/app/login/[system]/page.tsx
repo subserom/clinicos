@@ -19,11 +19,18 @@ export default async function Page({
   searchParams,
 }: {
   params: Promise<{ system: string }>;
-  searchParams: Promise<{ specialty?: string }>;
+  searchParams: Promise<{ specialty?: string; invite?: string }>;
 }) {
   const system = selected((await params).system),
     query = await searchParams;
   const specialty = labSpecialties.find((v) => v === query.specialty);
   if (system === 'LabOS' && query.specialty !== undefined && !specialty) notFound();
-  return <LoginContent system={system} specialty={specialty} canonical />;
+  return (
+    <LoginContent
+      system={system}
+      specialty={specialty}
+      canonical
+      invitation={system === 'VetOS' && query.invite === '1'}
+    />
+  );
 }

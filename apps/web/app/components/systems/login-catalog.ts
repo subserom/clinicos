@@ -45,6 +45,17 @@ export const loginCatalog = {
       features: ['Register requests', 'Review and approve results', 'Delivery and receipts'],
     },
   },
+  VetOS: {
+    slug: 'vetos',
+    ar: {
+      headline: 'إدارة العيادات البيطرية',
+      features: [],
+    },
+    en: {
+      headline: 'Veterinary clinic management',
+      features: [],
+    },
+  },
 } satisfies Record<
   LoginSystem,
   {

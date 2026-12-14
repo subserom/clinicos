@@ -1,0 +1,43 @@
+.vet-workspace .special-header > label {
+  min-width: min(16rem, 100%);
+  max-width: 100%;
+}
+.vet-workspace .vet-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.vet-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+.vet-fields > *,
+.vet-fields input,
+.vet-fields select {
+  min-width: 0;
+}
+.vet-list {
+  list-style: none;
+  display: grid;
+  gap: var(--space-8);
+  padding: 0;
+}
+.vet-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-12);
+  overflow-wrap: anywhere;
+}
+.vet-workspace .ui-form :is(.actions, .notice) {
+  margin-block: var(--space-8) 0;
+}
+.vet-workspace details > .ui-form {
+  margin-block-start: var(--space-16);
+}
+@media (max-width: 640px) {
+  .vet-workspace .vet-stats,
+  .vet-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

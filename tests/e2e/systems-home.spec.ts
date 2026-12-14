@@ -1,3 +1,4 @@
+import { vetFixture } from '../vet-fixture';
 import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
@@ -34,7 +35,7 @@ test.afterAll(async () => {
   await db.user.delete({ where: { id: adminId } });
   await db.$disconnect();
 });
-test('all four systems use their selected icon and login, enforce lab specialty and preserve theme across navigation', async ({
+test('all systems use their selected icon and login, enforce lab specialty and preserve theme across navigation', async ({
   page,
   baseURL,
 }, info) => {
@@ -65,6 +66,7 @@ test('all four systems use their selected icon and login, enforce lab specialty 
         username,
         password: pass,
         labSpecialties: system === 'LabOS' ? ['pathology'] : [],
+        ...(system === 'VetOS' ? { vet: vetFixture } : {}),
         period: {
           planName: 'Synthetic free',
           kind: 'free',

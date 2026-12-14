@@ -27,6 +27,12 @@ export default async function SystemPage({
   }
   const selected = systems.find((candidate) => candidate === system);
   if (!selected) notFound();
+  if (selected === 'VetOS') {
+    const next = new URLSearchParams();
+    if (query.branch) next.set('branch', query.branch);
+    if (query.view) next.set('view', query.view);
+    redirect(next.size ? '/vet?' + next : '/vet');
+  }
   const me: Identity | null = await identity();
   if (!me || me.user.mustChangePassword) redirect(selectedLoginPath(selected, specialty));
   if (me.user.platformAdmin) redirect('/owner');

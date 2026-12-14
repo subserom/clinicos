@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { provisionTestClient } from './client-fixture';
+import { submitAuth } from './auth-cooldown';
 
 test('reference sign-in is responsive, preserves privacy, and supports errors, visibility, help and home navigation', async ({
   page,
@@ -71,6 +72,7 @@ test('a provisioned account signs in through the actual reference form and recei
   page,
   baseURL,
 }) => {
+  test.setTimeout(180000);
   const username = `signin-${randomUUID()}`,
     password = randomBytes(6).toString('hex');
   await provisionTestClient(
@@ -88,7 +90,7 @@ test('a provisioned account signs in through the actual reference form and recei
   await page.goto('/login');
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
+  await submitAuth(page, page.getByRole('button', { name: 'تسجيل الدخول', exact: true }), 'login');
   await expect(page.getByRole('heading', { name: 'مساحة العمل', exact: true })).toBeVisible();
   const cookies = await page.context().cookies();
   expect(cookies.find((c) => c.name === 'clinicos_session')?.httpOnly).toBe(true);

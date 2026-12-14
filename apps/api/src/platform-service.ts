@@ -14,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { ClinicService, createOrganization, parse } from './service';
 import { authenticate, hashPassword, digest } from './security';
 import * as p from '../../../packages/contracts/src/platform';
+import { vetPermissions, vetSystem } from '../../../packages/contracts/src/vet';
 import { baghdadDay, addDays } from '../../../packages/config/src/clinic-time';
 type Tx = Prisma.TransactionClient;
 @Injectable()
@@ -49,9 +50,12 @@ export class PlatformService {
   async config(req: Request) {
     await this.owner(req);
     const row = await this.db.platformConfig.findUnique({ where: { id: 'platform' } });
-    return row
-      ? { ...(row.value as typeof p.defaultConfig), version: row.version }
-      : p.defaultConfig;
+    if (!row) return p.defaultConfig;
+    const config = row.value as typeof p.defaultConfig;
+    const plans = config.plans.some((plan) => plan.system === vetSystem)
+      ? config.plans
+      : [...config.plans, ...p.defaultConfig.plans.filter((plan) => plan.system === vetSystem)];
+    return { ...config, plans, version: row.version };
   }
   async updateConfig(req: Request, body: unknown) {
     const actor = await this.owner(req),
@@ -354,11 +358,17 @@ export class PlatformService {
           mustChangePassword: temporary,
         },
       });
-      const org = await createOrganization(tx, user.id, input.name, 'الفرع الرئيسي', actor.id);
+      const org = await createOrganization(
+        tx,
+        user.id,
+        input.name,
+        input.system === vetSystem ? input.name : 'الفرع الرئيسي',
+        actor.id,
+        input.system,
+      );
       const updated = await tx.organization.update({
         where: { id: org.id },
         data: {
-          system: input.system,
           ...(input.system === 'ClinicOS' ? { clinicMode: null, specialty: input.specialty } : {}),
           phone: input.phone,
           governorate: input.governorate,
@@ -372,6 +382,24 @@ export class PlatformService {
                 : null,
         },
       });
+      if (input.vet) {
+        const branch = await tx.branch.findFirstOrThrow({ where: { organizationId: org.id } });
+        const { address, ...profile } = input.vet;
+        await tx.branch.update({
+          where: { id: branch.id },
+          data: {
+            address,
+            vetProfile: {
+              create: {
+                ...profile,
+                doctorName: input.accountName,
+                phone: input.phone,
+                governorate: input.governorate,
+              },
+            },
+          },
+        });
+      }
       if (input.system === 'ClinicOS')
         await tx.branch.updateMany({
           where: { organizationId: org.id },
@@ -483,6 +511,8 @@ export class PlatformService {
       const org = await tx.organization.findUniqueOrThrow({ where: { id: input.organizationId } });
       if (input.labScopes.some((s) => !org.labSpecialties.includes(s)))
         throw new BadRequestException();
+      if (org.system === vetSystem && input.permissions.some((p) => !vetPermissions.includes(p)))
+        throw new BadRequestException();
       const user = await tx.user.create({
         data: {
           name: input.name,
@@ -532,6 +562,11 @@ export class PlatformService {
       });
       if (!member || member.user.platformAdmin) throw new ForbiddenException();
       if (input.labScopes?.some((s) => !member.organization.labSpecialties.includes(s)))
+        throw new BadRequestException();
+      if (
+        member.organization.system === vetSystem &&
+        input.permissions?.some((p) => !vetPermissions.includes(p))
+      )
         throw new BadRequestException();
       const before = {
         name: member.user.name,

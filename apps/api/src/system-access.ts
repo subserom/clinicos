@@ -1,6 +1,7 @@
 import { ForbiddenException } from '@nestjs/common';
 import type { PrismaClient } from '@prisma/client';
 import { subscriptionState, type systems } from '../../../packages/contracts/src/platform';
+import { vetEntryPermissions, vetSystem } from '../../../packages/contracts/src/vet';
 export async function tenantAccess(db: PrismaClient, organizationId: string) {
   const org = await db.organization.findUnique({ where: { id: organizationId } });
   if (!org?.accessEnabled)
@@ -26,7 +27,14 @@ export async function systemAccess(
   specialty?: string,
 ) {
   const memberships = await db.membership.findMany({
-    where: { userId, active: true, organization: { system } },
+    where: {
+      userId,
+      active: true,
+      organization: { system },
+      ...(system === vetSystem
+        ? { role: { permissions: { hasEvery: [...vetEntryPermissions] } } }
+        : {}),
+    },
     include: { organization: true },
   });
   for (const m of memberships) {
@@ -40,6 +48,18 @@ export async function systemAccess(
       (!specialty ||
         !m.organization.labSpecialties.includes(specialty) ||
         !m.labScopes.includes(specialty))
+    )
+      continue;
+    if (
+      system === vetSystem &&
+      !(await db.branch.count({
+        where: {
+          organizationId: m.organizationId,
+          clinicActive: true,
+          vetProfile: { isNot: null },
+          ...(m.organizationWide ? {} : { memberships: { some: { membershipId: m.id } } }),
+        },
+      }))
     )
       continue;
     return {
