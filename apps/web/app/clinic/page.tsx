@@ -113,6 +113,7 @@ export default async function ClinicPage({
         branchId: site.id,
         name: site.name,
         address: site.address,
+        surgicalOperations: site.surgicalOperations,
       }}
     />
   );

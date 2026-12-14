@@ -15,6 +15,7 @@ import { SystemConnectionsController } from './system-connections';
 import { SystemTransferSourceController } from './system-transfer-source';
 import { SystemTransferTargetController } from './system-transfer-target';
 import { ClinicSitesController } from './clinic-sites';
+import { ClinicSurgeryController } from './clinic-surgery';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { authenticate } from './security';
@@ -295,6 +296,7 @@ export class ApiController {
     ClinicIntercomController,
     PlatformController,
     ClinicSitesController,
+    ClinicSurgeryController,
   ],
   providers: [
     ClinicService,

@@ -38,6 +38,7 @@ const exportModels = [
   'membershipBranch',
   'auditLog',
   'clinicProfile',
+  'clinicSurgery',
   'patient',
   'queueEntry',
   'visit',

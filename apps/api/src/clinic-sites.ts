@@ -1,3 +1,4 @@
+import { supportsSurgicalOperations } from './surgical-specialties';
 import {
   Controller,
   Get,
@@ -62,7 +63,13 @@ export class ClinicSitesController {
           role: true,
           branches: true,
           organization: {
-            include: { branches: { where: { clinicActive: true }, orderBy: { createdAt: 'asc' } } },
+            include: {
+              branches: {
+                where: { clinicActive: true },
+                orderBy: { createdAt: 'asc' },
+                include: { clinicProfile: { select: { specialty: true } } },
+              },
+            },
           },
         },
         orderBy: { createdAt: 'asc' },
@@ -123,7 +130,11 @@ export class ClinicSitesController {
                   },
                 });
               } catch {}
-            return { id: b.id, name: b.name, address: b.address, waiting, visitors };
+            return {
+              id: b.id, name: b.name, address: b.address, waiting, visitors,
+              surgicalOperations: m.role.permissions.includes('clinical.manage') &&
+                supportsSurgicalOperations(b.clinicProfile?.specialty, m.organization.specialty),
+            };
           }),
       );
       const staff = canManage

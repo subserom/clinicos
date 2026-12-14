@@ -3,6 +3,7 @@ import TemplateManager from './forms/template-manager';
 import SecretarySettings from './secretary-settings';
 import { SiteManagement } from './sites';
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import type {
   ClinicCommunicationSettings,
   CommunicationDocumentType,
@@ -19,6 +20,7 @@ const weekday = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأرب
 export default function ClinicSettings(
   a: Actions & { organizationId: string; branchId: string; clinicOS: boolean; owner?: boolean },
 ) {
+  const router = useRouter();
   const canManage = a.can('settings.manage');
   const canViewTemplates = a.can('clinical.manage') && a.can('forms.view');
   const canManageStaff = a.clinicOS && a.can('staff.manage');
@@ -55,6 +57,7 @@ export default function ClinicSettings(
     );
     const saved = { ...next, ...result };
     setSavedProfile(saved);
+    if (a.clinicOS && saved.specialty !== profile?.specialty) router.refresh();
     return saved;
   }
   return (

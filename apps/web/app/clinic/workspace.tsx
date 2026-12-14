@@ -10,6 +10,7 @@ import {
   ListOrdered,
   Wallet,
   ChartNoAxesCombined,
+  ClipboardList,
   Settings,
   Menu,
   X,
@@ -38,6 +39,7 @@ import Intercom from './intercom';
 import type { ResultSelection } from './workbench-orders';
 import AccountsPanel from './accounts';
 import ClinicSettings from './settings';
+import Surgeries from './surgeries';
 import Overview from './overview';
 import VisitsPanel from './visit-list';
 import ReportsPanel from './reports/panel';
@@ -49,6 +51,7 @@ const sections = [
   { id: 'work', name: 'مساحة العمل', icon: Monitor, permission: 'clinical.manage' },
   { id: 'patients', name: 'المرضى', icon: Users, permission: 'patients.manage' },
   { id: 'queue', name: 'جدول المراجعين', icon: ListOrdered, permission: 'queue.manage' },
+  { id: 'surgeries', name: 'العمليات', icon: ClipboardList, permission: 'surgeries.access' },
   { id: 'accounts', name: 'الحسابات', icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', name: 'التقارير', icon: ChartNoAxesCombined, permission: 'reports.access' },
   { id: 'settings', name: 'إعدادات العيادات', icon: Settings, permission: 'account.settings' },
@@ -75,6 +78,7 @@ export default function ClinicWorkspace({
     branchId: string;
     name: string;
     address: string;
+    surgicalOperations?: boolean;
   };
 }) {
   const [ready, setReady] = useState(false);
@@ -91,10 +95,13 @@ export default function ClinicWorkspace({
     selectedSite?.organizationId === org && selectedSite.branchId === branch
       ? selectedSite.name
       : workspace.branches.find((site) => site.id === branch)?.name || workspace.name;
+  const surgeryAvailable = Boolean(selectedSite?.branchId === branch && selectedSite?.surgicalOperations);
   const can = useCallback(
     (p: string) =>
       p === 'account.settings' ||
-      (p === 'reports.access'
+      (p === 'surgeries.access'
+        ? surgeryAvailable && workspace.permissions.includes('clinical.manage')
+        : p === 'reports.access'
         ? workspace.system === 'ClinicOS' &&
           workspace.permissions.some((v) => ['clinical.manage', 'finance.manage'].includes(v))
         : p === 'notifications.access'
@@ -103,7 +110,7 @@ export default function ClinicWorkspace({
               ['clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
             )
           : workspace.permissions.includes(p)),
-    [workspace],
+    [workspace, surgeryAvailable],
   );
   const [screen, setScreen] = useState<Screen>(
       (initialScreen === 'notifications' && can('notifications.access')
@@ -123,6 +130,9 @@ export default function ClinicWorkspace({
     [patientId, setPatientId] = useState('');
   const [booking, setBooking] = useState<{ patient?: Patient; followUp?: FollowUp } | null>(null);
   const flush = useRef<null | (() => Promise<unknown>)>(null);
+  useEffect(() => {
+    if (screen === 'surgeries' && !can('surgeries.access')) setScreen('work');
+  }, [screen, can]);
   useEffect(() => {
     // Screens share one route; a previous editor's scroll must not hide the new title.
     window.scrollTo(0, 0);
@@ -455,6 +465,7 @@ export default function ClinicWorkspace({
                   initialDay={initialScreen === 'accounts' ? initialDay : undefined}
                 />
               )}
+              {screen === 'surgeries' && can('surgeries.access') && <Surgeries key={prefix} {...actions} />}
               {screen === 'reports' && can('reports.access') && <ReportsPanel {...actions} />}
               {screen === 'notifications' && can('notifications.access') && (
                 <NotificationsPanel {...actions} />
