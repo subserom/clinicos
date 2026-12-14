@@ -28,13 +28,14 @@ import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import { SystemIcon } from '../components/ui/system-icon';
 import { VetClinicFields, vetApi, vetError } from './clinic-fields';
 import VetTeam from './team';
+import VetRecords from './records';
 import '../systems/workspace.css';
 import './workspace.css';
 
 const navigation = [
   { id: 'overview', Icon: Home, permission: 'workspace.view' },
   { id: 'work', Icon: Monitor, permission: 'workspace.view' },
-  { id: 'animals', Icon: PawPrint, permission: 'workspace.view' },
+  { id: 'animals', Icon: PawPrint, permission: 'vet.animals.read' },
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
   { id: 'vaccines', Icon: Syringe, permission: 'workspace.view' },
   { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
@@ -276,7 +277,14 @@ export default function VetWorkspace({
             permissions={clinic.permissions}
           />
         )}
-        {view in t.empty && (
+        {view === 'animals' && (
+          <VetRecords
+            base={`vet/${selected.organizationId}/branches/${selected.branchId}/records`}
+            locale={language}
+            permissions={clinic.permissions}
+          />
+        )}
+        {view !== 'animals' && view in t.empty && (
           <section className="ui-card">
             <p>{t.empty[view as keyof typeof t.empty]}</p>
           </section>

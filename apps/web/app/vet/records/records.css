@@ -1,0 +1,103 @@
+.vet-record-filters,
+.vet-profile-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-16);
+  margin-block: var(--space-16);
+}
+.vet-record-filters .field {
+  flex: 1;
+  min-width: min(15rem, 100%);
+}
+.vet-record-table {
+  overflow: auto;
+  max-width: 100%;
+}
+.vet-record-table th,
+.vet-record-table td {
+  padding: var(--space-8);
+  white-space: nowrap;
+}
+.vet-avatar {
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 2.75rem;
+  aspect-ratio: 1;
+  margin-inline-end: var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.vet-avatar img,
+.vet-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vet-preview {
+  width: 8rem;
+  aspect-ratio: 1;
+  border-radius: var(--radius);
+}
+.vet-profile-header .vet-avatar {
+  width: 5rem;
+}
+.vet-description {
+  margin-block: var(--space-16);
+}
+.vet-description dt {
+  color: var(--muted);
+}
+.vet-description dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.vet-animal-cards {
+  display: grid;
+  gap: var(--space-12);
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+}
+.vet-animal-card {
+  display: grid;
+  text-align: start;
+  gap: var(--space-4);
+  color: var(--ink);
+}
+.vet-record-dialog {
+  width: min(52rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+}
+.vet-record-dialog header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+}
+.vet-record-dialog details .vet-fields {
+  margin-block: var(--space-12);
+}
+.vet-record-dialog [aria-pressed='true'] {
+  outline: 2px solid var(--focus-ring);
+}
+.vet-weight-chart {
+  max-width: 36rem;
+  margin: var(--space-16) 0;
+  color: var(--green);
+}
+.vet-weight-chart svg {
+  display: block;
+  width: 100%;
+  max-height: 12rem;
+  background: var(--panel);
+  border-radius: var(--radius);
+}
+.vet-record-table td > button,
+.vet-animal-card {
+  cursor: pointer;
+}

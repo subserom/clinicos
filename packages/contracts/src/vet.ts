@@ -40,20 +40,77 @@ const leadership = [
   'vet.reports.view',
 ] satisfies Permission[];
 
+const animalRead = ['vet.owners.read', 'vet.animals.read'] satisfies Permission[];
+const registration = [
+  'vet.owners.read',
+  'vet.owners.create',
+  'vet.owners.update',
+  'vet.animals.read',
+  'vet.animals.create',
+  'vet.animals.update',
+] satisfies Permission[];
+const clinicalRecords = [
+  'vet.animals.medical.read',
+  'vet.animals.medical.write',
+  'vet.animals.weights.read',
+  'vet.animals.weights.write',
+  'vet.animals.attachments.read',
+  'vet.animals.attachments.write',
+] satisfies Permission[];
+const leadershipRecords = [
+  'vet.owners.read',
+  'vet.owners.create',
+  'vet.owners.update',
+  'vet.owners.archive',
+  'vet.animals.read',
+  'vet.animals.create',
+  'vet.animals.update',
+  'vet.animals.archive',
+  'vet.animals.transferOwnership',
+  'vet.animals.medical.read',
+  'vet.animals.medical.write',
+  'vet.animals.weights.read',
+  'vet.animals.weights.write',
+  'vet.animals.attachments.read',
+  'vet.animals.attachments.write',
+] satisfies Permission[];
 export const vetRoles = [
   {
     systemKey: 'owner',
     name: 'vetOwner',
-    permissions: [...leadership, 'roles.manage', 'audit.view'],
+    permissions: [...leadership, ...leadershipRecords, 'roles.manage', 'audit.view'],
   },
-  { systemKey: 'admin', name: 'vetManager', permissions: leadership },
-  { systemKey: 'doctor', name: 'veterinarian', permissions: [...appointments, 'vet.reports.view'] },
-  { systemKey: 'vet_assistant', name: 'vetAssistant', permissions: [...vetEntryPermissions] },
-  { systemKey: 'receptionist', name: 'vetReceptionist', permissions: appointments },
+  { systemKey: 'admin', name: 'vetManager', permissions: [...leadership, ...leadershipRecords] },
+  {
+    systemKey: 'doctor',
+    name: 'veterinarian',
+    permissions: [
+      ...appointments,
+      ...registration,
+      ...clinicalRecords,
+      'vet.animals.archive',
+      'vet.reports.view',
+    ],
+  },
+  {
+    systemKey: 'vet_assistant',
+    name: 'vetAssistant',
+    permissions: [
+      ...vetEntryPermissions,
+      ...animalRead,
+      'vet.animals.weights.read',
+      'vet.animals.weights.write',
+    ],
+  },
+  {
+    systemKey: 'receptionist',
+    name: 'vetReceptionist',
+    permissions: [...appointments, ...registration],
+  },
   {
     systemKey: 'accountant',
     name: 'vetAccountant',
-    permissions: [...vetEntryPermissions, 'finance.manage', 'vet.reports.view'],
+    permissions: [...vetEntryPermissions, ...animalRead, 'finance.manage', 'vet.reports.view'],
   },
 ] satisfies { systemKey: string; name: string; permissions: Permission[] }[];
 

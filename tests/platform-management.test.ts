@@ -600,3 +600,192 @@ it('scopes VetOS by membership, branch grant and subscription while preserving a
     .send({ accessEnabled: true })
     .expect(200);
 });
+
+it('registers veterinary profiles atomically, protects records, and preserves ownership and weights', async () => {
+  const clinic = entities.VetOS,
+    branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch + '/records';
+  const cat = {
+    animalName: 'قطة تجريبية',
+    species: 'cat',
+    breed: 'persian',
+    sex: 'female',
+    microchipNumber: '١٢٣٤٥٦٧٨٩',
+  };
+  const owner = { fullName: 'مالك حيوان تجريبي', phone: '+9647712345678' };
+  const register = { requestKey: randomUUID(), owner, animal: cat };
+  const a = await post(root + '/animals', clinic.cookie)
+    .send(register)
+    .expect(201);
+  const replay = await post(root + '/animals', clinic.cookie)
+    .send(register)
+    .expect(201);
+  expect(replay.body).toEqual(a.body);
+  const animalPath = root + '/animals/' + a.body.id;
+  const detail = (await get(animalPath, clinic.cookie).expect(200)).body;
+  const ownerPath = root + '/owners/' + detail.ownerId;
+  expect(
+    (
+      await get(root + '/owners?q=' + encodeURIComponent('٠٧٧١٢٣٤٥٦٧٨'), clinic.cookie).expect(200)
+    ).body.rows.map((r: { id: string }) => r.id),
+  ).toContain(detail.ownerId);
+  expect(
+    (await get(root + '/animals?q=' + encodeURIComponent('١٢٣٤٥٦٧٨٩'), clinic.cookie).expect(200))
+      .body.rows[0].id,
+  ).toBe(a.body.id);
+  expect(
+    (await get(root + '/owners?q=' + encodeURIComponent('مالك حيوان'), clinic.cookie).expect(200))
+      .body.rows,
+  ).toHaveLength(1);
+  await post(root + '/owners', clinic.cookie)
+    .send({ requestKey: randomUUID(), data: { ...owner, fullName: 'رقم مشترك' } })
+    .expect(409);
+  await post(ownerPath, clinic.cookie, 'patch')
+    .send({ version: 0, data: { ...owner, address: 'عنوان اصطناعي' } })
+    .expect(200);
+  const mk = (name: string) =>
+    post(root + '/animals', clinic.cookie)
+      .send({
+        requestKey: randomUUID(),
+        owner: detail.ownerId,
+        animal: { species: 'sheep', animalName: name },
+      })
+      .expect(201);
+  const batch = await Promise.all([mk(''), mk('خروف اصطناعي')]);
+  expect(new Set([a.body.animalNumber, ...batch.map((r) => r.body.animalNumber)]).size).toBe(3);
+  expect((await get(ownerPath, clinic.cookie).expect(200)).body._count.animals).toBe(3);
+
+  const first = await post(animalPath + '/weights', clinic.cookie)
+    .send({ weight: '1.25', unit: 'kg', measurementDate: '2026-01-01' })
+    .expect(201);
+  const second = await post(animalPath + '/weights', clinic.cookie)
+    .send({ weight: '1499.5', unit: 'g', measurementDate: '2026-02-01' })
+    .expect(201);
+  expect(first.body.grams).toBe('1250');
+  expect(second.body.grams).toBe('1499.5');
+  await post(animalPath + '/weights', clinic.cookie)
+    .send({
+      weight: '1500',
+      unit: 'g',
+      measurementDate: '2026-02-01',
+      correctionOfId: second.body.id,
+    })
+    .expect(201);
+  expect(
+    (await get(animalPath + '/weights', clinic.cookie).expect(200)).body.rows.map(
+      (row: { grams: string }) => row.grams,
+    ),
+  ).toEqual(['1500', '1250']);
+  await post(animalPath + '/medical', clinic.cookie, 'patch')
+    .send({ version: 0, data: { alerts: 'تنبيه اصطناعي', reproductiveStatus: 'notPregnant' } })
+    .expect(200);
+
+  const image =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2WQAAAAASUVORK5CYII=';
+  const picture = await post(animalPath + '/attachments', clinic.cookie)
+    .send({
+      kind: 'photo',
+      avatar: true,
+      file: { filename: 'vet.png', mime: 'image/png', contentBase64: image },
+    })
+    .expect(201);
+  await get(animalPath + '/attachments/' + picture.body.id + '?avatar=1', clinic.cookie).expect(
+    200,
+  );
+  await get(animalPath + '/attachments/' + picture.body.id, entities.ClinicOS.cookie).expect(403);
+  await post(animalPath + '/attachments', clinic.cookie)
+    .send({
+      kind: 'medical',
+      file: { filename: 'false.pdf', mime: 'application/pdf', contentBase64: image },
+    })
+    .expect(400);
+  const document = await post(animalPath + '/attachments', clinic.cookie)
+    .send({
+      kind: 'passport',
+      file: {
+        filename: 'vet.pdf',
+        mime: 'application/pdf',
+        contentBase64: Buffer.from('%PDF-1.4\n%%EOF').toString('base64'),
+      },
+    })
+    .expect(201);
+  await get(animalPath + '/attachments/' + document.body.id, clinic.cookie).expect(200);
+
+  const target = await post(root + '/owners', clinic.cookie)
+    .send({
+      requestKey: randomUUID(),
+      data: { ...owner, fullName: 'مالك جديد صناعي', confirmDuplicate: true },
+    })
+    .expect(201);
+  const transfer = () =>
+    post(animalPath + '/ownership', clinic.cookie).send({
+      version: 1,
+      owner: target.body.id,
+      transferDate: '2026-03-01',
+    });
+  const attempts = await Promise.all([transfer(), transfer()]);
+  expect(attempts.map((r) => r.status).sort()).toEqual([201, 409]);
+  expect((await get(animalPath + '/ownership', clinic.cookie).expect(200)).body.rows).toHaveLength(
+    2,
+  );
+  expect((await get(animalPath, clinic.cookie).expect(200)).body).toMatchObject({
+    ownerId: target.body.id,
+    medical: { alerts: 'تنبيه اصطناعي' },
+  });
+  await post(animalPath + '/status', clinic.cookie, 'patch')
+    .send({ version: 2, status: 'deceased', deathDate: '2026-04-01', deathCause: 'سبب موثق صناعي' })
+    .expect(200);
+  await post(animalPath + '/status', clinic.cookie, 'patch')
+    .send({ version: 3, status: 'archived' })
+    .expect(200);
+  await post(animalPath + '/status', clinic.cookie, 'patch')
+    .send({ version: 4, status: 'active' })
+    .expect(200, { id: a.body.id, status: 'deceased' });
+  await post(ownerPath, clinic.cookie, 'patch').send({ version: 1, archived: true }).expect(200);
+  await post(ownerPath, clinic.cookie, 'patch').send({ version: 2, archived: false }).expect(200);
+
+  const team = (await get('organizations/' + clinic.id + '/roles', clinic.cookie).expect(200)).body;
+  async function staff(roleKey: string) {
+    const user = (
+      await service.db.user.create({
+        data: { name: 'فريق بيطري تجريبي', username: randomUUID(), passwordHash: 'test' },
+      })
+    ).id;
+    const roleId = team.find((r: { systemKey: string }) => r.systemKey === roleKey).id;
+    const membership = await service.db.membership.create({
+      data: { organizationId: clinic.id, userId: user, roleId },
+    });
+    await service.db.membershipBranch.create({
+      data: { organizationId: clinic.id, branchId: branch, membershipId: membership.id },
+    });
+    return 'clinicos_session=' + (await service.newSession(user));
+  }
+  const reception = await staff('receptionist'),
+    doctor = await staff('doctor');
+  const receptionRecord = (await get(animalPath, reception).expect(200)).body;
+  expect(receptionRecord).not.toHaveProperty('medical');
+  expect(receptionRecord).not.toHaveProperty('deathCause');
+  await get(animalPath + '/weights', reception).expect(403);
+  await get(animalPath + '/attachments/' + document.body.id, reception).expect(403);
+  await get(animalPath + '/attachments/' + picture.body.id + '?avatar=1', reception).expect(200);
+  await get(animalPath + '/ownership', reception).expect(403);
+  await get(animalPath + '/weights', doctor).expect(200);
+  await post(animalPath + '/medical', doctor, 'patch')
+    .send({ version: 5, data: { alerts: 'مراجعة طبيب صناعية' } })
+    .expect(200);
+  const otherBranch = (
+    await service.db.branch.findMany({
+      where: { organizationId: clinic.id, id: { not: branch } },
+      select: { id: true },
+    })
+  )[0].id;
+  await get(root.replace(branch, otherBranch) + '/animals/' + a.body.id, reception).expect(403);
+  await get(animalPath, entities.ClinicOS.cookie).expect(403);
+  await get('organizations/' + clinic.id + '/clinic/' + branch + '/patients', clinic.cookie).expect(
+    403,
+  );
+  await post(animalPath + '/attachments/' + document.body.id, clinic.cookie, 'delete')
+    .send({})
+    .expect(200);
+  await get(animalPath + '/attachments/' + document.body.id, clinic.cookie).expect(404);
+});

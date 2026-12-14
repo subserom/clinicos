@@ -105,6 +105,9 @@ model Branch {
   attachments ClinicalAttachment[]
   surgeries ClinicSurgery[]
   vetProfile VetClinicProfile?
+  animalOwners AnimalOwner[]
+  animals Animal[]
+  animalCounters AnimalFileCounter[]
   @@unique([organizationId, id])
   @@unique([organizationId, name, address])
 }
@@ -1202,4 +1205,159 @@ model SystemTransferEvent {
  requestHash String
  createdAt DateTime @default(now())
  @@unique([transferId,requestKey])
+}
+
+model AnimalOwner {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  createdAt DateTime @default(now())
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  updatedAt DateTime @updatedAt
+  archivedAt DateTime?
+  version Int @default(0)
+  @@unique([organizationId, branchId, id])
+  ownerNumber String
+  fullName String
+  phone String
+  alternatePhone String @default("")
+  whatsappNumber String @default("")
+  governorate String @default("")
+  city String @default("")
+  address String @default("")
+  notes String @default("")
+  preferredContactMethod String @default("phone")
+  status String @default("active")
+  createdBy String @db.Uuid
+  updatedBy String @db.Uuid
+  requestKey String? @db.Uuid
+  requestHash String?
+  animals Animal[]
+  previous AnimalOwnershipHistory[] @relation("oldOwner")
+  next AnimalOwnershipHistory[] @relation("newOwner")
+  @@unique([branchId, ownerNumber])
+  @@unique([branchId, requestKey])
+  @@index([branchId, phone])
+  @@index([branchId, status, fullName, id])
+}
+
+model Animal {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  createdAt DateTime @default(now())
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  updatedAt DateTime @updatedAt
+  archivedAt DateTime?
+  version Int @default(0)
+  @@unique([organizationId, branchId, id])
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  animalNumber String
+  animalName String
+  species String
+  customSpecies String
+  breed String
+  customBreed String
+  sex String
+  dateOfBirth String?
+  estimatedAge Int?
+  estimatedAgeUnit String?
+  ageReferenceDate String?
+  color String
+  distinguishingMarks String
+  microchipNumber String?
+  tagNumber String
+  passportNumber String
+  status String @default("active")
+  restoredStatus String @default("active")
+  deathDate String?
+  deathCause String @default("")
+  deathNotes String @default("")
+  deathRecordedBy String? @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  profileImageId String? @db.Uuid
+  profileImage AnimalAttachment? @relation("avatar", fields: [organizationId, branchId, id, profileImageId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  medical Json @default("{}")
+  ownership AnimalOwnershipHistory[]
+  weights AnimalWeightRecord[]
+  attachments AnimalAttachment[] @relation("files")
+  @@unique([organizationId, branchId, id, profileImageId])
+  @@unique([branchId, animalNumber])
+  @@unique([branchId, requestKey])
+  @@unique([organizationId, microchipNumber])
+  @@index([branchId, ownerId, id])
+  @@index([branchId, status, species, createdAt, id])
+}
+
+model AnimalOwnershipHistory {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  createdAt DateTime @default(now())
+  animalId String @db.Uuid
+  animal Animal @relation( fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  previousOwnerId String? @db.Uuid
+  previousOwner AnimalOwner? @relation("oldOwner", fields: [organizationId, branchId, previousOwnerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  newOwnerId String @db.Uuid
+  newOwner AnimalOwner @relation("newOwner", fields: [organizationId, branchId, newOwnerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  transferDate String
+  recordedBy String @db.Uuid
+  reason String
+  notes String
+  @@index([branchId, animalId, transferDate, createdAt])
+}
+
+model AnimalWeightRecord {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  createdAt DateTime @default(now())
+  animalId String @db.Uuid
+  animal Animal @relation( fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  weight Decimal @db.Decimal(15, 6)
+  unit String
+  grams Decimal @db.Decimal(18, 6)
+  measurementDate String
+  recordedBy String @db.Uuid
+  notes String
+  correctionOfId String? @unique @db.Uuid
+  correctionOf AnimalWeightRecord? @relation("correction", fields: [organizationId, branchId, animalId, correctionOfId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  correctedBy AnimalWeightRecord? @relation("correction")
+  @@unique([organizationId, branchId, animalId, id])
+  @@unique([organizationId, branchId, animalId, correctionOfId])
+  @@index([branchId, animalId, measurementDate, createdAt])
+}
+
+model AnimalAttachment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  createdAt DateTime @default(now())
+  animalId String @db.Uuid
+  animal Animal @relation("files", fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  avatarOf Animal? @relation("avatar")
+  filename String
+  kind String
+  mime String
+  documentDate String?
+  uploadedBy String @db.Uuid
+  notes String
+  storageKind String
+  storageKey String @unique
+  byteSize Int
+  sha256 String
+  removedAt DateTime?
+  @@unique([organizationId, branchId, animalId, id])
+  @@index([branchId, animalId, createdAt])
+}
+
+model AnimalFileCounter {
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  kind String
+  value Int
+  @@id([branchId, kind])
 }

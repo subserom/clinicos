@@ -97,7 +97,7 @@ test('provisions a veterinary clinic in the platform and opens its real workspac
     };
     await open();
     await sidebar.getByRole('link', { name: 'الملاك والحيوانات', exact: true }).click();
-    await expect(page.getByText(/ستظهر هنا ملفات الملاك والحيوانات/)).toBeVisible();
+    await expect(page.getByRole('tab', { name: 'الملاك', exact: true })).toBeVisible();
     await open();
     await sidebar.getByRole('link', { name: 'الإعدادات', exact: true }).click();
     const settings = page.getByRole('main').locator('form').first();

@@ -26,6 +26,21 @@ export const permissions = [
   'finance.manage',
   'vet.access',
   'vet.reports.view',
+  'vet.owners.read',
+  'vet.owners.create',
+  'vet.owners.update',
+  'vet.owners.archive',
+  'vet.animals.read',
+  'vet.animals.create',
+  'vet.animals.update',
+  'vet.animals.archive',
+  'vet.animals.transferOwnership',
+  'vet.animals.medical.read',
+  'vet.animals.medical.write',
+  'vet.animals.weights.read',
+  'vet.animals.weights.write',
+  'vet.animals.attachments.read',
+  'vet.animals.attachments.write',
 ] as const;
 export type Permission = (typeof permissions)[number];
 const name = z.string().trim().min(2).max(120);
