@@ -7,13 +7,15 @@ export default function Gateway({
   system,
   specialty: initial,
   canonical = false,
+  invitation = false,
 }: {
   system: (typeof systems)[number];
   specialty?: (typeof labSpecialties)[number];
   canonical?: boolean;
+  invitation?: boolean;
 }) {
   const [developer, setDeveloper] = useState(false),
-    [invited, setInvited] = useState(false);
+    [invited, setInvited] = useState(invitation);
   useEffect(() => {
     if (process.env.NODE_ENV === 'development')
       void fetch('/api/auth/developer-access')

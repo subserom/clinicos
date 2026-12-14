@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { usernameSchema, passwordSchema, permissions } from './index';
 import { addDays, baghdadDay } from '../../config/src/clinic-time';
-export const systems = ['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS'] as const;
+import { vetProvisionSchema, vetSystem } from './vet';
+export const systems = ['ClinicOS', 'ClinicOS+', 'PharmaOS', 'LabOS', vetSystem] as const;
+export type System = (typeof systems)[number];
 export const labSpecialties = ['pathology', 'radiology', 'dental', 'optics'] as const;
 export const labLabels = {
   pathology: 'التحاليل المرضية',
@@ -94,6 +96,7 @@ export const entitySchema = z
     username: usernameSchema,
     password: passwordSchema.optional(),
     labSpecialties: z.array(z.enum(labSpecialties)).max(4).default([]),
+    vet: vetProvisionSchema.optional(),
     period: periodSchema,
   })
   .superRefine((v, c) => {
@@ -103,6 +106,18 @@ export const entitySchema = z
       c.addIssue({ code: 'custom', message: 'Clinic specialty only', path: ['specialty'] });
     if (v.system !== 'LabOS' && v.labSpecialties.length)
       c.addIssue({ code: 'custom', message: 'Lab only', path: ['labSpecialties'] });
+    if ((v.system === vetSystem) !== Boolean(v.vet))
+      c.addIssue({
+        code: 'custom',
+        message: 'Veterinary clinic details are required for VetOS only',
+        path: ['vet'],
+      });
+    if (v.system === vetSystem && (v.governorate.length < 2 || v.phone.length < 3))
+      c.addIssue({
+        code: 'custom',
+        message: 'Governorate and phone are required for VetOS',
+        path: ['vet'],
+      });
   });
 export const accountSchema = z.strictObject({
   organizationId: z.uuid(),

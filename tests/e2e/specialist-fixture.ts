@@ -1,13 +1,14 @@
+import { vetFixture } from '../vet-fixture';
 import 'dotenv/config';
 import { expect, type BrowserContext } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { database } from '../../apps/api/src/database';
 import { hashPassword, digest, token } from '../../apps/api/src/security';
 import { baghdadDay } from '../../packages/config/src/clinic-time';
-export async function provisionSpecialist(
+export async function provisionSystemEntity(
   context: BrowserContext,
   origin: string,
-  system: 'PharmaOS' | 'LabOS',
+  system: 'PharmaOS' | 'LabOS' | 'VetOS',
 ) {
   if (
     !process.env.DATABASE_URL ||
@@ -40,6 +41,7 @@ export async function provisionSpecialist(
         username,
         password,
         labSpecialties: system === 'LabOS' ? ['pathology', 'radiology', 'dental', 'optics'] : [],
+        ...(system === 'VetOS' ? { vet: vetFixture } : {}),
         period: {
           planName: 'Synthetic free',
           kind: 'free',
@@ -76,3 +78,5 @@ export async function provisionSpecialist(
     await db.$disconnect();
   }
 }
+
+export const provisionSpecialist = provisionSystemEntity;

@@ -96,7 +96,7 @@
 }
 .systems {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: clamp(10px, 1.4vw, 19px);
 }
 .card {
@@ -137,6 +137,11 @@
   font-weight: 650;
   line-height: 1.6;
 }
+.card .description {
+  margin-block-start: calc(-1 * var(--space-8));
+  font-size: var(--type-small);
+  font-weight: 500;
+}
 .choose {
   display: flex;
   align-items: center;
@@ -162,7 +167,16 @@
   outline-offset: 3px;
 }
 
-@media (max-width: 899px) {
+@media (min-width: 850px) and (max-height: 720px) {
+  .icon {
+    width: clamp(48px, 9svh, 70px);
+  }
+  .card .description {
+    margin-block-end: var(--space-8);
+  }
+}
+
+@media (max-width: 849px) {
   .systems {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -179,17 +193,48 @@
     padding-block-end: var(--space-16);
   }
   .intro {
-    margin-block: var(--space-16);
+    margin-block: var(--space-8);
   }
   .card {
-    padding-inline: var(--space-8);
+    padding: var(--space-8);
     border-radius: var(--radius);
   }
+  .icon {
+    width: 32px;
+  }
   .card h2 {
-    font-size: 20px;
+    font-size: 19px;
+    margin-block-start: var(--space-4);
   }
   .card p {
-    margin-block-end: var(--space-12);
+    margin-block-end: var(--space-8);
+  }
+  .card .description {
+    margin-block-start: 0;
+    font-size: 12px;
+  }
+  .card:has(.description) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    column-gap: var(--space-8);
+    text-align: start;
+  }
+  .card:has(.description) .icon {
+    grid-column: 1;
+    grid-row: 1 / span 3;
+  }
+  .card:has(.description) :is(h2, p) {
+    grid-column: 2;
+    margin: 0;
+  }
+  .card:has(.description) h2 {
+    text-align: start;
+  }
+  .card:has(.description) .choose {
+    grid-column: 3;
+    grid-row: 1 / span 3;
+    margin: 0;
   }
 }
 

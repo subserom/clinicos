@@ -9,7 +9,8 @@ import {
 import { Prisma, PrismaClient } from '@prisma/client';
 import type { Request } from 'express';
 import { systemAccess } from './system-access';
-import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
+import { systemSchema, labSpecialties, type System } from '../../../packages/contracts/src/platform';
+import { vetRoles, vetSystem } from '../../../packages/contracts/src/vet';
 import { z } from 'zod';
 import * as contract from '../../../packages/contracts/src';
 import { authenticate, authorize, digest, hashPassword, token, verifyPassword } from './security';
@@ -51,15 +52,17 @@ export async function createOrganization(
   name: string,
   branchName: string,
   actorId: string = userId,
+  system: System = 'ClinicOS',
 ) {
-  const organization = await tx.organization.create({ data: { name } });
+  const organization = await tx.organization.create({ data: { name, system } });
   const organizationId = organization.id;
-  const roles = [
-    { name: 'Owner', systemKey: 'owner', permissions: [...contract.permissions] },
+  const generalPermissions = contract.permissions.filter((p) => !p.startsWith('vet.'));
+  const defaultRoles = [
+    { name: 'Owner', systemKey: 'owner', permissions: generalPermissions },
     {
       name: 'Administrator',
       systemKey: 'admin',
-      permissions: contract.permissions.filter(
+      permissions: generalPermissions.filter(
         (p) =>
           !p.startsWith('forms.') &&
           !p.startsWith('prescriptions.') &&
@@ -92,7 +95,8 @@ export async function createOrganization(
     },
     { name: 'Auditor', systemKey: 'auditor', permissions: ['workspace.view', 'audit.view'] },
   ];
-  for (const role of roles) await tx.role.create({ data: { ...role, organizationId } });
+  for (const role of system === vetSystem ? vetRoles : defaultRoles)
+    await tx.role.create({ data: { ...role, organizationId } });
   const owner = await tx.role.findUniqueOrThrow({
     where: { organizationId_systemKey: { organizationId, systemKey: 'owner' } },
   });
@@ -312,6 +316,11 @@ export class ClinicService {
       throw new ForbiddenException({
         code: 'USE_CLINIC_SITES',
         message: 'Use clinic location management',
+      });
+    if (organization.system === vetSystem)
+      throw new ForbiddenException({
+        code: 'USE_VET_BRANCHES',
+        message: 'Use VetOS branch management',
       });
     const input = parse(contract.branchSchema, body);
     return this.db.$transaction(async (tx) => {

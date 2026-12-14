@@ -7,10 +7,12 @@ export default async function LoginContent({
   system,
   specialty,
   canonical = false,
+  invitation = false,
 }: {
   system: (typeof systems)[number];
   specialty?: (typeof labSpecialties)[number];
   canonical?: boolean;
+  invitation?: boolean;
 }) {
   const me = await identity();
   if (me?.user.mustChangePassword)
@@ -20,11 +22,14 @@ export default async function LoginContent({
       </main>
     );
   if (me?.user.platformAdmin) redirect('/owner');
+  if (invitation) return <Gateway key={system} system={system} canonical={canonical} invitation />;
   if (me && system === 'LabOS' && !specialty)
     return <Gateway key={system} system={system} canonical={canonical} />;
   if (me)
     redirect(
-      '/systems/' + encodeURIComponent(system) + (specialty ? '?specialty=' + specialty : ''),
+      system === 'VetOS'
+        ? '/vet'
+        : '/systems/' + encodeURIComponent(system) + (specialty ? '?specialty=' + specialty : ''),
     );
   return <Gateway key={system} system={system} specialty={specialty} canonical={canonical} />;
 }

@@ -24,6 +24,8 @@ export const permissions = [
   'orders.manage',
   'orders.dispatch',
   'finance.manage',
+  'vet.access',
+  'vet.reports.view',
 ] as const;
 export type Permission = (typeof permissions)[number];
 const name = z.string().trim().min(2).max(120);

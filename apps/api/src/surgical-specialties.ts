@@ -7,14 +7,15 @@ const normalize = (value: string) =>
     .toLowerCase()
     .replace(/[أإآ]/gu, 'ا')
     .replace(/[\u064B-\u065F\u0640]/gu, '')
-    .replace(/\s+/gu, ' ');
+    .replace(/[\s،,–—-]+/gu, ' ')
+    .trim();
 
 const surgicalSpecialties = new Set(
   [
     ...specialtyTemplates
       .filter(
         ({ group, code }) =>
-          group === 'surgical' || code === 'ent' || code === 'obstetricsGynecology',
+          group === 'surgical' || ['ent', 'obstetricsGynecology', 'ophthalmology'].includes(code),
       )
       .flatMap(({ code, name }) => [
         code,
@@ -27,15 +28,19 @@ const surgicalSpecialties = new Set(
     'نسائية',
     'النسائية',
     'نسائية وتوليد',
+    'النسائية والتوليد والعقم',
     'النساء والتوليد',
     'gynecology',
     'obstetrics',
     'Obstetrics and gynecology',
     'أذن وأنف وحنجرة',
+    'أنف أذن حنجرة',
+    'أذن أنف حنجرة',
     'الأنف والأذن والحنجرة',
     'الأذن والأنف والحنجرة',
     'Ear, nose and throat',
     'Otolaryngology',
+    'جراحة العيون',
     'Orthopedic surgery',
     'جراحة العظام والكسور',
     'جراحة الجملة العصبية',
@@ -48,6 +53,14 @@ const surgicalSpecialties = new Set(
 export function supportsSurgicalOperations(
   branchSpecialty?: string | null,
   organizationSpecialty?: string | null,
+  branchName?: string,
 ) {
-  return surgicalSpecialties.has(normalize(branchSpecialty?.trim() || organizationSpecialty || ''));
+  const specialty = normalize(branchSpecialty || '');
+  if (specialty) return surgicalSpecialties.has(specialty);
+
+  const siteSpecialty = normalize(branchName || '').replace(/^(?:عيادة|قسم) /u, '');
+  return (
+    surgicalSpecialties.has(siteSpecialty) ||
+    surgicalSpecialties.has(normalize(organizationSpecialty || ''))
+  );
 }

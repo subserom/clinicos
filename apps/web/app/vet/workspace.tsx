@@ -1,0 +1,411 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import {
+  ArrowRight,
+  BarChart3,
+  CalendarDays,
+  Home,
+  Menu,
+  Monitor,
+  PawPrint,
+  Settings,
+  Syringe,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
+import type { Identity } from '../../../../packages/contracts/src';
+import type {
+  VetClinic,
+  VetClinicOption,
+  VetClinicSettings,
+} from '../../../../packages/contracts/src/vet';
+import { vetText, type VetLanguage } from '../../../../packages/localization/src/vet';
+import WorkspaceHeading from '../components/ui/workspace-heading';
+import WorkspaceSidebar from '../components/ui/workspace-sidebar';
+import { SystemIcon } from '../components/ui/system-icon';
+import { VetClinicFields, vetApi, vetError } from './clinic-fields';
+import VetTeam from './team';
+import '../systems/workspace.css';
+import './workspace.css';
+
+const navigation = [
+  { id: 'overview', Icon: Home, permission: 'workspace.view' },
+  { id: 'work', Icon: Monitor, permission: 'workspace.view' },
+  { id: 'animals', Icon: PawPrint, permission: 'workspace.view' },
+  { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
+  { id: 'vaccines', Icon: Syringe, permission: 'workspace.view' },
+  { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
+  { id: 'reports', Icon: BarChart3, permission: 'vet.reports.view' },
+  { id: 'settings', Icon: Settings, permission: 'settings.manage' },
+] as const;
+
+function clinicLink(site: VetClinicOption, view = 'overview') {
+  return '/vet?' + new URLSearchParams({ org: site.organizationId, branch: site.branchId, view });
+}
+
+export default function VetWorkspace({
+  user,
+  clinic,
+  selected,
+  options,
+  requestedView,
+}: {
+  user: Identity['user'];
+  clinic: VetClinic;
+  selected: VetClinicOption;
+  options: VetClinicOption[];
+  requestedView?: string;
+}) {
+  const router = useRouter();
+  const [settingsOverride, setSettingsOverride] = useState<VetClinicSettings>();
+  const settings =
+    settingsOverride && settingsOverride.version >= clinic.settings.version
+      ? settingsOverride
+      : clinic.settings;
+  const [languageOverride, setLanguageOverride] = useState<VetLanguage>();
+  const language = languageOverride ?? settings.locale;
+  const t = vetText[language];
+  const [drawer, setDrawer] = useState(false);
+  const can = (permission: string) => clinic.permissions.includes(permission);
+  const canStaff = clinic.organizationWide && can('staff.manage');
+  const canAdd = clinic.organizationWide && can('branches.manage');
+  const sections = navigation.filter((item) => can(item.permission));
+  const view =
+    requestedView === 'team' && canStaff
+      ? 'team'
+      : sections.find((item) => item.id === requestedView)?.id || 'overview';
+  const localBranches = options.filter(
+    (branch) => branch.organizationId === selected.organizationId,
+  );
+
+  useEffect(() => {
+    const html = document.documentElement;
+    const previous = { lang: html.lang, dir: html.dir };
+    html.dir = language === 'en' ? 'ltr' : 'rtl';
+    html.lang = language;
+    return () => {
+      html.dir = previous.dir;
+      html.lang = previous.lang;
+    };
+  }, [language]);
+
+  useEffect(() => {
+    const html = document.documentElement;
+    html.dataset.vetDefaultTheme = settings.theme;
+    html.dataset.vetTimezone = settings.timezone;
+    window.dispatchEvent(new Event('clinicos-theme-change'));
+    return () => {
+      delete html.dataset.vetDefaultTheme;
+      delete html.dataset.vetTheme;
+      delete html.dataset.vetTimezone;
+      window.dispatchEvent(new Event('clinicos-theme-change'));
+    };
+  }, [settings.theme, settings.timezone]);
+
+  return (
+    <div
+      className="special-shell unified-workspace vet-workspace"
+      lang={language}
+      dir={language === 'en' ? 'ltr' : 'rtl'}
+    >
+      {drawer && (
+        <button
+          className="workspace-drawer-scrim"
+          aria-label={t.close}
+          onClick={() => setDrawer(false)}
+        />
+      )}
+      <WorkspaceSidebar
+        className={`special-sidebar ${drawer ? 'open' : ''}`}
+        label={t.label}
+        identity={settings.name}
+        account={{ name: user.name, language, onLanguageChange: setLanguageOverride }}
+        onClose={() => setDrawer(false)}
+        brand={
+          <Link
+            href={clinicLink(selected)}
+            className="workspace-sidebar-brand"
+            onClick={() => setDrawer(false)}
+          >
+            <SystemIcon system="VetOS" />
+            <span className="workspace-sidebar-label">VetOS</span>
+          </Link>
+        }
+        close={
+          drawer && (
+            <button
+              className="icon-button workspace-drawer-close"
+              aria-label={t.close}
+              onClick={() => setDrawer(false)}
+            >
+              <X />
+            </button>
+          )
+        }
+      >
+        {sections.map(({ id, Icon }) => (
+          <Link
+            key={id}
+            aria-current={view === id ? 'page' : undefined}
+            href={clinicLink(selected, id)}
+            title={t[id]}
+            onClick={() => setDrawer(false)}
+          >
+            <Icon size={21} aria-hidden="true" />
+            <span className="workspace-sidebar-label">{t[id]}</span>
+          </Link>
+        ))}
+        <Link href="/" title={t.chooseSystem}>
+          <ArrowRight size={21} aria-hidden="true" />
+          <span className="workspace-sidebar-label">{t.chooseSystem}</span>
+        </Link>
+      </WorkspaceSidebar>
+      <WorkspaceHeading>
+        <button
+          className="workspace-drawer-toggle icon-button"
+          aria-label={t.menu}
+          aria-expanded={drawer}
+          onClick={() => setDrawer(!drawer)}
+        >
+          <Menu />
+        </button>
+        <SystemIcon system="VetOS" />
+        <div>
+          <strong>{settings.name}</strong>
+          <small>{settings.city}</small>
+        </div>
+      </WorkspaceHeading>
+      <main className="special-main workspace-content">
+        <header className="special-header workspace-section-heading">
+          <h1>{t[view]}</h1>
+          {options.length > 1 && (
+            <label className="special-branch">
+              {t.selectClinic}
+              <select
+                value={selected.branchId}
+                onChange={(event) => {
+                  const branch = options.find((site) => site.branchId === event.target.value);
+                  if (branch) router.push(clinicLink(branch));
+                }}
+              >
+                {options.map((branch) => (
+                  <option value={branch.branchId} key={branch.branchId}>
+                    {branch.organizationId === selected.organizationId
+                      ? branch.branchId === selected.branchId
+                        ? settings.name
+                        : branch.branchName
+                      : branch.organizationName + ' — ' + branch.branchName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </header>
+        {view === 'overview' && (
+          <>
+            <div className="special-stats vet-stats">
+              <section className="ui-card">
+                <span>{t.clinic}</span>
+                <strong>{settings.name}</strong>
+                <small>{t.types[settings.clinicType]}</small>
+              </section>
+              <section className="ui-card">
+                <span>{t.subscription}</span>
+                <strong>{t.states[clinic.subscription]}</strong>
+              </section>
+              <section className="ui-card">
+                <span>{t.members}</span>
+                <strong>
+                  {new Intl.NumberFormat(language === 'ar' ? 'ar-IQ' : 'en').format(clinic.members)}
+                </strong>
+              </section>
+            </div>
+            <section className="ui-card">
+              <h2>{t.branches}</h2>
+              <ul className="vet-list">
+                {localBranches.map((branch) => (
+                  <li key={branch.branchId}>
+                    {branch.branchId === selected.branchId ? (
+                      <strong>{settings.name}</strong>
+                    ) : (
+                      <Link href={clinicLink(branch)}>{branch.branchName}</Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+              <div className="actions">
+                {can('settings.manage') && (
+                  <Link className="ui-button secondary" href={clinicLink(selected, 'settings')}>
+                    {t.settings}
+                  </Link>
+                )}
+                {canStaff && (
+                  <Link className="ui-button secondary" href={clinicLink(selected, 'team')}>
+                    {t.manageTeam}
+                  </Link>
+                )}
+              </div>
+            </section>
+          </>
+        )}
+        {view === 'settings' && (
+          <>
+            <SettingsPanel
+              endpoint={`vet/${selected.organizationId}/branches/${selected.branchId}/settings`}
+              settings={settings}
+              language={language}
+              onSave={(next) => {
+                setSettingsOverride(next);
+                setLanguageOverride(undefined);
+                router.refresh();
+              }}
+              teamLink={canStaff ? clinicLink(selected, 'team') : undefined}
+            />
+            {canAdd && <BranchPanel organization={selected.organizationId} language={language} />}
+          </>
+        )}
+        {view === 'team' && (
+          <VetTeam
+            organization={selected.organizationId}
+            branches={localBranches}
+            language={language}
+            username={user.username}
+            permissions={clinic.permissions}
+          />
+        )}
+        {view in t.empty && (
+          <section className="ui-card">
+            <p>{t.empty[view as keyof typeof t.empty]}</p>
+          </section>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function SettingsPanel({
+  endpoint,
+  settings,
+  language,
+  onSave,
+  teamLink,
+}: {
+  endpoint: string;
+  settings: VetClinicSettings;
+  language: VetLanguage;
+  onSave: (response: VetClinicSettings) => void;
+  teamLink?: string;
+}) {
+  const t = vetText[language];
+  const [failure, setFailure] = useState<unknown>(null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    setSaving(true);
+    setFailure(null);
+    setSaved(false);
+    try {
+      const updated = await vetApi<VetClinicSettings>(endpoint, 'PATCH', {
+        ...data,
+        version: settings.version,
+      });
+      onSave(updated);
+      setSaved(true);
+    } catch (error) {
+      setFailure(error);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section className="ui-card">
+      <h2>{t.card}</h2>
+      <form className="ui-form" onSubmit={(event) => void save(event)}>
+        <VetClinicFields key={settings.version} locale={language} settings={settings} />
+        <div className="actions">
+          <button className="ui-button" disabled={saving}>
+            {t.save}
+          </button>
+          {teamLink && (
+            <Link className="ui-button secondary" href={teamLink}>
+              {t.manageTeam}
+            </Link>
+          )}
+        </div>
+        {saved && (
+          <p className="notice success" role="status">
+            {t.saved}
+          </p>
+        )}
+        {failure !== null && (
+          <p className="notice error" role="alert">
+            {vetError(failure, language)}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+function BranchPanel({ organization, language }: { organization: string; language: VetLanguage }) {
+  const router = useRouter();
+  const t = vetText[language];
+  const [failure, setFailure] = useState<unknown>(null);
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    setBusy(true);
+    setFailure(null);
+    setAdded(false);
+    try {
+      await vetApi(
+        'vet/' + organization + '/branches',
+        'POST',
+        Object.fromEntries(new FormData(form)),
+      );
+      form.reset();
+      setAdded(true);
+      router.refresh();
+    } catch (error) {
+      setFailure(error);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="ui-card">
+      <details>
+        <summary>{t.addBranch}</summary>
+        <form className="ui-form" onSubmit={(event) => void create(event)}>
+          <VetClinicFields locale={language} />
+          <div className="actions">
+            <button className="ui-button" disabled={busy}>
+              {t.addBranch}
+            </button>
+          </div>
+          {added && (
+            <p className="notice success" role="status">
+              {t.added}
+            </p>
+          )}
+          {failure !== null && (
+            <p className="notice error" role="alert">
+              {vetError(failure, language)}
+            </p>
+          )}
+        </form>
+      </details>
+    </section>
+  );
+}

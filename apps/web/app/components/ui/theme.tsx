@@ -18,6 +18,10 @@ export default function ThemeSwitch({
         if (['light', 'dark', 'glass', 'glass-dark', 'system'].includes(saved || ''))
           value = saved as Theme;
       } catch {}
+      const { vetTheme, vetDefaultTheme } = document.documentElement.dataset;
+      const clinicTheme = vetTheme || vetDefaultTheme;
+      if (clinicTheme && ['light', 'dark', 'glass', 'glass-dark'].includes(clinicTheme))
+        value = clinicTheme as Theme;
       setTheme(value);
       setDeviceDark(media.matches);
       document.documentElement.dataset.theme =
@@ -39,9 +43,13 @@ export default function ThemeSwitch({
   const choose = (value: Theme) => {
     setTheme(value);
     document.documentElement.dataset.theme = value;
-    try {
-      localStorage.setItem('clinicos-theme', value);
-    } catch {}
+    if (document.documentElement.dataset.vetDefaultTheme !== undefined)
+      document.documentElement.dataset.vetTheme = value;
+    else {
+      try {
+        localStorage.setItem('clinicos-theme', value);
+      } catch {}
+    }
     window.dispatchEvent(new Event('clinicos-theme-change'));
   };
   return (

@@ -16,6 +16,7 @@ import { SystemTransferSourceController } from './system-transfer-source';
 import { SystemTransferTargetController } from './system-transfer-target';
 import { ClinicSitesController } from './clinic-sites';
 import { ClinicSurgeryController } from './clinic-surgery';
+import { VetController } from './vet-controller';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { authenticate } from './security';
@@ -297,6 +298,7 @@ export class ApiController {
     PlatformController,
     ClinicSitesController,
     ClinicSurgeryController,
+    VetController,
   ],
   providers: [
     ClinicService,

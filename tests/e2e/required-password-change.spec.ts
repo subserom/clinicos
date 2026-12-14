@@ -1,3 +1,4 @@
+import { submitAuth } from './auth-cooldown';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { database } from '../../apps/api/src/database';
@@ -5,19 +6,23 @@ import { hashPassword } from '../../apps/api/src/security';
 import { loginPath } from '../../apps/web/app/components/systems/login-catalog';
 import { systems } from '../../packages/contracts/src/platform';
 import { provisionTestClient } from './client-fixture';
-import { provisionSpecialist } from './specialist-fixture';
+import { provisionSystemEntity } from './specialist-fixture';
 
 async function signIn(page: Page, username: string, password: string) {
   await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
   await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'تسجيل الدخول', exact: true }).click();
+  await submitAuth(page, page.getByRole('button', { name: 'تسجيل الدخول', exact: true }), 'login');
 }
 
 async function changePassword(page: Page, current: string, replacement: string) {
   await page.getByLabel('كلمة المرور الحالية', { exact: true }).fill(current);
   await page.getByLabel('كلمة المرور الجديدة', { exact: true }).fill(replacement);
   await page.getByLabel('تأكيد كلمة المرور الجديدة', { exact: true }).fill(replacement);
-  await page.getByRole('button', { name: 'حفظ كلمة المرور وإنهاء الجلسات', exact: true }).click();
+  await submitAuth(
+    page,
+    page.getByRole('button', { name: 'حفظ كلمة المرور وإنهاء الجلسات', exact: true }),
+    'change-password',
+  );
 }
 
 const destinations = {
@@ -25,6 +30,7 @@ const destinations = {
   'ClinicOS+': '/complex',
   PharmaOS: '/systems/PharmaOS',
   LabOS: '/systems/LabOS?specialty=radiology',
+  VetOS: '/vet',
 };
 
 for (const system of systems) {
@@ -33,11 +39,12 @@ for (const system of systems) {
     context,
     baseURL,
   }) => {
+    test.setTimeout(180000);
     const temporary = randomBytes(6).toString('hex');
     const replacement = randomBytes(2).toString('hex');
     let username = 'password-flow-' + randomUUID();
-    if (system === 'PharmaOS' || system === 'LabOS') {
-      ({ username } = await provisionSpecialist(context, baseURL!, system));
+    if (system === 'PharmaOS' || system === 'LabOS' || system === 'VetOS') {
+      ({ username } = await provisionSystemEntity(context, baseURL!, system));
       await context.clearCookies();
     } else {
       await provisionTestClient(

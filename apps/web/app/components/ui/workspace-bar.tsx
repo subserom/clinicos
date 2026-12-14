@@ -6,14 +6,21 @@ import ThemeSwitch from './theme';
 export default function WorkspaceBar() {
   const [now, setNow] = useState<Date | null>(null),
     path = usePathname(),
-    [language, setLanguage] = useState('ar');
+    [language, setLanguage] = useState('ar'),
+    [timezone, setTimezone] = useState('Asia/Baghdad');
   useEffect(() => {
     setNow(new Date());
     const id = setInterval(() => setNow(new Date()), 1000);
-    const syncLanguage = () => setLanguage(document.documentElement.lang);
-    const observer = new MutationObserver(syncLanguage);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-    syncLanguage();
+    const syncContext = () => {
+      setLanguage(document.documentElement.lang);
+      setTimezone(document.documentElement.dataset.vetTimezone || 'Asia/Baghdad');
+    };
+    const observer = new MutationObserver(syncContext);
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['lang', 'data-vet-timezone'],
+    });
+    syncContext();
     return () => {
       clearInterval(id);
       observer.disconnect();
@@ -21,17 +28,18 @@ export default function WorkspaceBar() {
   }, []);
   if (path.startsWith('/waiting')) return null;
   const locale = language === 'en' ? 'en-GB' : 'ar-IQ';
-  const zone = language === 'en' ? 'Baghdad time' : 'توقيت بغداد';
+  const zone =
+    timezone === 'Asia/Baghdad' ? (language === 'en' ? 'Baghdad time' : 'توقيت بغداد') : timezone;
   const date = now?.toLocaleDateString(locale, {
       weekday: 'long',
       day: 'numeric',
       month: 'long',
-      timeZone: 'Asia/Baghdad',
+      timeZone: timezone,
     }),
     time = now?.toLocaleTimeString(locale, {
       hour: '2-digit',
       minute: '2-digit',
-      timeZone: 'Asia/Baghdad',
+      timeZone: timezone,
     });
   return (
     <div

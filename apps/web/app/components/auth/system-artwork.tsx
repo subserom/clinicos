@@ -1,4 +1,5 @@
 import type { LoginSystem } from '../systems/login-catalog';
+import { PawPrint } from 'lucide-react';
 import styles from './auth.module.css';
 export default function SystemArtwork({ system }: { system: LoginSystem }) {
   return (
@@ -53,6 +54,20 @@ export default function SystemArtwork({ system }: { system: LoginSystem }) {
             <rect x="386" y="77" width="92" height="19" rx="7" fill="var(--panel)" />
             <circle cx="427" cy="231" r="6" fill="var(--mint)" />
             <circle cx="470" cy="285" r="9" fill="var(--panel)" />
+          </>
+        ) : system === 'VetOS' ? (
+          <>
+            <rect x="171" y="65" width="298" height="278" rx="32" fill="url(#art-paper)" />
+            <rect x="188" y="82" width="264" height="244" rx="24" fill="var(--surface)" />
+            <PawPrint
+              x="216"
+              y="100"
+              width="208"
+              height="208"
+              stroke="var(--green)"
+              fill="url(#art-mint)"
+              strokeWidth={1}
+            />
           </>
         ) : (
           <>

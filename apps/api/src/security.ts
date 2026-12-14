@@ -62,7 +62,7 @@ export async function authorize(
   if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(organizationId))
     throw new BadRequestException();
   const user = await authenticate(db, req);
-  await tenantAccess(db, organizationId);
+  const organization = await tenantAccess(db, organizationId);
   const membership = await db.membership.findUnique({
     where: { organizationId_userId: { organizationId, userId: user.id } },
     include: { role: true, branches: true },
@@ -77,5 +77,5 @@ export async function authorize(
     throw new ForbiddenException();
   if (permission !== 'workspace.view' && !membership.organizationWide)
     throw new ForbiddenException();
-  return { user, membership };
+  return { user, membership, organization };
 }

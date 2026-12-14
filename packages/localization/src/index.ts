@@ -1,4 +1,7 @@
+import { vetRoleLabels } from './vet';
+
 export const en = {
+  ...vetRoleLabels.en,
   'clinic.settings.updated': 'Clinic settings updated',
   'patient.created': 'Patient registered',
   'patient.contact.updated': 'Patient contact updated',
@@ -233,6 +236,7 @@ export const en = {
   'audit.view': 'View audit trail',
 };
 export const ar: Record<keyof typeof en, string> = {
+  ...vetRoleLabels.ar,
   'clinic.settings.updated': 'تحديث إعدادات العيادة',
   'patient.created': 'تسجيل مريض',
   'patient.contact.updated': 'تحديث بيانات اتصال المريض',

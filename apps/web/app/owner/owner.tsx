@@ -22,6 +22,8 @@ import {
   defaultConfig,
 } from '../../../../packages/contracts/src/platform';
 import { ar } from '../../../../packages/localization/src';
+import { vetText } from '../../../../packages/localization/src/vet';
+import { vetClinicTypes, vetPermissions, vetSystem } from '../../../../packages/contracts/src/vet';
 import { permissions } from '../../../../packages/contracts/src';
 import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 import { SystemIcon } from '../components/ui/system-icon';
@@ -507,6 +509,12 @@ export default function Owner({ name }: { name: string }) {
     requestKey = useRef('');
   const entity = entities.find((v) => v.id === selected) || entities[0],
     account = accounts.find((v) => v.id === selectedAccount) || accounts[0];
+  const accountSystem =
+    modal === 'permissions'
+      ? account?.organization.system
+      : entities.find((v) => v.id === (accountOrg || entities[0]?.id))?.system;
+  const accountPermissions =
+    accountSystem === vetSystem ? vetPermissions : permissions.filter((p) => !p.startsWith('vet.'));
   const load = useCallback(async () => {
     const q = new URLSearchParams({
       search,
@@ -1298,6 +1306,16 @@ export default function Owner({ name }: { name: string }) {
                       username: f.get('username'),
                       ...(f.get('password') ? { password: f.get('password') } : {}),
                       ...(formSystem === 'ClinicOS' ? { specialty: f.get('specialty') } : {}),
+                      ...(formSystem === vetSystem
+                        ? {
+                            vet: {
+                              city: f.get('city'),
+                              address: f.get('address'),
+                              whatsapp: f.get('whatsapp'),
+                              clinicType: f.get('clinicType'),
+                            },
+                          }
+                        : {}),
                       labSpecialties: formSystem === 'LabOS' ? f.getAll('lab') : [],
                       period: periodData(f, requestKey.current),
                     });
@@ -1370,10 +1388,10 @@ export default function Owner({ name }: { name: string }) {
                     </select>
                   </label>
                   <div className="form-grid">
-                    <Field label="اسم الجهة" name="name" />
+                    <Field label={formSystem === vetSystem ? vetText.ar.clinic : 'اسم الجهة'} name="name" />
                     <Field label="المحافظة" name="governorate" />
-                    <Field label="رقم التواصل" name="phone" />
-                    <Field label="اسم المسؤول الأول" name="accountName" />
+                    <Field label={formSystem === vetSystem ? vetText.ar.phone : 'رقم التواصل'} name="phone" />
+                    <Field label={formSystem === vetSystem ? vetText.ar.doctor : 'اسم المسؤول الأول'} name="accountName" />
                     <Field label="اسم مستخدم المسؤول الأول" name="username" />
                     <Field
                       label="كلمة مرور — اتركها فارغة لتوليد مؤقتة"
@@ -1381,10 +1399,25 @@ export default function Owner({ name }: { name: string }) {
                       type="password"
                       required={false}
                     />
+                    {formSystem === vetSystem && (
+                      <>
+                        <Field label={vetText.ar.city} name="city" />
+                        <Field label={vetText.ar.address} name="address" />
+                        <Field label={vetText.ar.whatsapp} name="whatsapp" />
+                        <label>
+                          {vetText.ar.type}
+                          <select name="clinicType" defaultValue="general">
+                            {vetClinicTypes.map((type) => (
+                              <option key={type} value={type}>{vetText.ar.types[type]}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
                   </div>
                   {formSystem === 'ClinicOS' && <SpecialtyOptions name="specialty" />}
                   {formSystem === 'LabOS' && <LabChecks />}
-                  <h2>الاشتراك الأول</h2>
+                  <h2>{formSystem === vetSystem ? vetText.ar.subscription : 'الاشتراك الأول'}</h2>
                   <PeriodFields config={config} system={formSystem} start={baghdadDay()} />
                 </>
               )}
@@ -1485,9 +1518,9 @@ export default function Owner({ name }: { name: string }) {
                 <Field label="اسم الحساب" name="accountName" value={account.user.name} />
               )}
               {['account', 'permissions'].includes(modal) && (
-                <fieldset>
+                <fieldset key={accountSystem}>
                   <legend>صلاحيات الجهة</legend>
-                  {permissions.map((v) => (
+                  {accountPermissions.map((v) => (
                     <label className="check" key={v}>
                       <input
                         type="checkbox"
@@ -1496,7 +1529,7 @@ export default function Owner({ name }: { name: string }) {
                         defaultChecked={
                           modal === 'permissions'
                             ? account?.role.permissions.includes(v)
-                            : v === 'workspace.view'
+                            : v === 'workspace.view' || v === 'vet.access'
                         }
                       />
                       {ar[v as keyof typeof ar] || v}

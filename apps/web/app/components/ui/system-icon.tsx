@@ -1,4 +1,4 @@
-import { Cross, Pill } from 'lucide-react';
+import { Cross, PawPrint, Pill } from 'lucide-react';
 export function SystemIcon({
   system,
   className = 'os-icon',
@@ -10,6 +10,8 @@ export function SystemIcon({
     return <Cross className={className} strokeWidth={1.6} aria-hidden="true" />;
   if (system === 'PharmaOS')
     return <Pill className={className} strokeWidth={1.6} aria-hidden="true" />;
+  if (system === 'VetOS')
+    return <PawPrint className={className} strokeWidth={1.6} aria-hidden="true" />;
   return (
     <svg
       className={className}

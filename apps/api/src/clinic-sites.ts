@@ -132,8 +132,13 @@ export class ClinicSitesController {
               } catch {}
             return {
               id: b.id, name: b.name, address: b.address, waiting, visitors,
-              surgicalOperations: m.role.permissions.includes('clinical.manage') &&
-                supportsSurgicalOperations(b.clinicProfile?.specialty, m.organization.specialty),
+              surgicalOperations:
+                m.role.permissions.includes('clinical.manage') &&
+                supportsSurgicalOperations(
+                  b.clinicProfile?.specialty,
+                  m.organization.specialty,
+                  b.name,
+                ),
             };
           }),
       );

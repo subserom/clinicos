@@ -26,10 +26,9 @@ test('shows surgeries by specialty and keeps operation records scoped to clinica
   const db = database();
   let sibling!: string, secretaryToken!: string;
   try {
-    sibling = (await db.branch.create({ data: { organizationId: org, name: 'الموقع الثاني' } })).id;
-    await db.clinicProfile.create({
-      data: { organizationId: org, branchId: sibling, specialty: 'ent' },
-    });
+    sibling = (
+      await db.branch.create({ data: { organizationId: org, name: 'عيادة الأنف والأذن والحنجرة' } })
+    ).id;
     const user = await db.user.create({
       data: {
         name: 'سكرتير تجريبي',
@@ -102,7 +101,11 @@ test('shows surgeries by specialty and keeps operation records scoped to clinica
   const { rows } = await (await page.request.get(root + '/surgeries')).json();
   expect(rows).toHaveLength(1);
   const other = `/api/organizations/${org}/clinic/${sibling}/surgeries`;
-  expect((await (await page.request.get(other)).json()).rows).toEqual([]);
+  const siblingResponse = await page.request.get(other);
+  expect(siblingResponse.status()).toBe(200);
+  expect((await siblingResponse.json()).rows).toEqual([]);
+  await page.goto(`/clinic?org=${org}&branch=${sibling}&view=surgeries`);
+  await expect(page.getByRole('heading', { name: 'العمليات', exact: true })).toBeVisible();
   const input = {
     patientId: patient.id,
     requestKey: randomUUID(),

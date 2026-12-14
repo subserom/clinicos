@@ -104,8 +104,25 @@ model Branch {
   expensePayments ExpensePayment[]
   attachments ClinicalAttachment[]
   surgeries ClinicSurgery[]
+  vetProfile VetClinicProfile?
   @@unique([organizationId, id])
   @@unique([organizationId, name, address])
+}
+model VetClinicProfile {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  doctorName String
+  governorate String
+  city String
+  phone String
+  whatsapp String
+  clinicType String
+  timezone String @default("Asia/Baghdad")
+  locale String @default("ar")
+  theme String @default("device")
+  version Int @default(0)
+  @@unique([organizationId, branchId])
 }
 model Role {
   id String @id @default(uuid()) @db.Uuid
