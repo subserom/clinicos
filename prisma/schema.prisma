@@ -103,6 +103,7 @@ model Branch {
   payments ClinicPayment[]
   expensePayments ExpensePayment[]
   attachments ClinicalAttachment[]
+  surgeries ClinicSurgery[]
   @@unique([organizationId, id])
   @@unique([organizationId, name, address])
 }
@@ -212,6 +213,26 @@ model ClinicPrescriptionTemplate {
   file Bytes
   @@unique([organizationId, branchId])
 }
+model ClinicSurgery {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  patientId String @db.Uuid
+  patient Patient @relation(fields: [branchId, patientId], references: [branchId, id], onDelete: Restrict)
+  requestKey String @db.Uuid
+  title String
+  day String
+  time String?
+  notes String @default("")
+  status String @default("scheduled")
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([branchId, requestKey])
+  @@index([branchId, day, time, id])
+}
+
 model Patient {
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
@@ -238,6 +259,7 @@ model Patient {
   visits Visit[]
   followUps FollowUp[]
   attachments ClinicalAttachment[]
+  surgeries ClinicSurgery[]
   @@unique([branchId, id])
   @@unique([branchId, fileNumber])
   @@index([organizationId, branchId, name])

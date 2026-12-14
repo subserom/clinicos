@@ -187,6 +187,7 @@ export type Screen =
   | 'visits'
   | 'accounts'
   | 'reports'
+  | 'surgeries'
   | 'notifications'
   | 'settings';
 export type Actions = {

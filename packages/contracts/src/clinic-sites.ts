@@ -49,6 +49,7 @@ export type SiteDirectory = {
       address: string;
       waiting: number | null;
       visitors?: number | null;
+      surgicalOperations?: boolean;
     }[];
     staff: { id: string; name: string; username: string | null; branchIds: string[] }[];
   }[];
