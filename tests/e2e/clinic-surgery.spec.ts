@@ -62,13 +62,14 @@ test('shows surgeries by specialty and keeps operation records scoped to clinica
   await page.goto(url + '&view=surgeries');
   await expect(page.getByRole('heading', { name: 'مساحة العمل', exact: true })).toBeVisible();
   const nav = page.locator('.workspace-sidebar');
-  await expect(nav.getByRole('button', { name: 'العمليات', exact: true })).toHaveCount(0);
+  const surgeryTab = nav.locator('button[title="العمليات"]');
+  await expect(surgeryTab).toHaveCount(0);
   const drawer = page.getByRole('button', { name: 'فتح القائمة', exact: true });
   if (await drawer.isVisible()) await drawer.click();
   await nav.getByRole('button', { name: 'إعدادات العيادة', exact: true }).click();
   await page.getByLabel('الاختصاص', { exact: true }).fill('نسائية وتوليد');
   await page.getByRole('button', { name: 'حفظ إعدادات العيادة', exact: true }).click();
-  await expect(nav.getByRole('button', { name: 'العمليات', exact: true })).toHaveCount(1);
+  await expect(surgeryTab).toHaveCount(1);
 
   const patientResponse = await page.request.post(root + '/patients', {
     headers,
@@ -130,11 +131,7 @@ test('shows surgeries by specialty and keeps operation records scoped to clinica
     await expect(
       reception.getByRole('heading', { name: 'جدول المراجعين', exact: true }),
     ).toBeVisible();
-    await expect(
-      reception
-        .locator('.workspace-sidebar')
-        .getByRole('button', { name: 'العمليات', exact: true }),
-    ).toHaveCount(0);
+    await expect(reception.locator('.workspace-sidebar button[title="العمليات"]')).toHaveCount(0);
     expect((await secretary.request.get(root + '/surgeries')).status()).toBe(403);
     expect(
       (await secretary.request.post(root + '/surgeries', { headers, data: input })).status(),
