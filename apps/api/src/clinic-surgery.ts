@@ -51,13 +51,18 @@ export class ClinicSurgeryController {
     const site = await tx.branch.findFirst({
       where: { id: branch, organizationId: org, clinicActive: true },
       select: {
+        name: true,
         clinicProfile: { select: { specialty: true } },
         organization: { select: { specialty: true } },
       },
     });
     if (
       !site ||
-      !supportsSurgicalOperations(site.clinicProfile?.specialty, site.organization.specialty)
+      !supportsSurgicalOperations(
+        site.clinicProfile?.specialty,
+        site.organization.specialty,
+        site.name,
+      )
     )
       throw new ForbiddenException();
   }
