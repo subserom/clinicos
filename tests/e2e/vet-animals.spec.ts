@@ -181,3 +181,50 @@ test('VetOS transfers ownership and restores an archived animal to its prior sta
   await dialog.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(state).toContainText('نافق');
 });
+
+test('VetOS edits and archives the selected owner from the owners table', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await provisionSystemEntity(context, baseURL!, 'VetOS');
+  const {
+    workspaces: [
+      {
+        id: org,
+        branches: [{ id: branch }],
+      },
+    ],
+  } = await (await page.request.get('/api/auth/me')).json();
+  const response = await page.request.post(
+    '/api/vet/' + org + '/branches/' + branch + '/records/owners',
+    {
+      headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+      data: {
+        requestKey: crypto.randomUUID(),
+        data: {
+          fullName: 'مالك تجريبي للتعديل',
+          phone: '07700000001',
+          alternatePhone: '07700000002',
+        },
+      },
+    },
+  );
+  expect(response.status()).toBe(201);
+  await page.goto('/vet?view=animals');
+  const owner = page.getByRole('row').filter({ hasText: 'مالك تجريبي للتعديل' });
+  await owner.getByRole('button', { name: 'تعديل', exact: true }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('هاتف بديل', { exact: true })).toHaveValue('07700000002');
+  await dialog.getByLabel('اسم المالك', { exact: true }).fill('مالك تجريبي بعد التعديل');
+  await dialog.getByRole('button', { name: 'حفظ', exact: true }).click();
+  const updated = page.getByRole('row').filter({ hasText: 'مالك تجريبي بعد التعديل' });
+  await updated.getByRole('button', { name: 'أرشفة', exact: true }).click();
+  await expect(updated).toHaveCount(0);
+  await page.getByText('التصفية', { exact: true }).click();
+  await page.getByRole('combobox', { name: 'الحالة', exact: true }).selectOption('archived');
+  await updated.getByRole('button', { name: 'استعادة', exact: true }).click();
+  await expect(updated).toHaveCount(0);
+  await page.getByRole('combobox', { name: 'الحالة', exact: true }).selectOption('');
+  await expect(updated).toBeVisible();
+});

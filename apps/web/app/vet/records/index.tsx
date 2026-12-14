@@ -32,6 +32,13 @@ type Modal =
   | { kind: 'transfer'; animal: Animal };
 type Selection = { kind: 'owner' | 'animal'; id: string; page?: number; scroll?: number };
 
+function changeOwnerArchive(base: string, owner: Owner) {
+  return request(base + '/owners/' + owner.id, 'PATCH', {
+    version: owner.version,
+    archived: owner.status !== 'archived',
+  });
+}
+
 export default function VetRecords({
   base,
   locale,
@@ -48,6 +55,8 @@ export default function VetRecords({
   const [selection, setSelection] = useState<Selection[]>([]);
   const [modal, setModal] = useState<Modal>();
   const [revision, setRevision] = useState(0);
+  const [actingOn, setActingOn] = useState<string>();
+  const [actionError, setActionError] = useState<unknown>();
   const t = (key: string) => animalText(locale, key),
     can = (key: string) => permissions.includes('vet.' + key);
   const props = { base, locale, t, can, reload: () => setRevision((n) => n + 1) };
@@ -104,7 +113,24 @@ export default function VetRecords({
     setModal(undefined);
     if (id && kind && selected?.id !== id) open({ kind, id });
   }
-  const error = rows?.error || owner?.error || animal?.error;
+  async function actOnOwner(row: Owner, action: 'edit' | 'archive') {
+    setActingOn(row.id);
+    setActionError(undefined);
+    try {
+      if (action === 'edit') {
+        const details = await request<Owner>(base + '/owners/' + row.id);
+        setModal({ kind: 'owner', owner: details });
+      } else {
+        await changeOwnerArchive(base, row);
+        props.reload();
+      }
+    } catch (error) {
+      setActionError(error);
+    } finally {
+      setActingOn(undefined);
+    }
+  }
+  const error = actionError || rows?.error || owner?.error || animal?.error;
   return (
     <>
       {selected && (
@@ -117,7 +143,13 @@ export default function VetRecords({
       {error != null && (
         <p className="notice error" role="alert">
           {message(error, t)}{' '}
-          <button className="ui-button secondary" onClick={props.reload}>
+          <button
+            className="ui-button secondary"
+            onClick={() => {
+              setActionError(undefined);
+              props.reload();
+            }}
+          >
             {t('refresh')}
           </button>
         </p>
@@ -178,7 +210,17 @@ export default function VetRecords({
                     value={filters[name] || ''}
                     onChange={(e) => setFilter(name, e.target.value)}
                   >
-                    <option value="">{t('all')}</option>
+                    <option value="">
+                      {t(
+                        name === 'status'
+                          ? actualTab === 'owners'
+                            ? 'active'
+                            : 'notArchived'
+                          : name === 'sort'
+                            ? 'recent'
+                            : 'all',
+                      )}
+                    </option>
                     {options.map((option) => (
                       <option key={option} value={option}>
                         {t(option)}
@@ -293,6 +335,26 @@ export default function VetRecords({
                                     onClick={() => setModal({ kind: 'animal', owner: row })}
                                   >
                                     {t('addAnimal')}
+                                  </button>
+                                )}
+                                {can('owners.update') && row.status === 'active' && (
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    disabled={Boolean(actingOn)}
+                                    onClick={() => void actOnOwner(row, 'edit')}
+                                  >
+                                    {t('edit')}
+                                  </button>
+                                )}
+                                {can('owners.archive') && (
+                                  <button
+                                    type="button"
+                                    className="text-button"
+                                    disabled={Boolean(actingOn)}
+                                    onClick={() => void actOnOwner(row, 'archive')}
+                                  >
+                                    {t(row.status === 'archived' ? 'restore' : 'archive')}
                                   </button>
                                 )}
                               </div>
@@ -723,10 +785,7 @@ function OwnerProfile({
     setBusy(true);
     setError(undefined);
     try {
-      await request(base + '/owners/' + owner.id, 'PATCH', {
-        version: owner.version,
-        archived: owner.status !== 'archived',
-      });
+      await changeOwnerArchive(base, owner);
       reload();
     } catch (err) {
       setError(err);

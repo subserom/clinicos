@@ -1,4 +1,5 @@
 const labels = {
+  notArchived: ['غير مؤرشف', 'Not archived'],
   actions: ['الإجراءات', 'Actions'],
   owners: ['الملاك', 'Owners'],
   animals: ['الحيوانات', 'Animals'],
