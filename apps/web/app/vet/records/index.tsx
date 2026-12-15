@@ -27,6 +27,7 @@ import {
 } from './shared';
 import AnimalProfile from './profile';
 import { VetPreventionSummary } from '../prevention';
+import { vetFarmText } from '../../../../../packages/localization/src/vet-farms';
 import { vetSurgeryText } from '../../../../../packages/localization/src/vet-surgery';
 import './records.css';
 
@@ -51,6 +52,7 @@ export default function VetRecords({
   appointmentsHref,
   preventionHref,
   surgeryHref,
+  farmsHref,
 }: {
   base: string;
   locale: 'ar' | 'en';
@@ -59,6 +61,7 @@ export default function VetRecords({
   appointmentsHref?: string;
   preventionHref?: string;
   surgeryHref?: string;
+  farmsHref?: string;
 }) {
   const [tab, setTab] = useState<'owners' | 'animals'>('owners');
   const [q, setQuery] = useState('');
@@ -440,6 +443,11 @@ export default function VetRecords({
           add={() => setModal({ kind: 'animal', owner: owner.data })}
           open={(id) => open({ kind: 'animal', id })}
         />
+      )}
+      {selected?.kind === 'animal' && animal?.data && farmsHref && (
+        <Link className="ui-button secondary" href={farmsHref + '&animalId=' + selected.id}>
+          {vetFarmText(locale,'reproduction')}
+        </Link>
       )}
       {selected?.kind === 'animal' && animal?.data && surgeryHref && (
         <Link className="ui-button secondary" href={surgeryHref + '&animalId=' + selected.id}>

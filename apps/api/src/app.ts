@@ -23,6 +23,7 @@ import { VetPreventionController } from './vet-prevention';
 import { VetDiagnosticsController } from './vet-diagnostics';
 import { VetStockController } from './vet-stock';
 import { VetSurgeryController } from './vet-surgery';
+import { VetFarmsController } from './vet-farms';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { authenticate } from './security';
@@ -311,6 +312,7 @@ export class ApiController {
     VetDiagnosticsController,
     VetStockController,
     VetSurgeryController,
+    VetFarmsController,
   ],
   providers: [
     ClinicService,

@@ -1186,3 +1186,51 @@ it('keeps veterinary surgical rooms and cages exclusive and records discharge on
   await get(root + '/cages',clinic.cookie).expect(({body})=>expect(body.find((row:{id:string})=>row.id===cage).state).toBe('cleaning'));
   await get(root + '/surgeries/'+open,ordinary).expect(403);
 });
+
+it('moves counted herds atomically and records field production and offspring', async () => {
+  const clinic=entities.VetOS;
+  const branch=(await get('vet/clinics',clinic.cookie).expect(200)).body[0].branchId;
+  const root='vet/'+clinic.id+'/branches/'+branch;
+  const settings=(await get(root,clinic.cookie).expect(200)).body.settings;
+  await post(root+'/settings',clinic.cookie,'patch').send({...settings,farmsEnabled:false}).expect(200);
+  await get(root+'/farms',clinic.cookie).expect(403);
+  const current=(await get(root,clinic.cookie).expect(200)).body.settings;
+  await post(root+'/settings',clinic.cookie,'patch').send({...current,farmsEnabled:true}).expect(200);
+  const mother=(await post(root+'/records/animals',clinic.cookie).send({
+    requestKey:randomUUID(),owner:{fullName:'Synthetic farm owner',phone:'07701445555'},
+    animal:{animalName:'Synthetic ewe',species:'sheep',sex:'female'},
+  }).expect(201)).body.id;
+  const owner=(await get(root+'/records/animals/'+mother,clinic.cookie).expect(200)).body.owner.id;
+  const farm=(await post(root+'/farms',clinic.cookie).send({
+    requestKey:randomUUID(),ownerId:owner,number:'SYN-1',name:'Synthetic farm',manager:'Synthetic manager',address:'Synthetic address',
+  }).expect(201)).body.id;
+  const herd=async (code:string)=>(await post(root+'/herds',clinic.cookie).send({
+    requestKey:randomUUID(),farmId:farm,code,name:code,species:'sheep',pen:'Synthetic pen',mode:'counted',
+  }).expect(201)).body.id;
+  const [first,second]=await Promise.all([herd('H1'),herd('H2')]);
+  const motion=(data:Record<string,unknown>)=>post(root+'/herds/movements',clinic.cookie).send({
+    requestKey:randomUUID(),farmId:farm,herdId:first,day:today,reason:'Synthetic herd movement',...data,
+  });
+  await motion({version:0,action:'purchase',count:10}).expect(201);
+  const transfers=await Promise.all([1,2].map(()=>motion({version:1,action:'transfer',count:7,targetHerdId:second})));
+  expect(transfers.map(({status})=>status).sort()).toEqual([201,409]);
+  expect((await service.db.vetHerd.findUniqueOrThrow({where:{id:first}})).headcount).toBe(3);
+  expect((await service.db.vetHerd.findUniqueOrThrow({where:{id:second}})).headcount).toBe(7);
+  await motion({version:2,action:'death',count:4}).expect(409);
+  await post(root+'/farm-events',clinic.cookie).send({requestKey:randomUUID(),farmId:farm,action:'production',day:today,
+    metric:'milk',value:'2.25',unit:'L',herdId:first}).expect(201);
+  const visit={requestKey:randomUUID(),farmId:farm,action:'visit',day:today,location:'Synthetic farm',reason:'Synthetic check',
+    examined:3,procedures:'Synthetic care',feeIqd:40000,transportIqd:10000};
+  await post(root+'/farm-events',clinic.cookie).send(visit).expect(201);
+  await post(root+'/farm-events',clinic.cookie).send(visit).expect(201);
+  const pregnancy=(await post(root+'/reproduction',clinic.cookie).send({
+    requestKey:randomUUID(),animalId:mother,day:today,reference:'Synthetic veterinary reference',event:'pregnancy',
+  }).expect(201)).body;
+  const birth={requestKey:randomUUID(),version:0,action:'birth',day:today,method:'Synthetic birth',live:2,dead:0,
+    motherStatus:'Synthetic recovery',createOffspring:true};
+  await post(root+'/reproduction/'+pregnancy.id,clinic.cookie,'patch').send(birth).expect(200);
+  await post(root+'/reproduction/'+pregnancy.id,clinic.cookie,'patch').send(birth).expect(200);
+  expect(await service.db.animal.count({where:{ownerId:owner,species:'sheep'}})).toBe(3);
+  await get(root+'/farms/'+farm+'/events?action=production',clinic.cookie).expect(({body})=>expect(body.rows).toHaveLength(1));
+  await get(root+'/farms',ordinary).expect(403);
+});

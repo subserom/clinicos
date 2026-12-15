@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  Tractor,
   BarChart3,
   CalendarDays,
   ClipboardPlus,
@@ -37,6 +38,8 @@ import VetWorkbench from './workbench';
 import VetPrevention from './prevention';
 import VetStock from './stock';
 import VetSurgery from './surgery';
+import VetFarms from './farms';
+import { farmClinicTypes } from '../../../../packages/contracts/src/vet-farms';
 import { VetExamBell } from './exams';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
@@ -49,6 +52,7 @@ const navigation = [
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
   { id: 'vaccines', Icon: Syringe, permission: 'vet.animals.medical.read' },
   { id: 'surgeries', Icon: ClipboardPlus, permission: 'vet.animals.medical.read' },
+  { id: 'farms', Icon: Tractor, permission: 'vet.animals.medical.read' },
   { id: 'stock', Icon: Package, permission: 'finance.manage' },
   { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', Icon: BarChart3, permission: 'vet.reports.view' },
@@ -89,7 +93,8 @@ export default function VetWorkspace({
   const base = `vet/${selected.organizationId}/branches/${selected.branchId}`;
   const hrefBase = '/vet?' + new URLSearchParams({ org: selected.organizationId, branch: selected.branchId });
   const canAdd = clinic.organizationWide && can('branches.manage');
-  const sections = navigation.filter((item) => can(item.permission));
+  const farmsEnabled = settings.farmsEnabled ?? (farmClinicTypes as readonly string[]).includes(settings.clinicType);
+  const sections = navigation.filter((item) => can(item.permission) && (item.id !== 'farms' || farmsEnabled));
   const view =
     requestedView === 'team' && canStaff
       ? 'team'
@@ -314,6 +319,7 @@ export default function VetWorkspace({
             appointmentsHref={can('queue.manage') ? clinicLink(selected, 'queue') : undefined}
             preventionHref={can('vet.animals.medical.read') ? clinicLink(selected, 'vaccines') : undefined}
             surgeryHref={can('vet.animals.medical.read') ? clinicLink(selected, 'surgeries') : undefined}
+            farmsHref={can('vet.animals.medical.read') && farmsEnabled ? clinicLink(selected, 'farms') : undefined}
             locale={language}
             permissions={clinic.permissions}
           />
@@ -334,6 +340,8 @@ export default function VetWorkspace({
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
         {view === 'stock' && <VetStock base={base} locale={language} />}
+        {view === 'farms' && <VetFarms base={base} locale={language} animalId={navigationParams.animalId}
+          canWrite={can('vet.animals.medical.write')}/>}
         {view === 'surgeries' && <VetSurgery base={base} locale={language} animalId={navigationParams.animalId}
           visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')} canManage={can('settings.manage')} />}
         {view === 'vaccines' && (
@@ -379,6 +387,7 @@ function SettingsPanel({
       const updated = await vetApi<VetClinicSettings>(endpoint, 'PATCH', {
         ...data,
         version: settings.version,
+        farmsEnabled: data.farmsEnabled === 'enabled' ? true : data.farmsEnabled === 'disabled' ? false : null,
       });
       onSave(updated);
       setSaved(true);

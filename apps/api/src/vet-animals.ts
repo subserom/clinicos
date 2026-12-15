@@ -188,6 +188,44 @@ export async function vetBranchScope(
     return scope;
   }
 
+async function nextVetFileNumber(tx: Tx, s: VetBranchScope, kind: 'owner' | 'animal') {
+  const { value } = await tx.animalFileCounter.upsert({
+    where: { branchId_kind: { branchId: s.branchId, kind } },
+    create: { ...where(s), kind, value: 1 },
+    update: { value: { increment: 1 } },
+    select: { value: true },
+  });
+  return (kind === 'animal' ? 'V-' : 'M-') + String(value).padStart(6, '0');
+}
+export async function registerVetAnimalForOwner(tx: Tx, s: VetBranchScope, ownerId: string,
+  input: z.output<typeof vetAnimalInput>, requestKey: string, requestHash: string, registrationDay = baghdadDay()) {
+  requirePermission(s, 'vet.animals.create');
+    const animal = await tx.animal.create({
+      data: {
+        ...where(s),
+        ...input,
+        ownerId,
+        animalNumber: await nextVetFileNumber(tx, s, 'animal'),
+        requestKey,
+        requestHash,
+      },
+      select: { id: true, animalNumber: true },
+    });
+    await tx.animalOwnershipHistory.create({
+      data: {
+        ...where(s),
+        animalId: animal.id,
+        newOwnerId: ownerId,
+        transferDate: registrationDay,
+        recordedBy: s.userId,
+        reason: '',
+        notes: '',
+      },
+    });
+    await audit(tx, s.organizationId, s.userId, 'vet.animal.created', animal.id, { branchId: s.branchId });
+    return animal;
+}
+
 @Controller('api/vet/:org/branches/:branch')
 export class VetAnimalsController {
   constructor(@Inject(ClinicService) private readonly foundation: ClinicService) {}
@@ -206,15 +244,6 @@ export class VetAnimalsController {
   }
   private async log(tx: Tx, s: VetBranchScope, action: string, id: string) {
     await audit(tx, s.organizationId, s.userId, 'vet.' + action, id, { branchId: s.branchId });
-  }
-  private async number(tx: Tx, s: VetBranchScope, kind: 'owner' | 'animal') {
-    const { value } = await tx.animalFileCounter.upsert({
-      where: { branchId_kind: { branchId: s.branchId, kind } },
-      create: { ...where(s), kind, value: 1 },
-      update: { value: { increment: 1 } },
-      select: { value: true },
-    });
-    return (kind === 'animal' ? 'V-' : 'M-') + String(value).padStart(6, '0');
   }
   private async ownerIn(tx: Tx, s: VetBranchScope, id: string, active = false) {
     const row = await tx.animalOwner.findFirst({
@@ -275,7 +304,7 @@ export class VetAnimalsController {
       data: {
         ...where(s),
         ...input,
-        ownerNumber: await this.number(tx, s, 'owner'),
+        ownerNumber: await nextVetFileNumber(tx, s, 'owner'),
         createdBy: s.userId,
         updatedBy: s.userId,
         requestKey,
@@ -766,30 +795,7 @@ export class VetAnimalsController {
       typeof data.owner === 'string'
         ? await this.ownerIn(tx, s, data.owner, true)
         : await this.createOwner(tx, s, data.owner);
-    const animal = await tx.animal.create({
-      data: {
-        ...where(s),
-        ...data.animal,
-        ownerId: owner.id,
-        animalNumber: await this.number(tx, s, 'animal'),
-        requestKey: data.requestKey,
-        requestHash,
-      },
-      select: { id: true, animalNumber: true },
-    });
-    await tx.animalOwnershipHistory.create({
-      data: {
-        ...where(s),
-        animalId: animal.id,
-        newOwnerId: owner.id,
-        transferDate: baghdadDay(),
-        recordedBy: s.userId,
-        reason: '',
-        notes: '',
-      },
-    });
-    await this.log(tx, s, 'animal.created', animal.id);
-    return animal;
+    return registerVetAnimalForOwner(tx, s, owner.id, data.animal, data.requestKey, requestHash);
   }
 
   @Patch('records/animals/:id') async updateAnimal(

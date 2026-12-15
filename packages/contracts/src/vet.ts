@@ -30,6 +30,7 @@ export const vetSettingsSchema = vetBranchSchema.extend({
   locale: settingsSchema.shape.locale,
   theme: z.enum(vetThemes),
   bookingMode: z.enum(vetBookingModes).optional(),
+  farmsEnabled: z.boolean().nullable().optional(),
   version: z.number().int().min(0),
 });
 

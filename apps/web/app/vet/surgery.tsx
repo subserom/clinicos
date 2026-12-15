@@ -155,7 +155,7 @@ const commands: Record<string, FieldSpec[]> = {
   admit: [],
 };
 const submissionFields = (form: HTMLFormElement) => {
-  const data: Record<string, string | number> = {};
+  const data: Record<string, string | number | boolean> = {};
   for (const field of Array.from(form.elements)) {
     if (
       !(
@@ -169,6 +169,11 @@ const submissionFields = (form: HTMLFormElement) => {
       continue;
     const value = field.value.trim();
     if (!value && field.name === 'signatureAttachment') continue;
+    if (field instanceof HTMLInputElement && field.type === 'date' && !value) continue;
+    if (field instanceof HTMLInputElement && field.type === 'checkbox') {
+      data[field.name] = field.checked;
+      continue;
+    }
     if (field instanceof HTMLInputElement && field.type === 'number') {
       if (value !== '') data[field.name] = Number(value);
     } else if (field instanceof HTMLInputElement && field.type === 'datetime-local') {
@@ -400,8 +405,16 @@ export default function VetSurgery({
   );
 }
 
-function Fields({ list, locale }: { list: FieldSpec[]; locale: VetLocale }) {
-  const t = (id: string) => vetSurgeryText(locale, id);
+export function ClinicEventFields({
+  list,
+  locale,
+  label,
+}: {
+  list: FieldSpec[];
+  locale: VetLocale;
+  label?: (id: string) => string;
+}) {
+  const t = label ?? ((id: string) => vetSurgeryText(locale, id));
   return (
     <div className="vet-fields">
       {list.map((item) => {
@@ -440,7 +453,7 @@ function Fields({ list, locale }: { list: FieldSpec[]; locale: VetLocale }) {
   );
 }
 
-function RequestForm({
+export function ClinicEventForm({
   path,
   method,
   locale,
@@ -549,7 +562,7 @@ function NewRecord({
       language={locale}
       close={close}
     >
-      <RequestForm
+      <ClinicEventForm
         path={path}
         method={modal.kind === 'cage' ? 'PATCH' : 'POST'}
         locale={locale}
@@ -585,7 +598,7 @@ function NewRecord({
           </>
         )}
         {modal.kind === 'newSurgery' && (
-          <Fields
+          <ClinicEventFields
             locale={locale}
             list={[
               ['operation', 'text', true],
@@ -617,7 +630,7 @@ function NewRecord({
                   ))}
               </select>
             </label>
-            <Fields
+            <ClinicEventFields
               locale={locale}
               list={[
                 ['startsAt', 'datetime-local', true],
@@ -629,7 +642,7 @@ function NewRecord({
           </>
         )}
         {modal.kind === 'newCage' && (
-          <Fields
+          <ClinicEventFields
             locale={locale}
             list={[
               ['number', 'text', true],
@@ -642,7 +655,7 @@ function NewRecord({
           />
         )}
         {modal.kind === 'cage' && (
-          <Fields
+          <ClinicEventFields
             locale={locale}
             list={[
               ['state', vetCageStates.join('|'), true],
@@ -650,7 +663,7 @@ function NewRecord({
             ]}
           />
         )}
-      </RequestForm>
+      </ClinicEventForm>
     </WorkbenchDialog>
   );
 }
@@ -749,7 +762,7 @@ function EntryDialog({
             </div>
           )}
           {!print && action && (
-            <RequestForm
+            <ClinicEventForm
               key={action + task}
               path={path}
               method="PATCH"
@@ -759,7 +772,7 @@ function EntryDialog({
             >
               <h3>{t(action)}</h3>
               {action === 'transition' ? (
-                <Fields
+                <ClinicEventFields
                   locale={locale}
                   list={[
                     ['status', 'select:' + surgeryNext[row.status].join('|'), true],
@@ -769,7 +782,7 @@ function EntryDialog({
                   ]}
                 />
               ) : (
-                <Fields locale={locale} list={commands[action] || []} />
+                <ClinicEventFields locale={locale} list={commands[action] || []} />
               )}
               {action === 'consent' && !!signature?.data?.rows.length && (
                 <label className="field">
@@ -794,7 +807,7 @@ function EntryDialog({
               >
                 {queueText(locale, 'back')}
               </button>
-            </RequestForm>
+            </ClinicEventForm>
           )}
           {!print && (
             <>
