@@ -7,6 +7,7 @@ datasource db {
   url = env("DATABASE_URL")
 }
 model User {
+  vetAppointments VetAppointment[] @relation("assignedVet")
   id String @id @default(uuid()) @db.Uuid
   username String? @unique
   email String? @unique
@@ -125,6 +126,10 @@ model VetClinicProfile {
   locale String @default("ar")
   theme String @default("device")
   version Int @default(0)
+  bookingMode String @default("both")
+  appointments VetAppointment[]
+  appointmentRequests VetAppointmentRequest[]
+  appointmentCounters VetAppointmentCounter[]
   @@unique([organizationId, branchId])
 }
 model Role {
@@ -1232,6 +1237,7 @@ model AnimalOwner {
   updatedBy String @db.Uuid
   requestKey String? @db.Uuid
   requestHash String?
+  appointments VetAppointment[]
   animals Animal[]
   previous AnimalOwnershipHistory[] @relation("oldOwner")
   next AnimalOwnershipHistory[] @relation("newOwner")
@@ -1280,6 +1286,7 @@ model Animal {
   profileImageId String? @db.Uuid
   profileImage AnimalAttachment? @relation("avatar", fields: [organizationId, branchId, id, profileImageId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
   medical Json @default("{}")
+  appointments VetAppointment[]
   ownership AnimalOwnershipHistory[]
   weights AnimalWeightRecord[]
   attachments AnimalAttachment[] @relation("files")
@@ -1360,4 +1367,76 @@ model AnimalFileCounter {
   kind String
   value Int
   @@id([branchId, kind])
+}
+
+model VetAppointmentRequest {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  requestKey String @db.Uuid
+  requestHash String
+  appointments VetAppointment[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, requestKey])
+}
+
+model VetAppointmentCounter {
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  day String
+  lastNumber Int
+  @@id([organizationId, branchId, day])
+}
+
+model VetAppointment {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  requestId String @db.Uuid
+  request VetAppointmentRequest @relation(fields: [organizationId, branchId, requestId], references: [organizationId, branchId, id], onDelete: Restrict)
+  animalId String @db.Uuid
+  animal Animal @relation(fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  doctorId String? @db.Uuid
+  doctor User? @relation("assignedVet", fields: [doctorId], references: [id], onDelete: Restrict)
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  day String
+  time String?
+  number Int
+  visitType String
+  priority String
+  priorityRank Int
+  notes String
+  fee Int
+  paymentMethod String
+  status String @default("booked")
+  version Int @default(0)
+  calledAt DateTime?
+  events VetAppointmentEvent[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, day, number])
+  @@index([organizationId, branchId, day, status, number])
+  @@index([organizationId, branchId, animalId, day])
+  @@index([organizationId, branchId, ownerId, day])
+  @@index([organizationId, branchId, requestId])
+}
+
+model VetAppointmentEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  appointmentId String @db.Uuid
+  appointment VetAppointment @relation(fields: [organizationId, branchId, appointmentId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  action String
+  actorId String @db.Uuid
+  createdAt DateTime @default(now())
+  snapshot Json
+  @@unique([organizationId, branchId, appointmentId, version])
 }

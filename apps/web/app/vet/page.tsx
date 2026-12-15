@@ -12,13 +12,13 @@ export const metadata: Metadata = { title: 'VetOS | النظام البيطري'
 export default async function VetPage({
   searchParams,
 }: {
-  searchParams: Promise<{ org?: string; branch?: string; view?: string }>;
+  searchParams: Promise<{ org?: string; branch?: string; view?: string; day?: string; entry?: string; animalId?: string; ownerId?: string }>;
 }) {
   const me: Identity | null = await identity();
   if (!me || me.user.mustChangePassword) redirect('/login/vetos');
   if (me.user.platformAdmin) redirect('/owner');
 
-  const { org, branch, view } = await searchParams;
+  const { org, branch, view, day, entry, animalId, ownerId } = await searchParams;
   const raw = (await cookies()).get('clinicos_session')!.value;
   const load = (path: string) =>
     fetch((process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') + '/api/vet/' + path, {
@@ -59,6 +59,7 @@ export default async function VetPage({
       selected={selected}
       options={options}
       requestedView={view}
+      navigationParams={{ day, entry, animalId, ownerId }}
     />
   );
 }

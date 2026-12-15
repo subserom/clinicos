@@ -41,3 +41,44 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.vet-template-checkbox {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.vet-reception .reception-layout > * { min-width: 0; }
+.vet-reception .reception-list > .card-heading { flex-wrap: wrap; gap: var(--space-8); }
+.vet-reception .reception-scroll { max-block-size: 55vh; overflow: auto; }
+.vet-reception .vet-queue-toolbar { justify-content: flex-end; }
+.vet-reception .vet-booking-notes { grid-column: 1 / -1; }
+.vet-reception .vet-booking-item { margin: 0; }
+.vet-booking-matches {
+  display: grid;
+  gap: var(--space-8);
+  max-block-size: 14rem;
+  overflow: auto;
+}
+.vet-booking-matches > button { text-align: start; }
+.vet-reception-actions button { margin-inline-end: var(--space-8); }
+.vet-reception tr[data-emergency='true'] > :first-child { border-inline-start: 3px solid var(--danger, #c84852); }
+.vet-waiting-screen {
+  inline-size: min(65rem, 100%);
+  margin-inline: auto;
+  padding: var(--space-24);
+  text-align: center;
+}
+.vet-waiting-screen h2 svg { vertical-align: middle; }
+.vet-waiting-numbers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-12);
+  padding: 0;
+  list-style: none;
+}
+.vet-waiting-numbers li {
+  font-size: clamp(2.5rem, 8vw, 6rem);
+  font-weight: 700;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}

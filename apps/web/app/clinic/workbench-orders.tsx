@@ -30,11 +30,13 @@ export function WorkbenchDialog({
   close,
   children,
   busy = false,
+  language = 'ar',
 }: {
   title: string;
   close: () => void;
   children: React.ReactNode;
   busy?: boolean;
+  language?: 'ar' | 'en';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -46,7 +48,7 @@ export function WorkbenchDialog({
       ref={ref}
       aria-label={title}
       className="ui-dialog workbench-dialog"
-      dir="rtl"
+      dir={language === 'ar' ? 'rtl' : 'ltr'}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) close();
@@ -54,7 +56,7 @@ export function WorkbenchDialog({
     >
       <div className="card-heading no-print">
         <h2>{title}</h2>
-        <button className="icon-button" aria-label="إغلاق" disabled={busy} onClick={close}>
+        <button className="icon-button" aria-label={language === 'ar' ? 'إغلاق' : 'Close'} disabled={busy} onClick={close}>
           <X size={18} />
         </button>
       </div>

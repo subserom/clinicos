@@ -72,7 +72,7 @@ export default function BookingTicket({
   );
 }
 
-function BookingQr({ value }: { value: string }) {
+export function BookingQr({ value, label = 'رمز QR للحجز' }: { value: string; label?: string }) {
   const { modules } = create(value, { errorCorrectionLevel: 'M' });
   const quietZone = 4;
   const size = modules.size + quietZone * 2;
@@ -86,7 +86,7 @@ function BookingQr({ value }: { value: string }) {
     <svg
       viewBox={`0 0 ${size} ${size}`}
       role="img"
-      aria-label="رمز QR للحجز"
+      aria-label={label}
       shapeRendering="crispEdges"
     >
       <rect width={size} height={size} fill="white" />

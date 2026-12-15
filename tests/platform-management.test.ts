@@ -789,3 +789,68 @@ it('registers veterinary profiles atomically, protects records, and preserves ow
     .expect(200);
   await get(animalPath + '/attachments/' + document.body.id, clinic.cookie).expect(404);
 });
+
+it('books VetOS batches atomically, serializes daily numbers and scopes reception by branch', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  const details = { day: today, time: null, doctorId: null, visitType: 'initial' };
+  const newAnimal = (animalName: string) => ({ kind: 'new', animal: { animalName, species: 'cat' }, details });
+  const postBooking = (data: unknown) => post(root + '/appointments', clinic.cookie).send(data);
+  const booking = {
+    requestKey: randomUUID(),
+    owner: { fullName: 'Synthetic queue owner', phone: '07700001234' },
+    items: [newAnimal('Synthetic queue cat 1'), newAnimal('Synthetic queue cat 2')],
+  };
+  const [created, replay] = await Promise.all([postBooking(booking), postBooking(booking)]);
+  expect(created.status).toBe(201);
+  expect(replay.status).toBe(201);
+  expect(replay.body).toEqual(created.body);
+  expect(created.body.rows.map(({ number }: { number: number }) => number).sort()).toEqual([1, 2]);
+  await postBooking({ ...booking, items: [newAnimal('Changed animal')] }).expect(409);
+  const schedule = (await get(root + '/appointments?q=' + encodeURIComponent('٠٧٧٠٠٠٠١٢٣٤'), clinic.cookie).expect(200)).body;
+  expect(schedule.rows).toHaveLength(2);
+  expect(schedule.totals).toEqual({ booked: 2, waiting: 0, inProgress: 0, completed: 0 });
+  const [first, second] = schedule.rows;
+  const duplicate = await Promise.all([
+    postBooking({
+      requestKey: randomUUID(), owner: first.ownerId,
+      items: [{ kind: 'existing', animalId: first.animalId, details }],
+    }),
+    postBooking({
+      requestKey: randomUUID(), owner: first.ownerId, items: [newAnimal('Synthetic queue cat 3')],
+    }),
+  ]);
+  expect(duplicate.map(({ status }) => status)).toEqual([409, 201]);
+  expect(duplicate[1].body.rows[0].number).toBe(3);
+  const brokenOwner = 'Rollback owner ' + suffix;
+  await postBooking({
+    requestKey: randomUUID(), owner: { fullName: brokenOwner, phone: '07700001235' },
+    items: [newAnimal('Rollback cat'), { kind: 'existing', animalId: first.animalId, details }],
+  }).expect(404);
+  expect(await service.db.animalOwner.count({ where: { branchId: branch, fullName: brokenOwner } })).toBe(0);
+
+  const change = (id: string, version: number, action: string) =>
+    post(root + '/appointments/' + id, clinic.cookie, 'patch').send({ version, action });
+  await change(first.id, first.version, 'call').expect(409);
+  await change(first.id, first.version, 'arrive').expect(200);
+  await change(first.id, first.version, 'cancel').expect(409);
+  await change(first.id, 1, 'call').expect(200);
+  await change(first.id, 2, 'call').expect(200);
+  await change(second.id, 0, 'arrive').expect(200);
+  await change(second.id, 1, 'call').expect(200);
+  const waiting = (await get(root + '/appointments/waiting', clinic.cookie).expect(200)).body;
+  expect(waiting).toHaveLength(2);
+  expect(Object.keys(waiting[0]).sort()).toEqual(['calledAt', 'number']);
+  await post(root + '/appointments/' + first.id, clinic.cookie, 'patch')
+    .send({ version: 3, action: 'complete' }).expect(400);
+  await get(root + '/appointments', ordinary).expect(403);
+  const pharmacy = 'clinicos_session=' + (await service.newSession(entities.PharmaOS.userId));
+  await get(root + '/appointments', pharmacy).expect(403);
+  const other = (await get('vet/clinics', clinic.cookie).expect(200)).body[1];
+  const otherRoot = 'vet/' + clinic.id + '/branches/' + other.branchId;
+  await get(otherRoot + '/appointments?entry=' + first.id, clinic.cookie)
+    .expect(200).expect(({ body }) => expect(body.rows).toEqual([]));
+  await post(otherRoot + '/appointments/' + first.id, clinic.cookie, 'patch')
+    .send({ version: 3, action: 'cancel' }).expect(404);
+});

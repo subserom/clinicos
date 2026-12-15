@@ -3,6 +3,8 @@ import { settingsSchema, type Permission } from './index';
 
 export const vetSystem = 'VetOS';
 export const vetClinicTypes = ['pets', 'livestock', 'equine', 'avian', 'general', 'other'] as const;
+export const vetBookingModes = ['both', 'sequence', 'timed'] as const;
+export type VetBookingMode = (typeof vetBookingModes)[number];
 export const vetThemes = ['device', 'light', 'dark', 'glass', 'glass-dark'] as const;
 export const vetEntryPermissions = ['workspace.view', 'vet.access'] as const;
 
@@ -27,6 +29,7 @@ export const vetSettingsSchema = vetBranchSchema.extend({
   timezone: settingsSchema.shape.timezone,
   locale: settingsSchema.shape.locale,
   theme: z.enum(vetThemes),
+  bookingMode: z.enum(vetBookingModes).optional(),
   version: z.number().int().min(0),
 });
 

@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import { ClinicalService } from './clinic-service';
 import { digest } from './security';
+import { vetBranchScope } from './vet-animals';
 
 const id = z.uuid();
 const signal = z
@@ -75,14 +76,14 @@ function iceServers() {
   return servers;
 }
 
-@Controller('api/organizations/:org/clinic/:branch/intercom')
+@Controller()
 export class ClinicIntercomController {
   private readonly stations = new Map<string, Station>();
   private readonly calls = new Map<string, Call>();
 
   constructor(@Inject(ClinicalService) private readonly clinical: ClinicalService) {}
 
-  @Post()
+  @Post('api/organizations/:org/clinic/:branch/intercom')
   @Throttle({ default: { ttl: 60000, limit: 1200 } })
   async signal(
     @Req() request: Request,
@@ -90,18 +91,34 @@ export class ClinicIntercomController {
     @Param('branch') branch: string,
     @Body() body: unknown,
   ) {
-    const parsed = packet.safeParse(body);
-    if (!parsed.success) throw new BadRequestException();
-    const p = parsed.data;
     const actor = await this.clinical.scope(request, org, branch, [
       'clinical.manage',
       'queue.manage',
     ]);
     if (actor.system !== 'ClinicOS') throw new ForbiddenException();
-    // Include the authenticated session in the station key. A tab ID is not a credential.
-    const stationId = digest(request.cookies.clinicos_session) + ':' + p.tab;
     const role = actor.member.role.permissions.includes('clinical.manage') ? 'doctor' : 'secretary';
-    const room = org + ':' + branch;
+    return this.handleSignal(request, body, 'ClinicOS:' + org + ':' + branch, actor.user.id, role);
+  }
+
+  @Post('api/vet/:org/branches/:branch/intercom')
+  @Throttle({ default: { ttl: 60000, limit: 1200 } })
+  async vetSignal(
+    @Req() request: Request,
+    @Param('org') org: string,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const actor = await vetBranchScope(this.clinical.db, request, org, branch, 'queue.manage');
+    const role = actor.permissions.includes('vet.animals.medical.write') ? 'doctor' : 'secretary';
+    return this.handleSignal(request, body, 'VetOS:' + org + ':' + branch, actor.userId, role);
+  }
+
+  private handleSignal(request: Request, body: unknown, room: string, userId: string, role: Station['role']) {
+    const parsed = packet.safeParse(body);
+    if (!parsed.success) throw new BadRequestException();
+    const p = parsed.data;
+    // Include the authenticated session in the station key. A tab ID is not a credential.
+    const stationId = digest(request.cookies.clinicos_session) + ':' + room + ':' + p.tab;
     const now = Date.now();
     for (const [key, station] of this.stations) {
       if (station.expires <= now) this.stations.delete(key);
@@ -125,7 +142,7 @@ export class ClinicIntercomController {
       }
       if (!station && this.stations.size >= 1000) return { code: 'busy' };
       this.stations.set(stationId, {
-        user: actor.user.id,
+        user: userId,
         room,
         role,
         expires: now + leaseMs,
@@ -164,7 +181,7 @@ export class ClinicIntercomController {
         ([, candidate]) =>
           candidate.room === room &&
           candidate.role !== role &&
-          candidate.user !== actor.user.id &&
+          candidate.user !== userId &&
           candidate.ready,
       );
       if (!receiver) return { code: 'unavailable' };

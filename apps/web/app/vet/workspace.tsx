@@ -29,6 +29,8 @@ import { SystemIcon } from '../components/ui/system-icon';
 import { VetClinicFields, vetApi, vetError } from './clinic-fields';
 import VetTeam from './team';
 import VetRecords from './records';
+import VetQueue, { VetWaitingRoom } from './queue';
+import '../clinic/clinic.css';
 import '../systems/workspace.css';
 import './workspace.css';
 
@@ -53,12 +55,14 @@ export default function VetWorkspace({
   selected,
   options,
   requestedView,
+  navigationParams,
 }: {
   user: Identity['user'];
   clinic: VetClinic;
   selected: VetClinicOption;
   options: VetClinicOption[];
   requestedView?: string;
+  navigationParams: { day?: string; entry?: string; animalId?: string; ownerId?: string };
 }) {
   const router = useRouter();
   const [settingsOverride, setSettingsOverride] = useState<VetClinicSettings>();
@@ -72,6 +76,8 @@ export default function VetWorkspace({
   const [drawer, setDrawer] = useState(false);
   const can = (permission: string) => clinic.permissions.includes(permission);
   const canStaff = clinic.organizationWide && can('staff.manage');
+  const base = `vet/${selected.organizationId}/branches/${selected.branchId}`;
+  const hrefBase = '/vet?' + new URLSearchParams({ org: selected.organizationId, branch: selected.branchId });
   const canAdd = clinic.organizationWide && can('branches.manage');
   const sections = navigation.filter((item) => can(item.permission));
   const view =
@@ -105,6 +111,9 @@ export default function VetWorkspace({
       window.dispatchEvent(new Event('clinicos-theme-change'));
     };
   }, [settings.theme, settings.timezone]);
+
+  if (requestedView === 'waiting' && can('queue.manage'))
+    return <VetWaitingRoom base={base} clinicName={settings.name} locale={language} />;
 
   return (
     <div
@@ -279,12 +288,31 @@ export default function VetWorkspace({
         )}
         {view === 'animals' && (
           <VetRecords
-            base={`vet/${selected.organizationId}/branches/${selected.branchId}/records`}
+            key={navigationParams.animalId || navigationParams.ownerId || 'directory'}
+            base={base + '/records'}
+            initial={navigationParams.animalId && can('vet.animals.read')
+              ? { kind: 'animal', id: navigationParams.animalId }
+              : navigationParams.ownerId && can('vet.owners.read')
+                ? { kind: 'owner', id: navigationParams.ownerId }
+                : undefined}
+            appointmentsHref={can('queue.manage') ? clinicLink(selected, 'queue') : undefined}
             locale={language}
             permissions={clinic.permissions}
           />
         )}
-        {view !== 'animals' && view in t.empty && (
+        {view === 'queue' && (
+          <VetQueue
+            key={JSON.stringify(navigationParams)}
+            base={base}
+            hrefBase={hrefBase}
+            initial={navigationParams}
+            mode={settings.bookingMode ?? 'both'}
+            permissions={clinic.permissions}
+            clinicName={settings.name}
+            locale={language}
+          />
+        )}
+        {view !== 'animals' && view !== 'queue' && view in t.empty && (
           <section className="ui-card">
             <p>{t.empty[view as keyof typeof t.empty]}</p>
           </section>

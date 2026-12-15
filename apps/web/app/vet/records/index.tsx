@@ -1,7 +1,9 @@
 'use client';
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 import { animalText } from '../../../../../packages/localization/src/vet-animals';
 import { species, vetAnimalStatus } from '../../../../../packages/contracts/src/vet-animals';
+import { vetQueueWords } from '../../../../../packages/localization/src/vet-appointments';
 import {
   ageLabel,
   animalValues,
@@ -43,16 +45,20 @@ export default function VetRecords({
   base,
   locale,
   permissions,
+  initial,
+  appointmentsHref,
 }: {
   base: string;
   locale: 'ar' | 'en';
   permissions: string[];
+  initial?: Pick<Selection, 'kind' | 'id'>;
+  appointmentsHref?: string;
 }) {
   const [tab, setTab] = useState<'owners' | 'animals'>('owners');
   const [q, setQuery] = useState('');
   const [page, setPage] = useState(1);
   const [filters, setFilters] = useState<Record<string, string>>({});
-  const [selection, setSelection] = useState<Selection[]>([]);
+  const [selection, setSelection] = useState<Selection[]>(initial ? [initial] : []);
   const [modal, setModal] = useState<Modal>();
   const [revision, setRevision] = useState(0);
   const [actingOn, setActingOn] = useState<string>();
@@ -408,6 +414,14 @@ export default function VetRecords({
         </>
       )}
       {selected && !error && !owner?.data && !animal?.data && <p role="status">{t('loading')}</p>}
+      {selected && appointmentsHref && (owner?.data || animal?.data) && (
+        <div className="actions">
+          <Link className="ui-button secondary" href={appointmentsHref + '&' +
+            new URLSearchParams({ [selected.kind + 'Id']: selected.id })}>
+            {vetQueueWords.appointmentHistory[locale === 'ar' ? 0 : 1]}
+          </Link>
+        </div>
+      )}
       {selected?.kind === 'owner' && owner?.data && (
         <OwnerProfile
           {...props}

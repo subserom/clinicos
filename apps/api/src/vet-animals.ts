@@ -16,7 +16,7 @@ import {
   Res,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -38,13 +38,18 @@ import {
   vetTransfer,
   vetWeight,
 } from '../../../packages/contracts/src/vet-animals';
+import { vetBookingChange, vetBookingRequest, vetReceptionTransitions, vetScheduleQuery } from '../../../packages/contracts/src/vet-appointments';
+import {
+  checkVetBooking, ensureVetBookingSlot, nextVetQueueNumber, vetAppointmentEvent,
+  vetAppointmentInclude, vetAppointmentSearch, vetDoctorsWhere, vetPriorityRank,
+} from './vet-appointment-data';
 import { attachmentBytes } from './clinic-attachments';
 import { authorize } from './security';
 import { audit, ClinicService, parse } from './service';
 import { attachmentStorage } from './storage';
 
 type Tx = Prisma.TransactionClient;
-type Scope = { organizationId: string; branchId: string; userId: string; permissions: string[] };
+export type VetBranchScope = { organizationId: string; branchId: string; userId: string; permissions: string[] };
 const hash = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
 const version = z.number().int().nonnegative();
 const pageSize = 20;
@@ -87,10 +92,10 @@ const fileSelect = {
   uploadedBy: true,
   notes: true,
 } as const;
-function where(s: Scope) {
+function where(s: VetBranchScope) {
   return { organizationId: s.organizationId, branchId: s.branchId };
 }
-function requirePermission(s: Scope, permission: string) {
+function requirePermission(s: VetBranchScope, permission: string) {
   if (!s.permissions.includes(permission)) throw new ForbiddenException();
 }
 function searchText(q: string) {
@@ -100,7 +105,7 @@ function numericSearch(q: string) {
   const phone = normalizeVetPhone(q);
   return /^\d+$/.test(phone) ? phone : null;
 }
-function animalSelect(s: Scope) {
+function animalSelect(s: VetBranchScope) {
   return {
     id: true,
     ownerId: true,
@@ -154,21 +159,15 @@ class DuplicateOwner extends ConflictException {
   }
 }
 
-@Controller('api/vet/:org/branches/:branch/records')
-export class VetAnimalsController {
-  constructor(@Inject(ClinicService) private readonly foundation: ClinicService) {}
-  private get db() {
-    return this.foundation.db;
-  }
-
-  private async scope(
+export async function vetBranchScope(
+    db: PrismaClient,
     req: Request,
     org: string,
     branch: string,
     permission: string,
-  ): Promise<Scope> {
+): Promise<VetBranchScope> {
     parse(z.uuid(), branch);
-    const actor = await authorize(this.db, req, org, 'workspace.view', branch);
+    const actor = await authorize(db, req, org, 'workspace.view', branch);
     if (actor.user.platformAdmin || actor.organization.system !== 'VetOS')
       throw new ForbiddenException();
     const scope = {
@@ -180,7 +179,7 @@ export class VetAnimalsController {
     requirePermission(scope, 'vet.access');
     requirePermission(scope, permission);
     if (
-      !(await this.db.branch.findFirst({
+      !(await db.branch.findFirst({
         where: { id: branch, organizationId: org, clinicActive: true, vetProfile: { isNot: null } },
         select: { id: true },
       }))
@@ -188,16 +187,27 @@ export class VetAnimalsController {
       throw new NotFoundException();
     return scope;
   }
-  private async locked<T>(s: Scope, task: (tx: Tx) => Promise<T>) {
+
+@Controller('api/vet/:org/branches/:branch')
+export class VetAnimalsController {
+  constructor(@Inject(ClinicService) private readonly foundation: ClinicService) {}
+  private get db() {
+    return this.foundation.db;
+  }
+
+  private scope(req: Request, org: string, branch: string, permission: string) {
+    return vetBranchScope(this.db, req, org, branch, permission);
+  }
+  private async locked<T>(s: VetBranchScope, task: (tx: Tx) => Promise<T>) {
     return this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Branch" WHERE id=${s.branchId}::uuid AND "organizationId"=${s.organizationId}::uuid FOR UPDATE`;
       return task(tx);
     });
   }
-  private async log(tx: Tx, s: Scope, action: string, id: string) {
+  private async log(tx: Tx, s: VetBranchScope, action: string, id: string) {
     await audit(tx, s.organizationId, s.userId, 'vet.' + action, id, { branchId: s.branchId });
   }
-  private async number(tx: Tx, s: Scope, kind: 'owner' | 'animal') {
+  private async number(tx: Tx, s: VetBranchScope, kind: 'owner' | 'animal') {
     const { value } = await tx.animalFileCounter.upsert({
       where: { branchId_kind: { branchId: s.branchId, kind } },
       create: { ...where(s), kind, value: 1 },
@@ -206,7 +216,7 @@ export class VetAnimalsController {
     });
     return (kind === 'animal' ? 'V-' : 'M-') + String(value).padStart(6, '0');
   }
-  private async ownerIn(tx: Tx, s: Scope, id: string, active = false) {
+  private async ownerIn(tx: Tx, s: VetBranchScope, id: string, active = false) {
     const row = await tx.animalOwner.findFirst({
       where: { ...where(s), id, ...(active ? { status: 'active' } : {}) },
       select: { id: true, status: true },
@@ -221,7 +231,7 @@ export class VetAnimalsController {
     });
     return new Map(users.map(({ id, name }) => [id, name]));
   }
-  private async animalIn(tx: Tx, s: Scope, id: string) {
+  private async animalIn(tx: Tx, s: VetBranchScope, id: string) {
     const row = await tx.animal.findFirst({
       where: { ...where(s), id },
       select: {
@@ -239,7 +249,7 @@ export class VetAnimalsController {
   }
   private async createOwner(
     tx: Tx,
-    s: Scope,
+    s: VetBranchScope,
     data: z.output<typeof vetOwnerInput>,
     requestKey?: string,
     requestHash?: string,
@@ -276,7 +286,177 @@ export class VetAnimalsController {
     return row;
   }
 
-  @Get('owners') async owners(
+  @Get('appointments') async schedule(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Param('branch') branch: string,
+    @Query() query: unknown,
+  ) {
+    const s = await this.scope(req, org, branch, 'queue.manage');
+    const q = parse(vetScheduleQuery, query);
+    const today = baghdadDay();
+    const filter: Prisma.VetAppointmentWhereInput = {
+      ...where(s),
+      day: q.day ?? (q.animalId || q.ownerId || q.entry ? undefined : today),
+      status: q.status, id: q.entry, animalId: q.animalId, ownerId: q.ownerId,
+      ...(q.q ? vetAppointmentSearch(q.q) : {}),
+    };
+    const take = 10;
+    const totals = this.db.vetAppointment.groupBy({
+      by: ['status'],
+      orderBy: { status: 'asc' },
+      where: { ...where(s), day: today },
+      _count: { _all: true },
+    });
+    const [rows, count, stats] = await this.db.$transaction([
+      this.db.vetAppointment.findMany({
+        where: filter,
+        orderBy: [{ day: 'desc' }, { priorityRank: 'desc' }, { number: 'asc' }],
+        include: vetAppointmentInclude,
+        skip: (q.page - 1) * take,
+        take,
+      }),
+      this.db.vetAppointment.count({ where: filter }),
+      totals,
+    ]);
+    const states = new Map(stats.map(({ status, _count }) => [status, _count._all]));
+    return {
+      rows, pages: Math.max(1, Math.ceil(count / take)),
+      totals: {
+        booked: stats.reduce((total, row) => total + row._count._all, 0),
+        waiting: (states.get('arrived') ?? 0) + (states.get('called') ?? 0),
+        inProgress: states.get('in_progress') ?? 0, completed: states.get('completed') ?? 0,
+      },
+    };
+  }
+
+  @Get('appointments/doctors') async bookingDoctors(
+    @Req() req: Request, @Param('org') org: string, @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, org, branch, 'queue.manage');
+    return this.db.user.findMany({
+      where: vetDoctorsWhere(where(s)),
+      select: { id: true, name: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    });
+  }
+
+  @Get('appointments/waiting') async waitingRoom(
+    @Req() req: Request, @Param('org') org: string, @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, org, branch, 'queue.manage');
+    return this.db.vetAppointment.findMany({
+      where: { ...where(s), day: baghdadDay(), status: 'called' },
+      select: { number: true, calledAt: true },
+      orderBy: [{ calledAt: 'desc' }, { number: 'asc' }],
+      take: 12,
+    });
+  }
+
+  @Post('appointments') async bookAppointments(
+    @Req() req: Request, @Param('org') org: string, @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, org, branch, 'queue.manage');
+    const input = parse(vetBookingRequest, body);
+    const scope = where(s);
+    const requestHash = hash(JSON.stringify({
+      ...input,
+      owner: typeof input.owner === 'string' ? input.owner : { ...input.owner, confirmDuplicate: false },
+    }));
+    return this.locked(s, async (tx) => {
+      const batchRows = (requestId: string) => tx.vetAppointment.findMany({
+        where: { ...scope, requestId },
+        select: { id: true, day: true, number: true },
+        orderBy: { id: 'asc' },
+      });
+      const previous = await tx.vetAppointmentRequest.findFirst({
+        where: { ...scope, requestKey: input.requestKey },
+      });
+      if (previous) {
+        if (previous.requestHash !== requestHash) throw new ConflictException();
+        return { rows: await batchRows(previous.id) };
+      }
+      const owner = typeof input.owner === 'string' ? await this.ownerIn(tx, s, input.owner, true)
+        : await this.createOwner(tx, s, input.owner);
+      const batch = await tx.vetAppointmentRequest.create({
+        data: { ...scope, requestKey: input.requestKey, requestHash },
+        select: { id: true },
+      });
+      for (const item of input.items) {
+        await checkVetBooking(tx, scope, item.details);
+        let animalId: string;
+        if (item.kind === 'new') {
+          requirePermission(s, 'vet.animals.create');
+          animalId = (await this.registerAnimal(tx, s, {
+            owner: owner.id, animal: item.animal, requestKey: randomUUID(),
+          })).id;
+        } else {
+          const animal = await this.animalIn(tx, s, item.animalId);
+          if (animal.ownerId !== owner.id) throw new NotFoundException();
+          if (animal.status !== 'active') throw new ConflictException();
+          animalId = animal.id;
+        }
+        await ensureVetBookingSlot(tx, scope, animalId, item.details.day);
+        const row = await tx.vetAppointment.create({
+          data: {
+            ...scope, ...item.details,
+            priorityRank: vetPriorityRank(item.details),
+            requestId: batch.id, ownerId: owner.id, animalId, createdBy: s.userId,
+            number: await nextVetQueueNumber(tx, scope, item.details.day),
+          },
+        });
+        await vetAppointmentEvent(tx, s, row, 'booked');
+      }
+      return { rows: await batchRows(batch.id) };
+    });
+  }
+
+  @Patch('appointments/:id') async changeAppointment(
+    @Req() req: Request, @Param('org') org: string, @Param('branch') branch: string,
+    @Param('id') raw: string, @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, org, branch, 'queue.manage');
+    const scope = where(s);
+    const id = parse(z.uuid(), raw);
+    const input = parse(vetBookingChange, body);
+    return this.locked(s, async (tx) => {
+      const row = await tx.vetAppointment.findFirst({ where: { ...scope, id } });
+      if (!row) throw new NotFoundException();
+      if (row.version !== input.version) throw new ConflictException();
+      let update: Prisma.VetAppointmentUncheckedUpdateInput;
+      if (input.action === 'edit') {
+        const animal = await this.animalIn(tx, s, row.animalId);
+        if (row.status !== 'booked' || animal.status !== 'active') throw new ConflictException();
+        await checkVetBooking(tx, scope, input.details);
+        await ensureVetBookingSlot(tx, scope, row.animalId, input.details.day, id);
+        update = {
+          ...input.details,
+          priorityRank: vetPriorityRank(input.details),
+          number: input.details.day === row.day ? row.number
+            : await nextVetQueueNumber(tx, scope, input.details.day),
+        };
+      } else {
+        const transition = vetReceptionTransitions[input.action];
+        if (!transition.from.includes(row.status)) throw new ConflictException();
+        const today = baghdadDay();
+        if ((input.action === 'arrive' || input.action === 'call') && row.day !== today ||
+            input.action === 'no_show' && row.day > today) throw new ConflictException();
+        if (input.action === 'arrive' || input.action === 'call') {
+          const animal = await this.animalIn(tx, s, row.animalId);
+          if (animal.status !== 'active') throw new ConflictException();
+        }
+        update = { status: transition.to, ...(input.action === 'call' ? { calledAt: new Date() } : {}) };
+      }
+      const changed = await tx.vetAppointment.update({
+        where: { id }, data: { ...update, version: { increment: 1 } }, include: vetAppointmentInclude,
+      });
+      await vetAppointmentEvent(tx, s, changed, input.action);
+      return changed;
+    });
+  }
+
+  @Get('records/owners') async owners(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -338,7 +518,7 @@ export class VetAnimalsController {
     return { rows: rows.slice(0, pageSize), more: rows.length > pageSize };
   }
 
-  @Get('owners/:id') async owner(
+  @Get('records/owners/:id') async owner(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -365,7 +545,7 @@ export class VetAnimalsController {
     return { ...row, animals: animals.slice(0, pageSize), more: animals.length > pageSize };
   }
 
-  @Post('owners') async addOwner(
+  @Post('records/owners') async addOwner(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -385,7 +565,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Patch('owners/:id') async updateOwner(
+  @Patch('records/owners/:id') async updateOwner(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -463,7 +643,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Get('animals') async animals(
+  @Get('records/animals') async animals(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -536,7 +716,7 @@ export class VetAnimalsController {
     return { rows: rows.slice(0, pageSize), more: rows.length > pageSize };
   }
 
-  @Get('animals/:id') async animal(
+  @Get('records/animals/:id') async animal(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -555,7 +735,7 @@ export class VetAnimalsController {
     return row;
   }
 
-  @Post('animals') async addAnimal(
+  @Post('records/animals') async addAnimal(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -563,6 +743,10 @@ export class VetAnimalsController {
   ) {
     const s = await this.scope(req, org, branch, 'vet.animals.create');
     const data = parse(vetCreate, body);
+    return this.locked(s, (tx) => this.registerAnimal(tx, s, data));
+  }
+
+  private async registerAnimal(tx: Tx, s: VetBranchScope, data: z.output<typeof vetCreate>) {
     const requestHash = hash(
       JSON.stringify({
         ...data,
@@ -570,47 +754,45 @@ export class VetAnimalsController {
           typeof data.owner === 'string' ? data.owner : { ...data.owner, confirmDuplicate: false },
       }),
     );
-    return this.locked(s, async (tx) => {
-      const existing = await tx.animal.findFirst({
-        where: { ...where(s), requestKey: data.requestKey },
-        select: { id: true, requestHash: true, animalNumber: true },
-      });
-      if (existing) {
-        if (existing.requestHash !== requestHash) throw new ConflictException();
-        return { id: existing.id, animalNumber: existing.animalNumber };
-      }
-      const owner =
-        typeof data.owner === 'string'
-          ? await this.ownerIn(tx, s, data.owner, true)
-          : await this.createOwner(tx, s, data.owner);
-      const animal = await tx.animal.create({
-        data: {
-          ...where(s),
-          ...data.animal,
-          ownerId: owner.id,
-          animalNumber: await this.number(tx, s, 'animal'),
-          requestKey: data.requestKey,
-          requestHash,
-        },
-        select: { id: true, animalNumber: true },
-      });
-      await tx.animalOwnershipHistory.create({
-        data: {
-          ...where(s),
-          animalId: animal.id,
-          newOwnerId: owner.id,
-          transferDate: baghdadDay(),
-          recordedBy: s.userId,
-          reason: '',
-          notes: '',
-        },
-      });
-      await this.log(tx, s, 'animal.created', animal.id);
-      return animal;
+    const existing = await tx.animal.findFirst({
+      where: { ...where(s), requestKey: data.requestKey },
+      select: { id: true, requestHash: true, animalNumber: true },
     });
+    if (existing) {
+      if (existing.requestHash !== requestHash) throw new ConflictException();
+      return { id: existing.id, animalNumber: existing.animalNumber };
+    }
+    const owner =
+      typeof data.owner === 'string'
+        ? await this.ownerIn(tx, s, data.owner, true)
+        : await this.createOwner(tx, s, data.owner);
+    const animal = await tx.animal.create({
+      data: {
+        ...where(s),
+        ...data.animal,
+        ownerId: owner.id,
+        animalNumber: await this.number(tx, s, 'animal'),
+        requestKey: data.requestKey,
+        requestHash,
+      },
+      select: { id: true, animalNumber: true },
+    });
+    await tx.animalOwnershipHistory.create({
+      data: {
+        ...where(s),
+        animalId: animal.id,
+        newOwnerId: owner.id,
+        transferDate: baghdadDay(),
+        recordedBy: s.userId,
+        reason: '',
+        notes: '',
+      },
+    });
+    await this.log(tx, s, 'animal.created', animal.id);
+    return animal;
   }
 
-  @Patch('animals/:id') async updateAnimal(
+  @Patch('records/animals/:id') async updateAnimal(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -642,7 +824,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Patch('animals/:id/status') async status(
+  @Patch('records/animals/:id/status') async status(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -689,7 +871,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Patch('animals/:id/medical') async medical(
+  @Patch('records/animals/:id/medical') async medical(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -721,7 +903,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Get('animals/:id/ownership') async ownership(
+  @Get('records/animals/:id/ownership') async ownership(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -756,7 +938,7 @@ export class VetAnimalsController {
     };
   }
 
-  @Post('animals/:id/ownership') async transfer(
+  @Post('records/animals/:id/ownership') async transfer(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -801,7 +983,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Get('animals/:id/weights') async weights(
+  @Get('records/animals/:id/weights') async weights(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -822,7 +1004,7 @@ export class VetAnimalsController {
     return { rows: rows.slice(0, pageSize), more: rows.length > pageSize };
   }
 
-  @Post('animals/:id/weights') async weigh(
+  @Post('records/animals/:id/weights') async weigh(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -864,7 +1046,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Get('animals/:id/attachments') async files(
+  @Get('records/animals/:id/attachments') async files(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -890,7 +1072,7 @@ export class VetAnimalsController {
     };
   }
 
-  @Post('animals/:id/attachments') async upload(
+  @Post('records/animals/:id/attachments') async upload(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -961,7 +1143,7 @@ export class VetAnimalsController {
     }
   }
 
-  @Get('animals/:id/attachments/:file') async download(
+  @Get('records/animals/:id/attachments/:file') async download(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -1002,7 +1184,7 @@ export class VetAnimalsController {
     res.send(bytes);
   }
 
-  @Delete('animals/:id/avatar') async unassign(
+  @Delete('records/animals/:id/avatar') async unassign(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
@@ -1018,7 +1200,7 @@ export class VetAnimalsController {
     });
   }
 
-  @Delete('animals/:id/attachments/:file') async remove(
+  @Delete('records/animals/:id/attachments/:file') async remove(
     @Req() req: Request,
     @Param('org') org: string,
     @Param('branch') branch: string,
