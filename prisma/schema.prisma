@@ -9,6 +9,7 @@ datasource db {
 model User {
   vetAppointments VetAppointment[] @relation("assignedVet")
   veterinaryVisits VetVisit[] @relation("vetVisitDoctor")
+  vetPreventionEvents VetPreventionEvent[] @relation("vetPreventionDoctor")
   id String @id @default(uuid()) @db.Uuid
   username String? @unique
   email String? @unique
@@ -132,6 +133,8 @@ model VetClinicProfile {
   appointmentRequests VetAppointmentRequest[]
   appointmentCounters VetAppointmentCounter[]
   visitTemplateRevisions VetVisitTemplateRevision[]
+  preventionEvents VetPreventionEvent[]
+  preventionPrograms VetPreventionProgram[]
   @@unique([organizationId, branchId])
 }
 model VetVisitTemplateRevision {
@@ -1250,6 +1253,7 @@ model AnimalOwner {
   requestKey String? @db.Uuid
   requestHash String?
   appointments VetAppointment[]
+  preventionEvents VetPreventionEvent[]
   animals Animal[]
   previous AnimalOwnershipHistory[] @relation("oldOwner")
   next AnimalOwnershipHistory[] @relation("newOwner")
@@ -1298,6 +1302,7 @@ model Animal {
   profileImageId String? @db.Uuid
   profileImage AnimalAttachment? @relation("avatar", fields: [organizationId, branchId, id, profileImageId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
   medical Json @default("{}")
+  preventionEvents VetPreventionEvent[]
   appointments VetAppointment[]
   ownership AnimalOwnershipHistory[]
   weights AnimalWeightRecord[]
@@ -1477,6 +1482,8 @@ model VetVisit {
   lastSaveKey String? @db.Uuid
   weightRecordId String? @unique @db.Uuid
   weightRecord AnimalWeightRecord? @relation(fields: [organizationId, branchId, animalId, weightRecordId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  preventionEvents VetPreventionEvent[]
+  @@unique([organizationId, branchId, animalId, id])
   revisions VetVisitRevision[]
   @@unique([organizationId, branchId, id])
   @@unique([organizationId, branchId, appointmentId, animalId, ownerId])
@@ -1499,4 +1506,108 @@ model VetVisitRevision {
   createdAt DateTime @default(now())
   @@unique([organizationId, branchId, visitId, version])
   @@unique([organizationId, branchId, visitId, requestKey])
+}
+
+model VetPreventionEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  animalId String @db.Uuid
+  animal Animal @relation(fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  visitId String? @db.Uuid
+  visit VetVisit? @relation(fields: [organizationId, branchId, animalId, visitId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  doctorId String @db.Uuid
+  doctor User @relation("vetPreventionDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  supersedesId String? @db.Uuid
+  supersedes VetPreventionEvent? @relation("vetPreventionReplacement", fields: [organizationId, branchId, animalId, supersedesId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  replacements VetPreventionEvent[] @relation("vetPreventionReplacement")
+  source String
+  kind String
+  day String
+  product String
+  details Json
+  voided String?
+  changeReason String?
+  changedBy String? @db.Uuid
+  version Int @default(0)
+  requestKey String @db.Uuid
+  requestHash String
+  createdAt DateTime @default(now())
+  reminders VetPreventionReminder[]
+  changes VetPreventionChange[]
+  certificates VetPreventionCertificate[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, animalId, id])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, source, kind, day])
+  @@index([organizationId, branchId, animalId, day])
+}
+
+model VetPreventionChange {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  eventId String @db.Uuid
+  event VetPreventionEvent @relation(fields: [organizationId, branchId, eventId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  action String
+  requestKey String @db.Uuid
+  requestHash String
+  snapshot Json
+  actorId String @db.Uuid
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, eventId, version])
+  @@unique([organizationId, branchId, eventId, requestKey])
+}
+
+model VetPreventionReminder {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  eventId String @db.Uuid
+  event VetPreventionEvent @relation(fields: [organizationId, branchId, eventId], references: [organizationId, branchId, id], onDelete: Restrict)
+  eventVersion Int
+  offset Int
+  day String
+  status String
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, eventId, eventVersion, offset])
+  @@index([status, day])
+}
+
+model VetPreventionProgram {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  requestKey String @db.Uuid
+  requestHash String
+  doctorId String @db.Uuid
+  definition Json
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, createdAt])
+}
+
+model VetPreventionCertificate {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  eventId String @db.Uuid
+  event VetPreventionEvent @relation(fields: [organizationId, branchId, eventId], references: [organizationId, branchId, id], onDelete: Restrict)
+  serial String
+  revision Int
+  snapshot Json
+  issuedBy String @db.Uuid
+  issuedAt DateTime @default(now())
+  verificationToken String @unique @db.Uuid
+  requestKey String @db.Uuid
+  revokedAt DateTime?
+  revokedBy String? @db.Uuid
+  reason String?
+  @@unique([organizationId, branchId, eventId, revision], map: "vet_certificate_event_revision_key")
+  @@unique([organizationId, branchId, eventId, requestKey], map: "vet_certificate_event_request_key")
 }

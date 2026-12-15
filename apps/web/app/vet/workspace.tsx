@@ -32,6 +32,7 @@ import VetRecords from './records';
 import VetTemplateSettingsPanel from './visit-template-settings';
 import VetQueue, { VetWaitingRoom } from './queue';
 import VetWorkbench from './workbench';
+import VetPrevention from './prevention';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
 import './workspace.css';
@@ -41,7 +42,7 @@ const navigation = [
   { id: 'work', Icon: Monitor, permission: 'vet.animals.medical.write' },
   { id: 'animals', Icon: PawPrint, permission: 'vet.animals.read' },
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
-  { id: 'vaccines', Icon: Syringe, permission: 'workspace.view' },
+  { id: 'vaccines', Icon: Syringe, permission: 'vet.animals.medical.read' },
   { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', Icon: BarChart3, permission: 'vet.reports.view' },
   { id: 'settings', Icon: Settings, permission: 'settings.manage' },
@@ -64,7 +65,7 @@ export default function VetWorkspace({
   selected: VetClinicOption;
   options: VetClinicOption[];
   requestedView?: string;
-  navigationParams: { day?: string; entry?: string; animalId?: string; ownerId?: string };
+  navigationParams: { day?: string; entry?: string; animalId?: string; ownerId?: string; visitId?: string };
 }) {
   const router = useRouter();
   const [settingsOverride, setSettingsOverride] = useState<VetClinicSettings>();
@@ -303,6 +304,7 @@ export default function VetWorkspace({
                 ? { kind: 'owner', id: navigationParams.ownerId }
                 : undefined}
             appointmentsHref={can('queue.manage') ? clinicLink(selected, 'queue') : undefined}
+            preventionHref={can('vet.animals.medical.read') ? clinicLink(selected, 'vaccines') : undefined}
             locale={language}
             permissions={clinic.permissions}
           />
@@ -322,7 +324,12 @@ export default function VetWorkspace({
         {view === 'work' && (
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
-        {view !== 'animals' && view !== 'queue' && view !== 'work' && view in t.empty && (
+        {view === 'vaccines' && (
+          <VetPrevention base={base} locale={language} animalId={navigationParams.animalId}
+            visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')}
+            canManage={can('settings.manage')} timezone={settings.timezone} />
+        )}
+        {view !== 'animals' && view !== 'queue' && view !== 'work' && view !== 'vaccines' && view in t.empty && (
           <section className="ui-card">
             <p>{t.empty[view as keyof typeof t.empty]}</p>
           </section>

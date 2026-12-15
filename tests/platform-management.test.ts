@@ -974,3 +974,59 @@ it('opens parallel veterinary drafts, protects snapshots and completes a visit o
   await post(root + '/intercom', frontDesk).send({ type: 'start', tab: receptionTab, call: randomUUID() }).expect(201)
     .expect(({ body }) => expect(body.code).toBe('ok'));
 });
+
+it('records prevention, replaces reminder schedules and limits certificate verification data', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  const animal = (await post(root + '/records/animals', clinic.cookie).send({
+    requestKey: randomUUID(),
+    owner: { fullName: 'Synthetic prevention owner', phone: '07700005555' },
+    animal: { animalName: 'Synthetic prevention animal', species: 'cat' },
+  }).expect(201)).body;
+  const plan = {
+    requestKey: randomUUID(), animalId: animal.id, product: 'Synthetic vaccine', kind: 'vaccine',
+    source: 'scheduled', day: addDays(today, 7),
+  };
+  const planned = (await post(root + '/prevention', clinic.cookie).send(plan).expect(201)).body;
+  expect(planned.state).toBe('scheduled');
+  const reminders = (eventId: string, status: string) => service.db.vetPreventionReminder.count({
+    where: { organizationId: clinic.id, branchId: branch, eventId, status },
+  });
+  expect(await reminders(planned.id, 'pending_configuration')).toBe(5);
+  await post(root + '/prevention', clinic.cookie).send(plan).expect(201)
+    .expect(({ body }) => expect(body.id).toBe(planned.id));
+  const change = { requestKey: randomUUID(), action: 'postpone', version: 0, reason: 'Synthetic delay', day: addDays(today, 14) };
+  await post(root + '/prevention/' + planned.id, clinic.cookie, 'patch').send(change).expect(200)
+    .expect(({ body }) => expect(body.state).toBe('postponed'));
+  await post(root + '/prevention/' + planned.id, clinic.cookie, 'patch').send(change).expect(200);
+  expect(await reminders(planned.id, 'pending_configuration')).toBe(5);
+  expect(await reminders(planned.id, 'cancelled')).toBe(5);
+  const administration = (await post(root + '/prevention', clinic.cookie).send({
+    ...plan, requestKey: randomUUID(), source: 'administered', day: today, nextDay: addDays(today, 30),
+    supersedesId: planned.id, amount: '0.5', unit: 'mL', route: 'Synthetic route', lot: 'SYN-010',
+  }).expect(201)).body;
+  expect(await reminders(planned.id, 'pending_configuration')).toBe(0);
+  const next = await service.db.vetPreventionEvent.findFirstOrThrow({
+    where: { supersedesId: administration.id, source: 'scheduled' },
+  });
+  expect(await reminders(next.id, 'pending_configuration')).toBe(5);
+  const endpoint = root + '/prevention/' + administration.id + '/certificates';
+  const certificate = (await post(endpoint, clinic.cookie).send({ requestKey: randomUUID() }).expect(201)).body;
+  const verification = '/api/vet/certificates/' + certificate.verificationToken;
+  const response = await request(app.getHttpServer()).get(verification).expect(200);
+  expect(response.body).toEqual({
+    clinic: expect.any(String), serial: certificate.serial,
+    revision: 1, issuedAt: certificate.issuedAt, valid: true,
+  });
+  await post(root + '/prevention/certificates/' + certificate.id, clinic.cookie, 'patch')
+    .send({ reason: 'Synthetic revocation' }).expect(200);
+  await request(app.getHttpServer()).get(verification).expect(({ body }) => expect(body.valid).toBe(false));
+  await post(endpoint, clinic.cookie).send({ requestKey: randomUUID(), reason: 'Synthetic corrected certificate' })
+    .expect(201).expect(({ body }) => expect(body.revision).toBe(2));
+  const record = await get(root + '/records/animals/' + animal.id, clinic.cookie).expect(200);
+  await post(root + '/records/animals/' + animal.id + '/status', clinic.cookie, 'patch')
+    .send({ status: 'deceased', deathDate: today, version: record.body.version }).expect(200);
+  expect(await reminders(next.id, 'pending_configuration')).toBe(0);
+  await get(root + '/prevention', ordinary).expect(403);
+});

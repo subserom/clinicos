@@ -109,3 +109,13 @@
 @media (min-width: 1150px) {
   .vet-doctor-workbench { block-size: max(31rem, calc(100dvh - 12rem)); }
 }
+
+.vet-program + .vet-program { border-block-start: 1px solid var(--border); padding-block-start: var(--space-12); }
+.vet-prevention-summary { margin-block: var(--space-8); }
+.vet-certificate { padding: var(--space-16); }
+.vet-certificate dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-8); }
+.vet-certificate dt { font-weight: 700; }
+.vet-certificate dd { margin: 0; overflow-wrap: anywhere; }
+@media print {
+  .vet-certificate { background: white; color: black; }
+}

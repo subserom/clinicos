@@ -15,6 +15,7 @@ import { WorkbenchDialog } from '../clinic/workbench-orders';
 import { queueText, type VetLocale } from './booking-form';
 import { vetError } from './clinic-fields';
 import { VetIntercom, useVetPolling } from './queue';
+import { VetPreventionSummary } from './prevention';
 import {
   ageLabel,
   Avatar,
@@ -475,6 +476,12 @@ function AnimalSummary({
             {plan}
           </p>
         )}
+        <VetPreventionSummary
+          base={base}
+          href={hrefBase + '&view=vaccines&animalId=' + visit.animalId + '&visitId=' + visit.id}
+          animalId={visit.animalId}
+          locale={locale}
+        />
         {last && (
           <button className="ui-button secondary" onClick={() => history(visit.animalId)}>
             {t('history')}

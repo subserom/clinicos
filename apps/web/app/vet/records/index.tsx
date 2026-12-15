@@ -26,6 +26,7 @@ import {
   type Rows,
 } from './shared';
 import AnimalProfile from './profile';
+import { VetPreventionSummary } from '../prevention';
 import './records.css';
 
 type Modal =
@@ -47,12 +48,14 @@ export default function VetRecords({
   permissions,
   initial,
   appointmentsHref,
+  preventionHref,
 }: {
   base: string;
   locale: 'ar' | 'en';
   permissions: string[];
   initial?: Pick<Selection, 'kind' | 'id'>;
   appointmentsHref?: string;
+  preventionHref?: string;
 }) {
   const [tab, setTab] = useState<'owners' | 'animals'>('owners');
   const [q, setQuery] = useState('');
@@ -434,6 +437,10 @@ export default function VetRecords({
           add={() => setModal({ kind: 'animal', owner: owner.data })}
           open={(id) => open({ kind: 'animal', id })}
         />
+      )}
+      {selected?.kind === 'animal' && animal?.data && preventionHref && (
+        <VetPreventionSummary base={base.slice(0, -'/records'.length)} animalId={selected.id}
+          href={preventionHref + '&animalId=' + selected.id} locale={locale} />
       )}
       {selected?.kind === 'animal' && animal?.data && (
         <AnimalProfile
