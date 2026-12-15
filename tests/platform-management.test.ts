@@ -534,6 +534,36 @@ it('scopes VetOS by membership, branch grant and subscription while preserving a
     version: 1,
   });
   expect((await get(secondPath, vet.cookie).expect(200)).body.settings.clinicType).toBe('avian');
+  const templatesPath = initialPath + '/visit-templates';
+  const defaults = { version: 0, defaultAddons: [], customFields: [] };
+  await get(templatesPath, vet.cookie).expect(200, defaults);
+  const templateUpdate = {
+    ...defaults,
+    defaultAddons: ['dermatology'],
+    customFields: [{ id: 'vetCustom_' + suffix.replaceAll('-', ''), ar: 'ملاحظة', en: 'Note' }],
+  };
+  const competing = await Promise.all(
+    [templateUpdate, { ...templateUpdate, defaultAddons: ['reproduction'] }].map((body) =>
+      post(templatesPath, vet.cookie, 'patch').send(body),
+    ),
+  );
+  expect(competing.map((result) => result.status).sort()).toEqual([200, 409]);
+  const winner = competing.find((result) => result.status === 200)!.body;
+  const { version: changedVersion, ...winningConfiguration } = winner;
+  expect(changedVersion).toBe(1);
+  await post(templatesPath, vet.cookie, 'patch')
+    .send({ ...winningConfiguration, version: 0 })
+    .expect(200, winner);
+  await post(templatesPath, vet.cookie, 'patch')
+    .send({ ...defaults, version: 1 })
+    .expect(200, { ...defaults, version: 2 });
+  expect(await service.db.vetVisitTemplateRevision.count({
+    where: { organizationId: vet.id, branchId: initial.branchId },
+  })).toBe(2);
+  expect(await service.db.auditLog.count({
+    where: { organizationId: vet.id, branchId: initial.branchId, action: 'vet.visitTemplates.updated' },
+  })).toBe(2);
+  await get(secondPath + '/visit-templates', vet.cookie).expect(200, defaults);
   expect(
     await service.db.auditLog.count({
       where: { organizationId: vet.id, branchId: initial.branchId, action: 'vet.settings.updated' },
@@ -559,6 +589,8 @@ it('scopes VetOS by membership, branch grant and subscription while preserving a
   expect(clinics.body.map((site: { branchId: string }) => site.branchId)).toEqual([second.body.id]);
   await get(initialPath, shared.cookie).expect(403);
   await get(secondPath, shared.cookie).expect(200);
+  await get(secondPath + '/visit-templates', shared.cookie).expect(403);
+  await post(secondPath + '/visit-templates', shared.cookie, 'patch').send(defaults).expect(403);
   await post(secondPath + '/settings', shared.cookie, 'patch')
     .send(settings)
     .expect(403);
@@ -586,6 +618,8 @@ it('scopes VetOS by membership, branch grant and subscription while preserving a
     where: { organizationId: otherVet.body.id },
   });
   await get('vet/' + otherVet.body.id + '/branches/' + otherBranch.id, vet.cookie).expect(403);
+  await get('vet/' + otherVet.body.id + '/branches/' + otherBranch.id + '/visit-templates', vet.cookie)
+    .expect(403);
   await post(prefix + '/' + otherBranch.id + '/settings', vet.cookie, 'patch')
     .send(settings)
     .expect(404);

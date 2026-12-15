@@ -29,6 +29,7 @@ import { SystemIcon } from '../components/ui/system-icon';
 import { VetClinicFields, vetApi, vetError } from './clinic-fields';
 import VetTeam from './team';
 import VetRecords from './records';
+import VetTemplateSettingsPanel from './visit-template-settings';
 import VetQueue, { VetWaitingRoom } from './queue';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
@@ -275,6 +276,11 @@ export default function VetWorkspace({
               teamLink={canStaff ? clinicLink(selected, 'team') : undefined}
             />
             {canAdd && <BranchPanel organization={selected.organizationId} language={language} />}
+            <VetTemplateSettingsPanel
+              key={selected.branchId}
+              endpoint={`vet/${selected.organizationId}/branches/${selected.branchId}/visit-templates`}
+              language={language}
+            />
           </>
         )}
         {view === 'team' && (

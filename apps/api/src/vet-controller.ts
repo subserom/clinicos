@@ -23,6 +23,11 @@ import {
   type VetClinicOption,
   type VetClinicSettings,
 } from '../../../packages/contracts/src/vet';
+import {
+  defaultVetTemplateSettings,
+  vetTemplateSettingsSchema,
+  type VetTemplateSettings,
+} from '../../../packages/contracts/src/vet-visit-templates';
 import { subscriptionState } from '../../../packages/contracts/src/platform';
 import { authenticate, authorize } from './security';
 import { audit, ClinicService, parse } from './service';
@@ -37,6 +42,28 @@ function clinicSettings(
   if (!branch.vetProfile) throw new NotFoundException();
   const { branchId, organizationId, ...profile } = branch.vetProfile;
   return vetSettingsSchema.parse({ ...profile, name: branch.name, address: branch.address });
+}
+
+export async function templateSettings(
+  db: Prisma.TransactionClient,
+  organizationId: string,
+  branchId: string,
+): Promise<VetTemplateSettings> {
+  const profile = await db.vetClinicProfile.findFirst({
+    where: { organizationId, branchId, branch: { clinicActive: true } },
+    select: {
+      visitTemplateRevisions: {
+        orderBy: { version: 'desc' },
+        take: 1,
+        select: { version: true, configuration: true },
+      },
+    },
+  });
+  if (!profile) throw new NotFoundException();
+  const revision = profile.visitTemplateRevisions[0];
+  return revision
+    ? vetTemplateSettingsSchema.parse({ ...(revision.configuration as object), version: revision.version })
+    : defaultVetTemplateSettings;
 }
 
 @Controller('api/vet')
@@ -170,6 +197,48 @@ export class VetController {
       });
       await audit(tx, org, user.id, 'vet.settings.updated', branchId, { branchId });
       return clinicSettings(branch);
+    });
+  }
+
+  @Get(':org/branches/:branch/visit-templates') async getVisitTemplates(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Param('branch') branchId: string,
+  ): Promise<VetTemplateSettings> {
+    await this.scope(req, org, branchId, true);
+    return templateSettings(this.db, org, branchId);
+  }
+
+  @Patch(':org/branches/:branch/visit-templates') async saveVisitTemplates(
+    @Req() req: Request,
+    @Param('org') org: string,
+    @Param('branch') branchId: string,
+    @Body() body: unknown,
+  ): Promise<VetTemplateSettings> {
+    const { user } = await this.scope(req, org, branchId, true);
+    const { version, ...configuration } = parse(vetTemplateSettingsSchema, body);
+
+    return this.db.$transaction(async (tx) => {
+      const current = await templateSettings(tx, org, branchId);
+      const sameConfiguration =
+        current.defaultAddons.length === configuration.defaultAddons.length &&
+        current.defaultAddons.every((id) => configuration.defaultAddons.includes(id)) &&
+        current.customFields.length === configuration.customFields.length &&
+        current.customFields.every(({ id, ar, en }, index) => {
+          const field = configuration.customFields[index];
+          return field.id === id && field.ar === ar && field.en === en;
+        });
+      if (sameConfiguration && (current.version === version || current.version === version + 1))
+        return current;
+      if (current.version !== version) throw new ConflictException();
+
+      const saved = await tx.vetVisitTemplateRevision.createMany({
+        data: { organizationId: org, branchId, version: version + 1, configuration, createdBy: user.id },
+        skipDuplicates: true,
+      });
+      if (!saved.count) throw new ConflictException();
+      await audit(tx, org, user.id, 'vet.visitTemplates.updated', branchId, { branchId });
+      return { version: version + 1, ...configuration };
     });
   }
 

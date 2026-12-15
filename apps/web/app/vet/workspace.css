@@ -47,6 +47,25 @@
   align-items: center;
   gap: var(--space-8);
 }
+.vet-template-field {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: var(--space-8);
+}
+.vet-template-field input {
+  min-width: 0;
+  width: 100%;
+}
+.vet-template-preview {
+  margin-block-start: var(--space-16);
+}
+@media (max-width: 640px) {
+  .vet-template-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .vet-reception .reception-layout > * { min-width: 0; }
 .vet-reception .reception-list > .card-heading { flex-wrap: wrap; gap: var(--space-8); }
 .vet-reception .reception-scroll { max-block-size: 55vh; overflow: auto; }
