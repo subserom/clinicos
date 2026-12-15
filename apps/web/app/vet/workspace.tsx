@@ -39,6 +39,8 @@ import VetPrevention from './prevention';
 import VetStock from './stock';
 import VetSurgery from './surgery';
 import VetFarms from './farms';
+import VetFinance from './finance';
+import VetReports, { VetOverviewMetrics } from './reports';
 import { farmClinicTypes } from '../../../../packages/contracts/src/vet-farms';
 import { VetExamBell } from './exams';
 import '../clinic/clinic.css';
@@ -275,6 +277,7 @@ export default function VetWorkspace({
                 )}
               </div>
             </section>
+            <VetOverviewMetrics base={base} locale={language} canQueue={can('queue.manage')} canFinance={can('finance.manage')} />
           </>
         )}
         {view === 'settings' && (
@@ -316,6 +319,7 @@ export default function VetWorkspace({
               : navigationParams.ownerId && can('vet.owners.read')
                 ? { kind: 'owner', id: navigationParams.ownerId }
                 : undefined}
+            financeHref={can('finance.manage') ? clinicLink(selected, 'accounts') : undefined}
             appointmentsHref={can('queue.manage') ? clinicLink(selected, 'queue') : undefined}
             preventionHref={can('vet.animals.medical.read') ? clinicLink(selected, 'vaccines') : undefined}
             surgeryHref={can('vet.animals.medical.read') ? clinicLink(selected, 'surgeries') : undefined}
@@ -340,6 +344,9 @@ export default function VetWorkspace({
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
         {view === 'stock' && <VetStock base={base} locale={language} />}
+        {view === 'accounts' && <VetFinance base={base} locale={language} canDiscount={can('settings.manage')}
+          initialOwner={navigationParams.ownerId} initialAnimal={navigationParams.animalId} />}
+        {view === 'reports' && <VetReports base={base} locale={language} />}
         {view === 'farms' && <VetFarms base={base} locale={language} animalId={navigationParams.animalId}
           canWrite={can('vet.animals.medical.write')}/>}
         {view === 'surgeries' && <VetSurgery base={base} locale={language} animalId={navigationParams.animalId}
@@ -349,7 +356,7 @@ export default function VetWorkspace({
             visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')}
             canManage={can('settings.manage')} timezone={settings.timezone} />
         )}
-        {view !== 'animals' && view !== 'queue' && view !== 'work' && view !== 'vaccines' && view in t.empty && (
+        {view !== 'animals' && view !== 'queue' && view !== 'work' && view !== 'vaccines' && view !== 'reports' && view !== 'accounts' && view in t.empty && (
           <section className="ui-card">
             <p>{t.empty[view as keyof typeof t.empty]}</p>
           </section>

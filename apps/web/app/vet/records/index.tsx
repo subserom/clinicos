@@ -27,6 +27,7 @@ import {
 } from './shared';
 import AnimalProfile from './profile';
 import { VetPreventionSummary } from '../prevention';
+import { vetFinanceText } from '../../../../../packages/localization/src/vet-finance';
 import { vetFarmText } from '../../../../../packages/localization/src/vet-farms';
 import { vetSurgeryText } from '../../../../../packages/localization/src/vet-surgery';
 import './records.css';
@@ -53,6 +54,7 @@ export default function VetRecords({
   preventionHref,
   surgeryHref,
   farmsHref,
+  financeHref,
 }: {
   base: string;
   locale: 'ar' | 'en';
@@ -62,6 +64,7 @@ export default function VetRecords({
   preventionHref?: string;
   surgeryHref?: string;
   farmsHref?: string;
+  financeHref?: string;
 }) {
   const [tab, setTab] = useState<'owners' | 'animals'>('owners');
   const [q, setQuery] = useState('');
@@ -423,6 +426,10 @@ export default function VetRecords({
         </>
       )}
       {selected && !error && !owner?.data && !animal?.data && <p role="status">{t('loading')}</p>}
+      {selected && financeHref && (owner?.data || animal?.data) && (
+        <div className="actions"><Link className="ui-button secondary" href={financeHref + '&' +
+          new URLSearchParams({ [selected.kind + 'Id']: selected.id })}>{vetFinanceText(locale,'invoices')}</Link></div>
+      )}
       {selected && appointmentsHref && (owner?.data || animal?.data) && (
         <div className="actions">
           <Link className="ui-button secondary" href={appointmentsHref + '&' +

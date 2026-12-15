@@ -140,6 +140,9 @@ model VetClinicProfile {
   cages VetCage[]
   farmsEnabled Boolean?
   farms VetFarm[]
+  invoices VetInvoice[]
+  cashShifts VetCashShift[]
+  expenses VetExpense[]
   @@unique([organizationId, branchId])
 }
 model VetVisitTemplateRevision {
@@ -1262,6 +1265,7 @@ model AnimalOwner {
   surgeries VetSurgery[]
   admissions VetAdmission[]
   farms VetFarm[]
+  invoices VetInvoice[]
   animals Animal[]
   previous AnimalOwnershipHistory[] @relation("oldOwner")
   next AnimalOwnershipHistory[] @relation("newOwner")
@@ -1315,6 +1319,7 @@ model Animal {
   admissions VetAdmission[]
   herdMembership VetHerdMember?
   reproduction VetReproductionCase[]
+  invoiceLines VetInvoiceLine[]
   appointments VetAppointment[]
   ownership AnimalOwnershipHistory[]
   weights AnimalWeightRecord[]
@@ -1929,6 +1934,7 @@ model VetFarm {
   active Boolean @default(true)
   requestKey String @db.Uuid
   requestHash String
+  invoices VetInvoice[]
   herds VetHerd[]
   events VetFarmEvent[]
   @@unique([organizationId, branchId, id])
@@ -2039,4 +2045,162 @@ model VetReproductionEntry {
   createdAt DateTime @default(now())
   @@unique([organizationId, branchId, caseId, requestKey])
   @@index([organizationId, branchId, caseId, day])
+}
+
+model VetInvoice {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  farmId String? @db.Uuid
+  farm VetFarm? @relation(fields: [organizationId, branchId, farmId], references: [organizationId, branchId, id], onDelete: Restrict)
+  ownerName String
+  clinicName String
+  serial String
+  day String
+  status String @default("draft")
+  version Int @default(0)
+  subtotalIqd Int
+  discountIqd Int
+  totalIqd Int
+  paidIqd Int @default(0)
+  notes String
+  createdBy String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  createdAt DateTime @default(now())
+  lines VetInvoiceLine[]
+  ledger VetInvoiceEntry[]
+  events VetInvoiceEvent[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, serial])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, day, status])
+  @@index([organizationId, branchId, ownerId, day])
+}
+
+model VetInvoiceLine {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice VetInvoice @relation(fields: [organizationId, branchId, invoiceId], references: [organizationId, branchId, id], onDelete: Restrict)
+  animalId String? @db.Uuid
+  animal Animal? @relation(fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  animalName String?
+  sourceRef String?
+  reservedSource String?
+  category String
+  label String
+  sort Int
+  quantity Decimal @db.Decimal(14,4)
+  unitPriceIqd Int
+  discountIqd Int
+  lineTotalIqd Int
+  notes String
+  @@unique([organizationId, branchId, reservedSource], map: "vet_invoice_line_source_key")
+  @@index([organizationId, branchId, invoiceId, sort])
+  @@index([organizationId, branchId, animalId])
+}
+
+model VetInvoiceEntry {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice VetInvoice @relation(fields: [organizationId, branchId, invoiceId], references: [organizationId, branchId, id], onDelete: Restrict)
+  cashShiftId String @db.Uuid
+  cashShift VetCashShift @relation(fields: [organizationId, branchId, cashShiftId], references: [organizationId, branchId, id], onDelete: Restrict)
+  kind String
+  method String
+  amountIqd Int
+  day String
+  notes String
+  actorId String @db.Uuid
+  createdAt DateTime @default(now())
+  @@index([organizationId, branchId, invoiceId, createdAt])
+  @@index([organizationId, branchId, day, kind, method])
+}
+
+model VetInvoiceEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  invoiceId String @db.Uuid
+  invoice VetInvoice @relation(fields: [organizationId, branchId, invoiceId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  action String
+  reason String
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, invoiceId, requestKey], map: "vet_invoice_event_request_key")
+  @@unique([organizationId, branchId, invoiceId, version])
+}
+
+model VetExpense {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  cashShiftId String @db.Uuid
+  cashShift VetCashShift @relation(fields: [organizationId, branchId, cashShiftId], references: [organizationId, branchId, id], onDelete: Restrict)
+  title String
+  day String
+  category String
+  method String
+  amountIqd Int
+  notes String
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, day, category])
+}
+
+model VetCashShift {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  openingIqd Int
+  openedBy String @db.Uuid
+  openedAt DateTime @default(now())
+  closedAt DateTime?
+  closedBy String? @db.Uuid
+  expectedCashIqd BigInt?
+  actualCashIqd BigInt?
+  differenceIqd BigInt?
+  version Int @default(0)
+  requestKey String @db.Uuid
+  requestHash String
+  closing Json?
+  ledger VetInvoiceEntry[]
+  expenses VetExpense[]
+  corrections VetShiftCorrection[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, openedAt])
+}
+
+model VetShiftCorrection {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  shiftId String @db.Uuid
+  shift VetCashShift @relation(fields: [organizationId, branchId, shiftId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  actualCashIqd BigInt
+  expectedCashIqd BigInt
+  reason String
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, shiftId, requestKey])
+  @@unique([organizationId, branchId, shiftId, version])
 }

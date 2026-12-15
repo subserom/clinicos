@@ -1234,3 +1234,50 @@ it('moves counted herds atomically and records field production and offspring', 
   await get(root+'/farms/'+farm+'/events?action=production',clinic.cookie).expect(({body})=>expect(body.rows).toHaveLength(1));
   await get(root+'/farms',ordinary).expect(403);
 });
+
+it('settles veterinary invoices in IQD and reconciles shifts without billing a source twice', async () => {
+  const clinic=entities.VetOS;
+  const branch=(await get('vet/clinics',clinic.cookie).expect(200)).body[0].branchId;
+  const root='vet/'+clinic.id+'/branches/'+branch;
+  const farm=await service.db.vetFarm.findFirstOrThrow({where:{organizationId:clinic.id,branchId:branch,number:'SYN-1'}});
+  const visit=await service.db.vetFarmEvent.findFirstOrThrow({where:{farmId:farm.id,action:'visit'}});
+  const row={
+    requestKey:randomUUID(),ownerId:farm.ownerId,farmId:farm.id,day:today,
+    lines:[
+      {label:'Synthetic visit invoice',category:'field',quantity:'1',unitPriceIqd:40000,source:{kind:'farm_visit',id:visit.id}},
+      {label:'Synthetic fractional supplies',category:'supplies',quantity:'1.5',unitPriceIqd:101},
+    ],
+  };
+  const invoice=await post(root+'/invoices',clinic.cookie).send(row).expect(201);
+  expect(invoice.body.totalIqd).toBe(40152);
+  await post(root+'/invoices',clinic.cookie).send(row).expect(201).expect(({body})=>expect(body.id).toBe(invoice.body.id));
+  await post(root+'/invoices',clinic.cookie).send({...row,requestKey:randomUUID()}).expect(409);
+  const change=(data:Record<string,unknown>)=>post(root+'/invoices/'+invoice.body.id,clinic.cookie,'patch').send(data);
+  await change({requestKey:randomUUID(),version:0,action:'issue'}).expect(200);
+  await change({requestKey:randomUUID(),version:1,action:'pay',amountIqd:10000,method:'cash'}).expect(409);
+  const shift=(await post(root+'/cash-shifts',clinic.cookie).send({requestKey:randomUUID(),openingIqd:5000}).expect(201)).body;
+  const payment={requestKey:randomUUID(),version:1,action:'pay',amountIqd:10000,method:'cash'};
+  await change(payment).expect(200);
+  await change(payment).expect(200);
+  await change({requestKey:randomUUID(),version:2,action:'pay',amountIqd:40000,method:'card'}).expect(409);
+  await change({requestKey:randomUUID(),version:2,action:'pay',amountIqd:5000,method:'card'}).expect(200);
+  await change({requestKey:randomUUID(),version:3,action:'refund',amountIqd:2000,method:'cash',notes:'Synthetic refund'}).expect(200);
+  await post(root+'/expenses',clinic.cookie).send({
+    requestKey:randomUUID(),title:'Synthetic electricity expense',category:'electricity',method:'cash',amountIqd:1500,
+  }).expect(201);
+  const closing={requestKey:randomUUID(),version:0,actualCashIqd:11500};
+  const endpoint=root+'/cash-shifts/'+shift.id+'/close';
+  await post(endpoint,clinic.cookie).send(closing).expect(201).expect(({body})=>{
+    expect(body).toMatchObject({expectedCashIqd:'11500',actualCashIqd:'11500',differenceIqd:'0'});
+  });
+  await post(endpoint,clinic.cookie).send(closing).expect(201);
+  await post(root+'/cash-shifts/'+shift.id+'/correct',clinic.cookie).send({
+    requestKey:randomUUID(),version:1,actualCashIqd:11525,reason:'Synthetic closing recount',
+  }).expect(201).expect(({body})=>expect(body.differenceIqd).toBe('25'));
+  const reports=(await get(root+'/reports?from='+today+'&to='+today+'&compare=1',clinic.cookie).expect(200)).body;
+  expect(reports.branches.length).toBeGreaterThan(1);
+  expect(reports.branches.find((row:{branchId:string})=>row.branchId===branch).financial)
+    .toMatchObject({received:15000,refunded:2000,expenses:1500,netCash:11500});
+  await get(root+'/invoices/'+invoice.body.id,ordinary).expect(403);
+  await get(root+'/reports',ordinary).expect(403);
+});
