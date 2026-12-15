@@ -888,3 +888,89 @@ it('books VetOS batches atomically, serializes daily numbers and scopes receptio
   await post(otherRoot + '/appointments/' + first.id, clinic.cookie, 'patch')
     .send({ version: 3, action: 'cancel' }).expect(404);
 });
+
+it('opens parallel veterinary drafts, protects snapshots and completes a visit once', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  const baseBooking = { day: today, time: null, doctorId: null, visitType: 'initial' };
+  const booking = await post(root + '/appointments', clinic.cookie).send({
+    requestKey: randomUUID(),
+    owner: { fullName: 'Synthetic owner of clinical visits', phone: '07700003333' },
+    items: [
+      { kind: 'new', animal: { species: 'cat', animalName: 'Clinical kitten' }, details: baseBooking },
+      { kind: 'new', animal: { species: 'cattle', animalName: 'Clinical cow' }, details: { ...baseBooking, visitType: 'pregnancy' } },
+    ],
+  }).expect(201);
+  for (const { id } of booking.body.rows) await post(root + '/appointments/' + id, clinic.cookie, 'patch')
+    .send({ version: 0, action: 'arrive' }).expect(200);
+
+  const [a, b] = booking.body.rows;
+  const open = (id: string) => post(root + '/appointments/' + id + '/visit', clinic.cookie).send({}).expect(201);
+  const [first, replay, second] = await Promise.all([open(a.id), open(a.id), open(b.id)]);
+  expect(first.body.id).toBe(replay.body.id);
+  expect(first.body.id).not.toBe(second.body.id);
+  const cow = [first.body, second.body].find((row) => row.definition.species === 'cattle');
+  expect(cow.definition.addons).toContain('reproduction');
+  const editing = root + '/visits/' + first.body.id;
+  const answers = {
+    vet_complaint: 'Fictional symptom', vet_vomiting: 'unknown',
+    vet_weight: { value: 1200, unit: 'g' },
+    vet_followUpDate: addDays(today, 3),
+    vet_followUpReason: 'Synthetic follow-up',
+  };
+  const save = { version: 0, requestKey: randomUUID(), answers };
+  await post(editing, clinic.cookie, 'patch').send(save).expect(200, { version: 1 });
+  await post(editing, clinic.cookie, 'patch').send(save).expect(200, { version: 1 });
+  await post(editing, clinic.cookie, 'patch').send({ ...save, requestKey: randomUUID() }).expect(409);
+  const additional = await post(editing + '/addons', clinic.cookie, 'patch')
+    .send({ version: 1, addons: ['dermatology'] }).expect(200);
+  expect(additional.body.answers).toEqual(answers);
+  expect(additional.body.definition.addons).toContain('dermatology');
+  const command = { version: 2, requestKey: randomUUID() };
+  const finish = () => post(editing + '/complete', clinic.cookie).send(command).expect(201);
+  const [completed, completedRetry] = await Promise.all([finish(), finish()]);
+  expect(completed.body.weightRecordId).toBe(completedRetry.body.weightRecordId);
+  expect(await service.db.animalWeightRecord.count({ where: { animalId: first.body.animalId } })).toBe(1);
+  await get(root + '/appointments?entry=' + a.id, clinic.cookie).expect(({ body }) => {
+    expect(body.rows[0]).toMatchObject({ status: 'completed', followUpDay: answers.vet_followUpDate });
+  });
+  await get(editing, ordinary).expect(403);
+  const settings = await get(root + '/visit-templates', clinic.cookie).expect(200);
+  await post(root + '/visit-templates', clinic.cookie, 'patch')
+    .send({ ...settings.body, defaultAddons: ['prevention'] }).expect(200);
+  await get(editing, clinic.cookie).expect(({ body }) => {
+    expect(body.definition.settings.version).toBe(first.body.definition.settings.version);
+  });
+  await post(editing + '/corrections', clinic.cookie)
+    .send({ version: 3, requestKey: randomUUID(), reason: 'Synthetic correction', answers: { ...answers, vet_complaint: 'Corrected symptom' } })
+    .expect(201);
+  const revisions = (await get(editing + '/revisions', clinic.cookie).expect(200)).body;
+  expect(revisions.map((row: { answers: typeof answers }) => row.answers.vet_complaint))
+    .toEqual(['Corrected symptom', 'Fictional symptom']);
+
+  const role = await service.db.role.findUniqueOrThrow({
+    where: { organizationId_systemKey: { organizationId: clinic.id, systemKey: 'receptionist' } },
+  });
+  const receptionist = await service.db.user.create({ data: {
+    name: 'Synthetic veterinary receptionist', username: 'vet-receptionist-' + suffix,
+    passwordHash: await hashPassword('testpass'),
+  } });
+  await service.db.membership.create({ data: {
+    userId: receptionist.id, organizationId: clinic.id, roleId: role.id,
+    branches: { create: { branchId: branch } },
+  } });
+  const frontDesk = 'clinicos_session=' + (await service.newSession(receptionist.id));
+  await get(root + '/appointments', frontDesk).expect(200);
+  await get(editing, frontDesk).expect(403);
+  await get(root + '/work-queue', frontDesk).expect(403);
+  const doctorTab = randomUUID(), receptionTab = randomUUID();
+  await post(root + '/intercom', clinic.cookie).send({ type: 'sync', tab: doctorTab, ready: true }).expect(201);
+  await post(root + '/intercom', frontDesk).send({ type: 'sync', tab: receptionTab, ready: true }).expect(201);
+  const call = randomUUID();
+  await post(root + '/intercom', clinic.cookie).send({ type: 'start', tab: doctorTab, call }).expect(201)
+    .expect(({ body }) => expect(body.code).toBe('ok'));
+  await post(root + '/intercom', clinic.cookie).send({ type: 'stop', tab: doctorTab, call }).expect(201);
+  await post(root + '/intercom', frontDesk).send({ type: 'start', tab: receptionTab, call: randomUUID() }).expect(201)
+    .expect(({ body }) => expect(body.code).toBe('ok'));
+});

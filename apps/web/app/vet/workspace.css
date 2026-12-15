@@ -101,3 +101,11 @@
   border: 1px solid var(--line);
   border-radius: 0.75rem;
 }
+
+.vet-work-toolbar { justify-content: flex-end; }
+.vet-doctor-workbench .vet-queue-person { min-inline-size: 0; }
+.vet-queue-person small { display: block; overflow-wrap: anywhere; }
+.vet-doctor-workbench [data-emergency='true'] { border-inline-start: 3px solid var(--danger, #c84852); }
+@media (min-width: 1150px) {
+  .vet-doctor-workbench { block-size: max(31rem, calc(100dvh - 12rem)); }
+}

@@ -8,6 +8,7 @@ datasource db {
 }
 model User {
   vetAppointments VetAppointment[] @relation("assignedVet")
+  veterinaryVisits VetVisit[] @relation("vetVisitDoctor")
   id String @id @default(uuid()) @db.Uuid
   username String? @unique
   email String? @unique
@@ -1340,6 +1341,7 @@ model AnimalWeightRecord {
   measurementDate String
   recordedBy String @db.Uuid
   notes String
+  visit VetVisit?
   correctionOfId String? @unique @db.Uuid
   correctionOf AnimalWeightRecord? @relation("correction", fields: [organizationId, branchId, animalId, correctionOfId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
   correctedBy AnimalWeightRecord? @relation("correction")
@@ -1429,7 +1431,10 @@ model VetAppointment {
   status String @default("booked")
   version Int @default(0)
   calledAt DateTime?
+  visit VetVisit?
+  followUpDay String?
   events VetAppointmentEvent[]
+  @@unique([organizationId, branchId, id, animalId, ownerId])
   @@unique([organizationId, branchId, id])
   @@unique([organizationId, branchId, day, number])
   @@index([organizationId, branchId, day, status, number])
@@ -1450,4 +1455,48 @@ model VetAppointmentEvent {
   createdAt DateTime @default(now())
   snapshot Json
   @@unique([organizationId, branchId, appointmentId, version])
+}
+
+model VetVisit {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  appointmentId String @unique @db.Uuid
+  appointment VetAppointment @relation(fields: [organizationId, branchId, appointmentId, animalId, ownerId], references: [organizationId, branchId, id, animalId, ownerId], onDelete: Restrict)
+  animalId String @db.Uuid
+  ownerId String @db.Uuid
+  doctorId String @db.Uuid
+  doctor User @relation("vetVisitDoctor", fields: [doctorId], references: [id], onDelete: Restrict)
+  startedAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  completedAt DateTime?
+  version Int @default(0)
+  definition Json
+  answers Json @default("{}")
+  completionKey String? @db.Uuid
+  lastSaveKey String? @db.Uuid
+  weightRecordId String? @unique @db.Uuid
+  weightRecord AnimalWeightRecord? @relation(fields: [organizationId, branchId, animalId, weightRecordId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  revisions VetVisitRevision[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, appointmentId, animalId, ownerId])
+  @@unique([organizationId, branchId, animalId, weightRecordId])
+  @@index([organizationId, branchId, completedAt, id])
+  @@index([organizationId, branchId, animalId, completedAt])
+}
+
+model VetVisitRevision {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  visitId String @db.Uuid
+  visit VetVisit @relation(fields: [organizationId, branchId, visitId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  answers Json
+  reason String
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, visitId, version])
+  @@unique([organizationId, branchId, visitId, requestKey])
 }

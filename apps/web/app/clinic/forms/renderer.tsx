@@ -22,6 +22,9 @@ export function MedicalFormRenderer({
   clinicalActionsSeparate = false,
   growthHistory,
   tracking,
+  language = 'ar',
+  expandedGroups,
+  readOnlyFields,
 }: {
   definition: MedicalFormDefinition;
   values: MedicalValues;
@@ -31,6 +34,9 @@ export function MedicalFormRenderer({
   clinicalActionsSeparate?: boolean;
   tracking?: SpecialtyTracking;
   growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue;
+  language?: 'ar' | 'en';
+  expandedGroups?: ReadonlySet<string>;
+  readOnlyFields?: ReadonlySet<string>;
 }) {
   const prefix = useId();
   const groups: { heading?: Extract<MedicalField, { type: 'note' }>; fields: MedicalField[] }[] = [{ fields: [] }];
@@ -44,13 +50,13 @@ export function MedicalFormRenderer({
   const content = (fields: MedicalField[]) => fields.map((field) => (
     <div key={field.id}>
       {render(field, values[field.id], (value) => onChange({ ...values, [field.id]: value }),
-        disabled, attachments, prefix + '-' + field.id, growthHistory)}
+        disabled || !!readOnlyFields?.has(field.id), attachments, prefix + '-' + field.id, growthHistory, language)}
     </div>
   ));
   return (
     <div className="form" aria-label={definition.title}>
       {groups.map(({ heading, fields }) => heading ? (
-        <details key={heading.id}>
+        <details key={heading.id} open={expandedGroups?.has(heading.id)}>
           <summary>{heading.label}</summary>
           <div className="form">
             {heading.text && <p>{heading.text}</p>}
@@ -70,8 +76,10 @@ function render(
   attachments: Attachment[],
   id: string,
   growthHistory?: import('../../../../../packages/contracts/src/specialty-fields').GrowthValue,
+  language: 'ar' | 'en' = 'ar',
 ): React.ReactNode {
   const input = { id, 'aria-label': f.label, disabled };
+  const t = (ar: string, en: string) => language === 'ar' ? ar : en;
   const number = (v: string) => (v === '' ? null : Number(v));
   const label = (node: React.ReactNode) => (
     <label className="field" htmlFor={id}>
@@ -99,6 +107,7 @@ function render(
           onChange={change}
           attachments={attachments}
           history={growthHistory}
+          language={language}
         />
       );
     case 'note':
@@ -170,7 +179,7 @@ function render(
           value={String(value ?? '')}
           onChange={(e) => change(e.target.value || null)}
         >
-          <option value="">اختر</option>
+          <option value="">{t('اختر', 'Select')}</option>
           {f.options.map((o) => (
             <option key={o.value} value={o.value}>
               {o.label}
@@ -221,9 +230,9 @@ function render(
           </legend>
           <div className="clinic-form-grid">
             <label className="field">
-              <span>القيمة</span>
+              <span>{t('القيمة', 'Value')}</span>
               <input
-                aria-label={f.label + ' — القيمة'}
+                aria-label={f.label + ' — ' + t('القيمة', 'Value')}
                 type="number"
                 step="any"
                 min={f.min}
@@ -239,9 +248,9 @@ function render(
               />
             </label>
             <label className="field">
-              <span>الوحدة</span>
+              <span>{t('الوحدة', 'Unit')}</span>
               <select
-                aria-label={f.label + ' — الوحدة'}
+                aria-label={f.label + ' — ' + t('الوحدة', 'Unit')}
                 disabled={v?.value == null}
                 value={v?.unit || f.units[0]}
                 onChange={(e) => change({ ...v, unit: e.target.value })}
@@ -326,6 +335,8 @@ function render(
                       disabled,
                       attachments,
                       id + '-' + i + '-' + c.id,
+                      undefined,
+                      language,
                     )}
                   </div>
                 ))}
@@ -336,7 +347,7 @@ function render(
                   className="text-button"
                   onClick={() => change(rows.filter((_, n) => n !== i))}
                 >
-                  حذف الصف {i + 1}
+                  {t('حذف الصف', 'Remove row')} {i + 1}
                 </button>
               )}
             </section>
@@ -348,7 +359,7 @@ function render(
               disabled={rows.length >= f.maxRows}
               onClick={() => change([...rows, {}])}
             >
-              إضافة صف — {f.label}
+              {t('إضافة صف', 'Add row')} — {f.label}
             </button>
           )}
         </fieldset>

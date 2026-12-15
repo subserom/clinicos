@@ -31,13 +31,14 @@ import VetTeam from './team';
 import VetRecords from './records';
 import VetTemplateSettingsPanel from './visit-template-settings';
 import VetQueue, { VetWaitingRoom } from './queue';
+import VetWorkbench from './workbench';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
 import './workspace.css';
 
 const navigation = [
   { id: 'overview', Icon: Home, permission: 'workspace.view' },
-  { id: 'work', Icon: Monitor, permission: 'workspace.view' },
+  { id: 'work', Icon: Monitor, permission: 'vet.animals.medical.write' },
   { id: 'animals', Icon: PawPrint, permission: 'vet.animals.read' },
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
   { id: 'vaccines', Icon: Syringe, permission: 'workspace.view' },
@@ -318,7 +319,10 @@ export default function VetWorkspace({
             locale={language}
           />
         )}
-        {view !== 'animals' && view !== 'queue' && view in t.empty && (
+        {view === 'work' && (
+          <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
+        )}
+        {view !== 'animals' && view !== 'queue' && view !== 'work' && view in t.empty && (
           <section className="ui-card">
             <p>{t.empty[view as keyof typeof t.empty]}</p>
           </section>
