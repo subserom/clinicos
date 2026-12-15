@@ -1030,3 +1030,106 @@ it('records prevention, replaces reminder schedules and limits certificate verif
   expect(await reminders(next.id, 'pending_configuration')).toBe(0);
   await get(root + '/prevention', ordinary).expect(403);
 });
+
+it('tracks veterinary test results and approved prescriptions with stable revisions', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  const booking = await post(root + '/appointments', clinic.cookie).send({
+    requestKey: randomUUID(), owner: { fullName: 'Synthetic diagnostics owner', phone: '07700007777' },
+    items: [{
+      kind: 'new', animal: { species: 'cat', animalName: 'Synthetic diagnosis cat' },
+      details: { visitType: 'initial', day: today, time: null, doctorId: null },
+    }],
+  }).expect(201);
+  const appointment = booking.body.rows[0].id;
+  await post(root + '/appointments/' + appointment, clinic.cookie, 'patch')
+    .send({ version: 0, action: 'arrive' }).expect(200);
+  const visit = (await post(root + '/appointments/' + appointment + '/visit', clinic.cookie).send({}).expect(201)).body;
+  const order = { requestKey: randomUUID(), visitId: visit.id, tests: ['CBC', 'ALT'], sample: 'Synthetic sample' };
+  const asked = (await post(root + '/exams', clinic.cookie).send(order).expect(201)).body;
+  await post(root + '/exams', clinic.cookie).send(order).expect(201, asked);
+  await post(root + '/exams', clinic.cookie).send({ ...order, requestKey: randomUUID() }).expect(409);
+  const exams = (await get(root + '/visits/' + visit.id + '/exams', clinic.cookie).expect(200)).body;
+  const alt = exams.find((exam: { test: string }) => exam.test === 'ALT');
+  const path = root + '/exams/' + alt.id;
+  const result = { reportDay: today, report: 'Synthetic report',
+    measurements: [{ name: 'ALT', value: '4.25', unit: 'U/L', reference: 'Synthetic lab reference' }], attachments: [],
+  };
+  const receive = { action: 'receive', version: 0, requestKey: randomUUID(), result };
+  await post(path, clinic.cookie, 'patch').send({
+    ...receive, result: { ...result, attachments: [randomUUID()] },
+  }).expect(400);
+  await post(path, clinic.cookie, 'patch').send(receive).expect(200);
+  await post(path, clinic.cookie, 'patch').send(receive).expect(200);
+  await get(root + '/exam-notices', clinic.cookie).expect(({ body }) => {
+    expect(body.visitIds).toContain(visit.id);
+  });
+  await post(path, clinic.cookie, 'patch').send({ action: 'review', version: 1, requestKey: randomUUID() }).expect(200);
+  await get(root + '/exam-notices', clinic.cookie).expect(({ body }) => {
+    expect(body.visitIds).not.toContain(visit.id);
+  });
+  await get(root + '/visits/' + visit.id + '/exams', ordinary).expect(403);
+
+  const rx = root + '/visits/' + visit.id + '/prescription';
+  const prescribed = {
+    version: 0, requestKey: randomUUID(), instructions: 'Synthetic instructions for owner',
+    lines: [{ drug: 'Synthetic drug', dose: '0.5', doseUnit: 'mL', route: 'Synthetic route',
+      frequency: 'Synthetic frequency', duration: 'Synthetic duration', quantity: '2', quantityUnit: 'mL',
+      withdrawal: { lastGivenAt: today + 'T00:00:00Z', milk: null, eggs: null, meat: { duration: 0, unit: 'days', source: 'Synthetic reference' } },
+    }],
+  };
+  await post(rx, clinic.cookie, 'patch').send(prescribed).expect(200);
+  const approval = { version: 1, requestKey: randomUUID() };
+  await post(rx + '/approve', clinic.cookie).send(approval).expect(201);
+  await post(rx + '/approve', clinic.cookie).send(approval).expect(201);
+  const printed = (await get(rx, clinic.cookie).expect(200)).body;
+  expect(printed.revisions).toHaveLength(1);
+  expect(printed.revisions[0].snapshot.lines[0].withdrawalEnds).toEqual({ meat: today + 'T00:00:00.000Z' });
+  await post(rx, clinic.cookie, 'patch').send({ ...prescribed, version: 2, requestKey: randomUUID() }).expect(409);
+  await post(rx + '/correct', clinic.cookie)
+    .send({ version: 2, reason: 'Synthetic correction', requestKey: randomUUID() }).expect(201);
+  await get(rx, clinic.cookie).expect(({ body }) => {
+    expect(body.revisions).toHaveLength(1);
+    expect(body.status).toBe('draft');
+  });
+  await post(root + '/dose-calculation', clinic.cookie)
+    .send({ weight: '250', weightUnit: 'g', perKg: '8', doseUnit: 'mg', dosesPerDay: 2, inputBasis: 'perDay' })
+    .expect(201, { weightKg: '0.25', doseUnit: 'mg', perDose: '1', daily: '2' });
+});
+
+it('dispenses veterinary stock by expiry under concurrency and returns the same lots', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  const item = (await post(root + '/stock/items', clinic.cookie).send({
+    requestKey: randomUUID(), sku: 'SYN-STOCK', name: 'Synthetic stock product', category: 'vaccine', unit: 'mL',
+  }).expect(201)).body.id;
+  const move = (data: Record<string, unknown>) => post(root + '/stock/movements', clinic.cookie)
+    .send({ itemId: item, requestKey: randomUUID(), ...data });
+  for (const [lot, offset] of [['later', 60], ['earlier', 30]] as const) {
+    await move({ action: 'receive', lot, quantity: '3', expiry: addDays(today, offset), unitCostIqd: 100 }).expect(201);
+  }
+  const competing = await Promise.all([1, 2].map(() => move({ action: 'dispense', quantity: '4', reason: 'Synthetic dispense' })));
+  expect(competing.map((row) => row.status).sort()).toEqual([201, 409]);
+  const dispense = competing.find((row) => row.status === 201)!.body;
+  expect(dispense.allocations.map((row: { lot: { lot: string }; delta: string }) => [row.lot.lot, row.delta]))
+    .toEqual(expect.arrayContaining([['earlier', '-3'], ['later', '-1']]));
+  await move({ action: 'return', movementId: dispense.id, reason: 'Synthetic return' }).expect(201);
+  await move({ action: 'return', movementId: dispense.id, reason: 'Second return' }).expect(409);
+  await get(root + '/stock?q=SYN-STOCK', clinic.cookie).expect(({ body }) => expect(body.rows[0].available).toBe('6'));
+  const animal = (await post(root + '/records/animals', clinic.cookie).send({
+    requestKey: randomUUID(), owner: { fullName: 'Synthetic vaccine stock owner', phone: '07700009999' },
+    animal: { animalName: 'Synthetic stock cat', species: 'cat' },
+  }).expect(201)).body.id;
+  const prevention = {
+    requestKey: randomUUID(), animalId: animal, source: 'administered', kind: 'vaccine', day: today,
+    product: 'Synthetic stock product', stockItemId: item, amount: '1', unit: 'mL', lot: 'earlier', route: 'Synthetic route',
+  };
+  await post(root + '/prevention', clinic.cookie).send({ ...prevention, lot: 'unknown' }).expect(409);
+  expect(await service.db.vetPreventionEvent.count({ where: { animalId: animal } })).toBe(0);
+  await post(root + '/prevention', clinic.cookie).send(prevention).expect(201);
+  await post(root + '/prevention', clinic.cookie).send(prevention).expect(201);
+  await get(root + '/stock?q=SYN-STOCK', clinic.cookie).expect(({ body }) => expect(body.rows[0].available).toBe('5'));
+  await get(root + '/stock', ordinary).expect(403);
+});

@@ -25,6 +25,7 @@ export const vetPreventionRecord = z
     requestKey: z.uuid(),
     animalId: z.uuid(),
     visitId: z.uuid().optional(),
+    stockItemId: z.uuid().optional(),
     supersedesId: z.uuid().optional(),
     kind: z.enum(vetPreventiveKinds),
     source: z.enum(['scheduled', 'administered', 'external']),
@@ -64,6 +65,12 @@ export const vetPreventionRecord = z
         code: 'custom',
         path: ['source'],
         message: 'Administration requires quantity, route and valid expiry',
+      });
+    if (value.stockItemId && (value.source !== 'administered' || !value.lot))
+      ctx.addIssue({
+        code: 'custom',
+        path: ['stockItemId'],
+        message: 'Clinic stock requires confirmed administration and a lot',
       });
     if (value.supersedesId && value.source === 'external')
       ctx.addIssue({

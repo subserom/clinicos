@@ -16,6 +16,9 @@ import { queueText, type VetLocale } from './booking-form';
 import { vetError } from './clinic-fields';
 import { VetIntercom, useVetPolling } from './queue';
 import { VetPreventionSummary } from './prevention';
+import { VetExamDialog, type VetExamNoticeData } from './exams';
+import VetPrescriptionDialog from './prescription';
+import { vetDiagnosticsText } from '../../../../packages/localization/src/vet-diagnostics';
 import {
   ageLabel,
   Avatar,
@@ -45,6 +48,8 @@ export default function VetWorkbench({ base, hrefBase, locale, permissions, acto
   const t = (id: Parameters<typeof vetWorkLabel>[1]) => vetWorkLabel(locale, id);
   const [revision, refresh] = useVetPolling();
   const result = useData<Row[]>(base + '/work-queue', revision);
+  const notices = useData<VetExamNoticeData>(base + '/exam-notices', revision);
+  const [diagnostics, setDiagnostics] = useState<{ visitId: string; type: 'exams' | 'prescription' }>();
   const [drafts, setDrafts] = useState<Record<string, VetVisitDocument>>({});
   const [selected, setSelected] = useState('');
   const [opening, setOpening] = useState('');
@@ -150,6 +155,9 @@ export default function VetWorkbench({ base, hrefBase, locale, permissions, acto
                       disabled={!!opening}
                       onClick={() => activate(row)}
                     >
+                      {row.visit && notices?.data?.visitIds.includes(row.visit.id) && (
+                        <span className="workbench-unread-dot" role="img" aria-label={vetDiagnosticsText(locale, 'notices')} />
+                      )}
                       <span>
                         {numbers.format(row.number)} - {animalName}
                       </span>
@@ -195,11 +203,14 @@ export default function VetWorkbench({ base, hrefBase, locale, permissions, acto
                 visit={visit}
                 locale={locale}
                 history={openHistory}
+                diagnostics={(type) => setDiagnostics({ visitId: visit.id, type })}
               />
             </div>
           ))}
         </div>
       </div>
+      {diagnostics?.type === 'exams' && <VetExamDialog base={base} locale={locale} visitId={diagnostics.visitId} notify={refresh} close={() => setDiagnostics(undefined)} />}
+      {diagnostics?.type === 'prescription' && <VetPrescriptionDialog base={base} locale={locale} visitId={diagnostics.visitId} close={() => setDiagnostics(undefined)} />}
       {showHistory && (
         <VetVisitHistory
           base={base}
@@ -398,12 +409,14 @@ function AnimalSummary({
   visit,
   locale,
   history,
+  diagnostics,
 }: {
   base: string;
   hrefBase: string;
   visit: VetVisitDocument;
   locale: VetLocale;
   history: (animalId?: string) => void;
+  diagnostics: (type: 'exams' | 'prescription') => void;
 }) {
   const t = (id: Parameters<typeof vetWorkLabel>[1]) => vetWorkLabel(locale, id);
   const a = (id: string) => animalText(locale, id);
@@ -487,6 +500,10 @@ function AnimalSummary({
             {t('history')}
           </button>
         )}
+      </div>
+      <div className="actions">
+        <button className="ui-button secondary" onClick={() => diagnostics('exams')}>{vetDiagnosticsText(locale, 'exams')}</button>
+        <button className="ui-button secondary" onClick={() => diagnostics('prescription')}>{vetDiagnosticsText(locale, 'prescription')}</button>
       </div>
     </aside>
   );

@@ -6,6 +6,7 @@ import {
   type VetPreventionEvent,
 } from '../../../../packages/contracts/src/vet-prevention';
 import { species } from '../../../../packages/contracts/src/vet-animals';
+import { vetStockText } from '../../../../packages/localization/src/vet-stock';
 import { vetPreventionLabel } from '../../../../packages/localization/src/vet-prevention';
 import { animalText } from '../../../../packages/localization/src/vet-animals';
 import { WorkbenchDialog } from '../clinic/workbench-orders';
@@ -342,6 +343,9 @@ function PreventionDialog({
     existing ? 'administered' : 'scheduled',
   );
   const [selected, setSelected] = useState<Animal>();
+  const [stockId, setStockId] = useState('');
+  const stock = useData<{ id: string; name: string; unit: string }[]>(isRecord && source === 'administered' ? base + '/stock/options' : '');
+  const selectedStock = source === 'administered' ? stock?.data?.find((item) => item.id === stockId) : undefined;
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -376,6 +380,7 @@ function PreventionDialog({
         animalId: recordAnimal,
         visitId,
         supersedesId: existing?.id,
+        ...(selectedStock ? { stockItemId: selectedStock.id, product: selectedStock.name, unit: selectedStock.unit } : {}),
         ...(fields.doseNumber ? { doseNumber: Number(fields.doseNumber) } : {}),
       };
     } else if (modal.type === 'program') {
@@ -507,7 +512,15 @@ function PreventionDialog({
                     ))}
                   </select>
                 </label>
-                {field('product', { required: true, value: existing?.product })}
+                {source === 'administered' && !!stock?.data?.length && (
+                  <label className="field"><span>{vetStockText(locale, 'clinicStock')}</span>
+                    <select value={stockId} onChange={(e) => setStockId(e.target.value)}>
+                      <option value="">{vetStockText(locale, 'noClinicStock')}</option>
+                      {stock.data.map((item) => <option value={item.id} key={item.id}>{item.name} · {item.unit}</option>)}
+                    </select>
+                  </label>
+                )}
+                {!selectedStock && field('product', { required: true, value: existing?.product })}
                 {field('day', {
                   type: 'date',
                   required: true,
@@ -518,10 +531,10 @@ function PreventionDialog({
                 {source !== 'scheduled' && (
                   <>
                     {field('manufacturer')}
-                    {field('lot')}
+                    {field('lot', { required: !!selectedStock })}
                     {field('expiresOn', { type: 'date' })}
                     {field('amount', { required: source === 'administered', inputMode: 'decimal' })}
-                    {field('unit', { required: source === 'administered' })}
+                    {!selectedStock && field('unit', { required: source === 'administered' })}
                     {field('route', { required: source === 'administered' })}
                     {field('site')}
                     {field('doseNumber', { type: 'number', min: '1', max: '100' })}

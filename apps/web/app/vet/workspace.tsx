@@ -10,6 +10,7 @@ import {
   Menu,
   Monitor,
   PawPrint,
+  Package,
   Settings,
   Syringe,
   Wallet,
@@ -33,6 +34,8 @@ import VetTemplateSettingsPanel from './visit-template-settings';
 import VetQueue, { VetWaitingRoom } from './queue';
 import VetWorkbench from './workbench';
 import VetPrevention from './prevention';
+import VetStock from './stock';
+import { VetExamBell } from './exams';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
 import './workspace.css';
@@ -43,6 +46,7 @@ const navigation = [
   { id: 'animals', Icon: PawPrint, permission: 'vet.animals.read' },
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
   { id: 'vaccines', Icon: Syringe, permission: 'vet.animals.medical.read' },
+  { id: 'stock', Icon: Package, permission: 'finance.manage' },
   { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', Icon: BarChart3, permission: 'vet.reports.view' },
   { id: 'settings', Icon: Settings, permission: 'settings.manage' },
@@ -190,6 +194,7 @@ export default function VetWorkspace({
           <strong>{settings.name}</strong>
           <small>{settings.city}</small>
         </div>
+        {can('vet.animals.medical.write') && <VetExamBell base={base} locale={language} />}
       </WorkspaceHeading>
       <main className="special-main workspace-content">
         <header className="special-header workspace-section-heading">
@@ -324,6 +329,7 @@ export default function VetWorkspace({
         {view === 'work' && (
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
+        {view === 'stock' && <VetStock base={base} locale={language} />}
         {view === 'vaccines' && (
           <VetPrevention base={base} locale={language} animalId={navigationParams.animalId}
             visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')}

@@ -27,6 +27,7 @@ import {
 } from '../../../packages/contracts/src/vet-prevention';
 import { vetBranchScope, type VetBranchScope } from './vet-animals';
 import { audit, ClinicService, parse } from './service';
+import { dispenseVetStock } from './vet-stock';
 
 type Tx = Prisma.TransactionClient;
 type Event = Prisma.VetPreventionEventGetPayload<{ include: typeof eventInclude }>;
@@ -263,6 +264,13 @@ export class VetPreventionController {
         },
         include: eventInclude,
       });
+      if (details.stockItemId && details.amount) {
+        await dispenseVetStock(tx, s, {
+          itemId: details.stockItemId, quantity: details.amount, day, lot: details.lot,
+          product, unit: details.unit, requestHash,
+          requestKey, sourceKey: 'prevention:' + event.id, reason: 'vet.prevention.administered',
+        });
+      }
       if (source === 'scheduled') await putReminders(tx, s, event, today);
       if (source === 'administered' && details.nextDay && details.nextDay >= today) {
         const schedule = await tx.vetPreventionEvent.create({

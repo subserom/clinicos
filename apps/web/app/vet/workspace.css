@@ -119,3 +119,17 @@
 @media print {
   .vet-certificate { background: white; color: black; }
 }
+
+.vet-diagnostic-card { margin-block-start: var(--space-12); }
+.vet-exam-bell { position: relative; }
+.vet-exam-badge {
+  position: absolute;
+  inset-inline-end: -0.2rem;
+  inset-block-start: -0.2rem;
+  min-inline-size: 1rem;
+  padding-inline: .15rem;
+  color: white;
+  background: #b42f43;
+  border-radius: 1rem;
+  font-size: .68rem;
+}

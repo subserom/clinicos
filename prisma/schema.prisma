@@ -135,6 +135,7 @@ model VetClinicProfile {
   visitTemplateRevisions VetVisitTemplateRevision[]
   preventionEvents VetPreventionEvent[]
   preventionPrograms VetPreventionProgram[]
+  stockItems VetStockItem[]
   @@unique([organizationId, branchId])
 }
 model VetVisitTemplateRevision {
@@ -1482,6 +1483,8 @@ model VetVisit {
   lastSaveKey String? @db.Uuid
   weightRecordId String? @unique @db.Uuid
   weightRecord AnimalWeightRecord? @relation(fields: [organizationId, branchId, animalId, weightRecordId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  examBatches VetExamBatch[]
+  prescription VetPrescription?
   preventionEvents VetPreventionEvent[]
   @@unique([organizationId, branchId, animalId, id])
   revisions VetVisitRevision[]
@@ -1610,4 +1613,176 @@ model VetPreventionCertificate {
   reason String?
   @@unique([organizationId, branchId, eventId, revision], map: "vet_certificate_event_revision_key")
   @@unique([organizationId, branchId, eventId, requestKey], map: "vet_certificate_event_request_key")
+}
+
+model VetExamBatch {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  animalId String @db.Uuid
+  visitId String @db.Uuid
+  visit VetVisit @relation(fields: [organizationId, branchId, animalId, visitId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  doctorId String @db.Uuid
+  orderedBy String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  details Json
+  createdAt DateTime @default(now())
+  exams VetExam[]
+  @@unique([organizationId, branchId, id, animalId, visitId])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, visitId, createdAt])
+}
+
+model VetExam {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  animalId String @db.Uuid
+  visitId String @db.Uuid
+  batchId String @db.Uuid
+  batch VetExamBatch @relation(fields: [organizationId, branchId, batchId, animalId, visitId], references: [organizationId, branchId, id, animalId, visitId], onDelete: Restrict)
+  test String
+  normalizedTest String
+  status String @default("requested")
+  version Int @default(0)
+  result Json?
+  createdAt DateTime @default(now())
+  receivedAt DateTime?
+  receivedBy String? @db.Uuid
+  reviewedAt DateTime?
+  reviewedBy String? @db.Uuid
+  events VetExamEvent[]
+  @@unique([organizationId, branchId, id])
+  @@index([organizationId, branchId, visitId, status, createdAt])
+  @@index([organizationId, branchId, animalId, normalizedTest, receivedAt])
+}
+
+model VetExamEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  examId String @db.Uuid
+  exam VetExam @relation(fields: [organizationId, branchId, examId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  action String
+  snapshot Json
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, examId, version])
+  @@unique([organizationId, branchId, examId, requestKey])
+}
+
+model VetPrescription {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  animalId String @db.Uuid
+  visitId String @unique @db.Uuid
+  visit VetVisit @relation(fields: [organizationId, branchId, animalId, visitId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  version Int @default(0)
+  status String @default("draft")
+  draft Json
+  lastRequestKey String @db.Uuid
+  lastRequestHash String
+  correctionReason String?
+  updatedAt DateTime @updatedAt
+  revisions VetPrescriptionRevision[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, animalId, visitId])
+}
+
+model VetPrescriptionRevision {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  prescriptionId String @db.Uuid
+  prescription VetPrescription @relation(fields: [organizationId, branchId, prescriptionId], references: [organizationId, branchId, id], onDelete: Restrict)
+  version Int
+  doctorId String @db.Uuid
+  reason String?
+  snapshot Json
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, prescriptionId, version], map: "vet_prescription_revision_version_key")
+}
+
+model VetStockItem {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  sku String
+  barcode String?
+  name String
+  category String
+  unit String
+  supplier String
+  manufacturer String
+  storage String
+  refrigerated Boolean
+  reorderLevel Decimal @db.Decimal(16, 6)
+  saleIqd Int
+  requestKey String @db.Uuid
+  requestHash String
+  lots VetStockLot[]
+  movements VetStockMovement[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, sku])
+  @@unique([organizationId, branchId, barcode])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, name])
+}
+
+model VetStockLot {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  itemId String @db.Uuid
+  item VetStockItem @relation(fields: [organizationId, branchId, itemId], references: [organizationId, branchId, id], onDelete: Restrict)
+  lot String
+  manufactureDay String?
+  expiry String?
+  location String
+  onHand Decimal @db.Decimal(16, 6)
+  allocations VetStockAllocation[]
+  @@unique([organizationId, branchId, itemId, id])
+  @@unique([organizationId, branchId, itemId, lot])
+  @@index([organizationId, branchId, itemId, expiry])
+}
+
+model VetStockMovement {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  itemId String @db.Uuid
+  item VetStockItem @relation(fields: [organizationId, branchId, itemId], references: [organizationId, branchId, id], onDelete: Restrict)
+  action String
+  sourceKey String?
+  actorId String @db.Uuid
+  requestKey String @db.Uuid
+  requestHash String
+  reason String
+  createdAt DateTime @default(now())
+  unitCostIqd Int?
+  returnOfId String?
+  allocations VetStockAllocation[]
+  @@unique([organizationId, branchId, itemId, id])
+  @@unique([organizationId, branchId, requestKey])
+  @@unique([organizationId, branchId, sourceKey])
+  @@unique([organizationId, branchId, returnOfId])
+  @@index([organizationId, branchId, itemId, createdAt])
+}
+
+model VetStockAllocation {
+  movementId String @db.Uuid
+  lotId String @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  itemId String @db.Uuid
+  movement VetStockMovement @relation(fields: [organizationId, branchId, itemId, movementId], references: [organizationId, branchId, itemId, id], onDelete: Restrict)
+  lot VetStockLot @relation(fields: [organizationId, branchId, itemId, lotId], references: [organizationId, branchId, itemId, id], onDelete: Restrict)
+  delta Decimal @db.Decimal(16, 6)
+  @@id([movementId, lotId])
 }
