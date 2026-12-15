@@ -13,15 +13,18 @@
   flex-wrap: wrap;
   gap: var(--space-8);
 }
-.clinic-shell .clinic-intercom :is(.intercom-talk, .intercom-enable) {
+:is(.clinic-shell, .vet-workspace) .clinic-intercom :is(.intercom-talk, .intercom-enable) {
   flex-shrink: 0;
   gap: var(--space-8);
   min-height: 34px;
   padding: 6px var(--space-12);
   font-size: var(--type-caption);
 }
+.vet-workspace .clinic-intercom :is(.intercom-talk, .intercom-enable) {
+  line-height: 1.4;
+}
 @media (max-width: 1149px) {
-  .clinic-shell .clinic-intercom :is(.intercom-talk, .intercom-enable) {
+  :is(.clinic-shell, .vet-workspace) .clinic-intercom :is(.intercom-talk, .intercom-enable) {
     min-height: 40px;
   }
 }
@@ -37,7 +40,7 @@
 .intercom-status:empty {
   display: none;
 }
-.clinic-shell .clinic-intercom .intercom-talk.transmitting {
+:is(.clinic-shell, .vet-workspace) .clinic-intercom .intercom-talk.transmitting {
   background: #157f81;
   border-color: #53bfb9;
   color: #fff;
