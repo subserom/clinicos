@@ -6,6 +6,7 @@ import {
   ArrowRight,
   BarChart3,
   CalendarDays,
+  ClipboardPlus,
   Home,
   Menu,
   Monitor,
@@ -35,6 +36,7 @@ import VetQueue, { VetWaitingRoom } from './queue';
 import VetWorkbench from './workbench';
 import VetPrevention from './prevention';
 import VetStock from './stock';
+import VetSurgery from './surgery';
 import { VetExamBell } from './exams';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
@@ -46,6 +48,7 @@ const navigation = [
   { id: 'animals', Icon: PawPrint, permission: 'vet.animals.read' },
   { id: 'queue', Icon: CalendarDays, permission: 'queue.manage' },
   { id: 'vaccines', Icon: Syringe, permission: 'vet.animals.medical.read' },
+  { id: 'surgeries', Icon: ClipboardPlus, permission: 'vet.animals.medical.read' },
   { id: 'stock', Icon: Package, permission: 'finance.manage' },
   { id: 'accounts', Icon: Wallet, permission: 'finance.manage' },
   { id: 'reports', Icon: BarChart3, permission: 'vet.reports.view' },
@@ -310,6 +313,7 @@ export default function VetWorkspace({
                 : undefined}
             appointmentsHref={can('queue.manage') ? clinicLink(selected, 'queue') : undefined}
             preventionHref={can('vet.animals.medical.read') ? clinicLink(selected, 'vaccines') : undefined}
+            surgeryHref={can('vet.animals.medical.read') ? clinicLink(selected, 'surgeries') : undefined}
             locale={language}
             permissions={clinic.permissions}
           />
@@ -330,6 +334,8 @@ export default function VetWorkspace({
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
         {view === 'stock' && <VetStock base={base} locale={language} />}
+        {view === 'surgeries' && <VetSurgery base={base} locale={language} animalId={navigationParams.animalId}
+          visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')} canManage={can('settings.manage')} />}
         {view === 'vaccines' && (
           <VetPrevention base={base} locale={language} animalId={navigationParams.animalId}
             visitId={navigationParams.visitId} canWrite={can('vet.animals.medical.write')}

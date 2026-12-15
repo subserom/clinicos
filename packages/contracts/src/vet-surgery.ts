@@ -1,0 +1,183 @@
+import { z } from 'zod';
+
+const text = (max = 160) => z.string().trim().max(max).default('');
+const required = z.string().trim().min(1).max(500);
+const stamp = z.iso.datetime({ offset: true });
+const requestKey = z.uuid();
+const version = z.number().int().nonnegative();
+const iqd = z.number().int().min(0).max(1_000_000_000);
+export const vetSurgeryStates = [
+  'proposed',
+  'scheduled',
+  'preparation',
+  'ready',
+  'operating',
+  'recovery',
+  'completed',
+  'postponed',
+  'cancelled',
+] as const;
+export const vetSurgeryCreate = z.strictObject({
+  requestKey,
+  animalId: z.uuid(),
+  visitId: z.uuid().optional(),
+  operation: required,
+  room: required,
+  startsAt: stamp,
+  minutes: z.number().int().min(1).max(1440),
+  priority: z.enum(['routine', 'urgent', 'emergency']),
+  estimatedIqd: iqd,
+  site: text(),
+  side: text(),
+  team: text(500),
+  reason: required,
+  notes: text(2000),
+});
+const initial = { version, requestKey };
+export const vetSurgeryChange = z.discriminatedUnion('action', [
+  z.strictObject({
+    ...initial,
+    action: z.literal('transition'),
+    status: z.enum(vetSurgeryStates),
+    reason: text(500),
+    startsAt: stamp.optional(),
+    minutes: z.number().int().min(1).max(1440).optional(),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('consent'),
+    signer: required,
+    signedAt: stamp,
+    risks: required,
+    alternatives: required,
+    estimatedIqd: iqd,
+    signatureAttachment: z.uuid().optional(),
+    notes: text(2000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('assessment'),
+    history: required,
+    weight: text(),
+    findings: required,
+    risks: required,
+    medications: text(1000),
+    reactions: text(1000),
+    lastFoodAt: stamp.optional(),
+    lastWaterAt: stamp.optional(),
+    exams: text(1000),
+    decision: required,
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('anesthesia'),
+    kind: required,
+    practitioner: required,
+    startsAt: stamp,
+    endsAt: stamp.optional(),
+    plan: required,
+    medications: text(4000),
+    fluids: text(1000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('observation'),
+    observedAt: stamp,
+    pulse: z.number().positive().optional(),
+    respiration: z.number().positive().optional(),
+    oxygen: z.number().min(0).max(100).optional(),
+    pressure: text(),
+    temperature: z.number().positive().optional(),
+    etco2: z.number().positive().optional(),
+    actions: text(1000),
+    notes: text(2000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('report'),
+    start: stamp,
+    end: stamp,
+    preDiagnosis: required,
+    finalDiagnosis: required,
+    findings: required,
+    materials: text(1000),
+    implants: text(1000),
+    sutures: text(1000),
+    samples: text(1000),
+    complications: text(1000),
+    report: required,
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('recovery'),
+    consciousness: required,
+    pain: text(),
+    wound: text(1000),
+    complications: text(1000),
+    treatment: text(1000),
+    instructions: required,
+    followUp: text(1000),
+    disposition: z.enum(['discharge', 'admission', 'referral']),
+  }),
+]);
+export const vetCageStates = ['available', 'cleaning', 'maintenance', 'isolation'] as const;
+export const vetCageCreate = z.strictObject({
+  number: required,
+  kind: required,
+  size: required,
+  location: required,
+  suitableFor: text(500),
+  priceIqd: iqd,
+});
+export const vetCageChange = z.strictObject({
+  version,
+  state: z.enum(vetCageStates),
+  reason: required,
+});
+export const vetAdmissionCreate = z.strictObject({
+  requestKey,
+  animalId: z.uuid(),
+  cageId: z.uuid(),
+  startsAt: stamp,
+  expectedEnd: stamp,
+  reason: required,
+  instructions: text(1000),
+});
+export const vetAdmissionChange = z.discriminatedUnion('action', [
+  z.strictObject({ ...initial, action: z.literal('admit') }),
+  z.strictObject({ ...initial, action: z.literal('cancel'), reason: required }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('task'),
+    title: required,
+    dueAt: stamp,
+    category: z.enum(['medication', 'care', 'measurement', 'feeding']),
+    notes: text(1000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('done'),
+    taskId: z.uuid(),
+    doneAt: stamp,
+    notes: text(1000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('round'),
+    observedAt: stamp,
+    water: text(),
+    food: text(),
+    fluids: text(),
+    elimination: text(),
+    activity: text(),
+    wound: text(),
+    measurements: text(),
+    notes: text(1000),
+  }),
+  z.strictObject({
+    ...initial,
+    action: z.literal('discharge'),
+    report: required,
+    followUp: text(1000),
+  }),
+]);

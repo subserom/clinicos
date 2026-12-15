@@ -27,6 +27,7 @@ import {
 } from './shared';
 import AnimalProfile from './profile';
 import { VetPreventionSummary } from '../prevention';
+import { vetSurgeryText } from '../../../../../packages/localization/src/vet-surgery';
 import './records.css';
 
 type Modal =
@@ -49,6 +50,7 @@ export default function VetRecords({
   initial,
   appointmentsHref,
   preventionHref,
+  surgeryHref,
 }: {
   base: string;
   locale: 'ar' | 'en';
@@ -56,6 +58,7 @@ export default function VetRecords({
   initial?: Pick<Selection, 'kind' | 'id'>;
   appointmentsHref?: string;
   preventionHref?: string;
+  surgeryHref?: string;
 }) {
   const [tab, setTab] = useState<'owners' | 'animals'>('owners');
   const [q, setQuery] = useState('');
@@ -437,6 +440,11 @@ export default function VetRecords({
           add={() => setModal({ kind: 'animal', owner: owner.data })}
           open={(id) => open({ kind: 'animal', id })}
         />
+      )}
+      {selected?.kind === 'animal' && animal?.data && surgeryHref && (
+        <Link className="ui-button secondary" href={surgeryHref + '&animalId=' + selected.id}>
+          {vetSurgeryText(locale,'surgeries')}
+        </Link>
       )}
       {selected?.kind === 'animal' && animal?.data && preventionHref && (
         <VetPreventionSummary base={base.slice(0, -'/records'.length)} animalId={selected.id}

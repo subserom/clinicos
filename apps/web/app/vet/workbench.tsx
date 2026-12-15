@@ -18,6 +18,7 @@ import { VetIntercom, useVetPolling } from './queue';
 import { VetPreventionSummary } from './prevention';
 import { VetExamDialog, type VetExamNoticeData } from './exams';
 import VetPrescriptionDialog from './prescription';
+import { vetSurgeryText } from '../../../../packages/localization/src/vet-surgery';
 import { vetDiagnosticsText } from '../../../../packages/localization/src/vet-diagnostics';
 import {
   ageLabel,
@@ -502,6 +503,8 @@ function AnimalSummary({
         )}
       </div>
       <div className="actions">
+        <a className="ui-button secondary" href={hrefBase+'&view=surgeries&animalId='+visit.animalId+'&visitId='+visit.id}
+          target="_blank" rel="noopener noreferrer">{vetSurgeryText(locale,'surgeries')}</a>
         <button className="ui-button secondary" onClick={() => diagnostics('exams')}>{vetDiagnosticsText(locale, 'exams')}</button>
         <button className="ui-button secondary" onClick={() => diagnostics('prescription')}>{vetDiagnosticsText(locale, 'prescription')}</button>
       </div>

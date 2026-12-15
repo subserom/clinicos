@@ -1133,3 +1133,56 @@ it('dispenses veterinary stock by expiry under concurrency and returns the same 
   await get(root + '/stock?q=SYN-STOCK', clinic.cookie).expect(({ body }) => expect(body.rows[0].available).toBe('5'));
   await get(root + '/stock', ordinary).expect(403);
 });
+
+it('keeps veterinary surgical rooms and cages exclusive and records discharge once', async () => {
+  const clinic = entities.VetOS;
+  const branch = (await get('vet/clinics', clinic.cookie).expect(200)).body[0].branchId;
+  const root = 'vet/' + clinic.id + '/branches/' + branch;
+  async function createAnimal(name: string, phone: string) {
+    return (await post(root + '/records/animals', clinic.cookie).send({
+      requestKey: randomUUID(), owner: { fullName: name + ' owner', phone },
+      animal: { species: 'cat', animalName: name },
+    }).expect(201)).body.id;
+  }
+  const first = await createAnimal('Synthetic surgical animal', '07701551111');
+  const second = await createAnimal('Synthetic second surgical animal', '07701551112');
+  const now = Date.now();
+  const ts = (minutes: number) => new Date(now + minutes * 60000).toISOString();
+  const create = (animalId: string) => post(root + '/surgeries', clinic.cookie).send({
+    requestKey: randomUUID(), animalId, operation: 'Synthetic procedure', room: 'Room A',
+    startsAt: ts(60), minutes: 50, priority: 'routine', estimatedIqd: 50000, reason: 'Test reason',
+  }).expect(201);
+  const [caseOne, caseTwo] = await Promise.all([create(first),create(second)]);
+  const surgery = (id: string, version: number, data: Record<string,unknown>) =>
+    post(root + '/surgeries/' + id, clinic.cookie, 'patch').send({ version, requestKey: randomUUID(), ...data });
+  const compete = await Promise.all([caseOne,caseTwo].map((row) =>
+    surgery(row.body.id,0,{ action:'transition',status:'scheduled' })));
+  expect(compete.map(({status})=>status).sort()).toEqual([200,409]);
+  const open = compete.find(({status})=>status===200)!.body.id;
+  await surgery(open,1,{action:'transition',status:'preparation'}).expect(200);
+  await surgery(open,2,{action:'transition',status:'ready'}).expect(409);
+  await surgery(open,2,{action:'consent',signer:'Synthetic signer',signedAt:ts(-1),risks:'Synthetic risks',alternatives:'Synthetic alternatives',estimatedIqd:50000}).expect(200);
+  await surgery(open,3,{action:'assessment',history:'Synthetic history',findings:'Synthetic findings',risks:'Synthetic assessment',decision:'Synthetic decision'}).expect(200);
+  await surgery(open,4,{action:'transition',status:'ready'}).expect(200);
+
+  const cage = (await post(root + '/cages', clinic.cookie).send({
+    number:'SYN-1',kind:'Synthetic cage',size:'Medium',location:'Test wing',priceIqd:15000,
+  }).expect(201)).body.id;
+  const hold = (animalId: string) => post(root + '/admissions', clinic.cookie).send({
+    requestKey: randomUUID(), animalId, cageId:cage, startsAt:ts(-2), expectedEnd:ts(90), reason:'Synthetic admission',
+  });
+  const reserve = await Promise.all([hold(first),hold(second)]);
+  expect(reserve.map(({status})=>status).sort()).toEqual([201,409]);
+  const admission = reserve.find(({status})=>status===201)!.body.id;
+  const care = (data: Record<string,unknown>)=>post(root + '/admissions/' + admission,clinic.cookie,'patch').send(data);
+  await care({requestKey:randomUUID(),version:0,action:'admit'}).expect(200);
+  await care({requestKey:randomUUID(),version:1,action:'task',title:'Synthetic scheduled care',dueAt:ts(10),category:'care'}).expect(200);
+  const details = (await get(root+'/admissions/'+admission,clinic.cookie).expect(200)).body;
+  const taskId=details.events.find((event:{action:string})=>event.action==='task').id;
+  await care({requestKey:randomUUID(),version:2,action:'done',taskId,doneAt:ts(0)}).expect(200);
+  const discharge={requestKey:randomUUID(),version:3,action:'discharge',report:'Synthetic discharge'};
+  await care(discharge).expect(200).expect(({body})=>expect(body.finalIqd).toBe(15000));
+  await care(discharge).expect(200).expect(({body})=>expect(body.dischargedAt).not.toBeNull());
+  await get(root + '/cages',clinic.cookie).expect(({body})=>expect(body.find((row:{id:string})=>row.id===cage).state).toBe('cleaning'));
+  await get(root + '/surgeries/'+open,ordinary).expect(403);
+});

@@ -136,6 +136,8 @@ model VetClinicProfile {
   preventionEvents VetPreventionEvent[]
   preventionPrograms VetPreventionProgram[]
   stockItems VetStockItem[]
+  surgeries VetSurgery[]
+  cages VetCage[]
   @@unique([organizationId, branchId])
 }
 model VetVisitTemplateRevision {
@@ -1255,6 +1257,8 @@ model AnimalOwner {
   requestHash String?
   appointments VetAppointment[]
   preventionEvents VetPreventionEvent[]
+  surgeries VetSurgery[]
+  admissions VetAdmission[]
   animals Animal[]
   previous AnimalOwnershipHistory[] @relation("oldOwner")
   next AnimalOwnershipHistory[] @relation("newOwner")
@@ -1304,6 +1308,8 @@ model Animal {
   profileImage AnimalAttachment? @relation("avatar", fields: [organizationId, branchId, id, profileImageId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
   medical Json @default("{}")
   preventionEvents VetPreventionEvent[]
+  surgeries VetSurgery[]
+  admissions VetAdmission[]
   appointments VetAppointment[]
   ownership AnimalOwnershipHistory[]
   weights AnimalWeightRecord[]
@@ -1483,6 +1489,7 @@ model VetVisit {
   lastSaveKey String? @db.Uuid
   weightRecordId String? @unique @db.Uuid
   weightRecord AnimalWeightRecord? @relation(fields: [organizationId, branchId, animalId, weightRecordId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  surgeries VetSurgery[]
   examBatches VetExamBatch[]
   prescription VetPrescription?
   preventionEvents VetPreventionEvent[]
@@ -1785,4 +1792,117 @@ model VetStockAllocation {
   lot VetStockLot @relation(fields: [organizationId, branchId, itemId, lotId], references: [organizationId, branchId, itemId, id], onDelete: Restrict)
   delta Decimal @db.Decimal(16, 6)
   @@id([movementId, lotId])
+}
+
+model VetSurgery {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  animalId String @db.Uuid
+  animal Animal @relation(fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  visitId String? @db.Uuid
+  visit VetVisit? @relation(fields: [organizationId, branchId, animalId, visitId], references: [organizationId, branchId, animalId, id], onDelete: Restrict)
+  operation String
+  room String
+  roomKey String
+  startsAt DateTime
+  endsAt DateTime
+  priority String
+  estimatedIqd Int
+  status String @default("proposed")
+  version Int @default(0)
+  requestKey String @db.Uuid
+  requestHash String
+  details Json
+  createdBy String @db.Uuid
+  createdAt DateTime @default(now())
+  events VetSurgeryEvent[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, roomKey, status, startsAt, endsAt])
+  @@index([organizationId, branchId, animalId, startsAt])
+}
+
+model VetSurgeryEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  surgeryId String @db.Uuid
+  surgery VetSurgery @relation(fields: [organizationId, branchId, surgeryId], references: [organizationId, branchId, id], onDelete: Restrict)
+  action String
+  version Int
+  requestKey String @db.Uuid
+  requestHash String
+  data Json
+  actorId String @db.Uuid
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, surgeryId, requestKey])
+  @@unique([organizationId, branchId, surgeryId, version])
+}
+
+model VetCage {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  profile VetClinicProfile @relation(fields: [organizationId, branchId], references: [organizationId, branchId], onDelete: Restrict)
+  number String
+  kind String
+  size String
+  location String
+  suitableFor String
+  priceIqd Int
+  state String @default("available")
+  version Int @default(0)
+  admissions VetAdmission[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, number])
+}
+
+model VetAdmission {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  animalId String @db.Uuid
+  animal Animal @relation(fields: [organizationId, branchId, animalId], references: [organizationId, branchId, id], onDelete: Restrict)
+  ownerId String @db.Uuid
+  owner AnimalOwner @relation(fields: [organizationId, branchId, ownerId], references: [organizationId, branchId, id], onDelete: Restrict)
+  cageId String @db.Uuid
+  cage VetCage @relation(fields: [organizationId, branchId, cageId], references: [organizationId, branchId, id], onDelete: Restrict)
+  doctorId String @db.Uuid
+  startsAt DateTime
+  expectedEnd DateTime
+  dischargedAt DateTime?
+  status String @default("reserved")
+  version Int @default(0)
+  requestKey String @db.Uuid
+  requestHash String
+  dailyIqd Int
+  finalIqd Int?
+  reason String
+  instructions String
+  events VetAdmissionEvent[]
+  @@unique([organizationId, branchId, id])
+  @@unique([organizationId, branchId, requestKey])
+  @@index([organizationId, branchId, cageId, startsAt, expectedEnd])
+  @@index([organizationId, branchId, animalId, startsAt])
+}
+
+model VetAdmissionEvent {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  admissionId String @db.Uuid
+  admission VetAdmission @relation(fields: [organizationId, branchId, admissionId], references: [organizationId, branchId, id], onDelete: Restrict)
+  action String
+  version Int
+  requestKey String @db.Uuid
+  requestHash String
+  data Json
+  actorId String @db.Uuid
+  createdAt DateTime @default(now())
+  @@unique([organizationId, branchId, admissionId, requestKey])
+  @@unique([organizationId, branchId, admissionId, version])
 }
