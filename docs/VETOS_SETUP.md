@@ -2,17 +2,21 @@
 
 ## GitHub Codespaces
 
-حدّث الفرع من نسخة عمل نظيفة، ثم ولّد Prisma وطبّق الترحيلات على قاعدة البيئة المحددة في إعدادات Codespaces.
+حدّث الفرع من نسخة عمل نظيفة. إذا كانت قاعدة هذا الـCodespace تعمل عبر Docker Compose الخاص بالمستودع، احتفظ بملف `.env` الحالي وشغّل خدمة PostgreSQL قبل تطبيق الترحيلات.
 
 ```bash
 git fetch origin feat/vetos-foundation
 git switch feat/vetos-foundation
 git pull --ff-only origin feat/vetos-foundation
 npm ci
+docker compose up -d --wait db
 npm run db:generate
-npm run db:migrate
-npm run dev
+npm run db:migrate && npm run dev
 ```
+
+إذا كانت `DATABASE_URL` تشير إلى خادم PostgreSQL مُدار خارج Compose، شغّل الخادم المحدد في الرابط وتجاوز أمر Compose. في Codespace جديد مخصص للتجربة، يشغّل `npm run demo:setup` قاعدة محلية اصطناعية ويطبّق الترحيلات.
+
+إذا ظهر `ECONNREFUSED 127.0.0.1:5432`، أوقف `npm run dev` وافحص خدمة القاعدة باستخدام `docker compose ps -a db` و`docker compose logs --tail=50 db` عند استخدام Compose. بعد بدء التطبيق، يفحص `curl -fsS http://127.0.0.1:4000/api/health` اتصال الـAPI بالقاعدة.
 
 تبدأ البوابة من المنفذ 3000 والمسار `/`. استخدم عنوان المعاينة الخاص بـ Codespaces وانتقل إلى بطاقة VetOS. ينشئ مسؤول المنصة جهة بيطرية من `/owner` ويحدد فترة وصول وحساب مسؤول. يستطيع المسؤول إنشاء الفروع وتعيين المنح من الإعدادات. تبقى قاعدة PostgreSQL وخدمة API على اتصالاتهما الخاصة.
 
