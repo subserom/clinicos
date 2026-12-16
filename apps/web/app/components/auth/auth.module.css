@@ -102,26 +102,6 @@
   overflow: hidden;
   align-self: stretch;
 }
-.illustration h2 {
-  position: absolute;
-  inset-inline: 20px;
-  top: 18.5%;
-  text-align: center;
-  font-size: clamp(30px, 2.85vw, 49px);
-  font-weight: 500;
-  line-height: 1.8;
-  letter-spacing: -1px;
-  margin: 0;
-  color: var(--green);
-}
-.tickets {
-  position: absolute;
-  inset-inline-start: 3%;
-  bottom: 2%;
-  height: 66%;
-  width: 94%;
-  overflow: visible;
-}
 .intro {
   text-align: center;
 }
@@ -465,15 +445,16 @@
 
 .entryModes {
   display: flex;
-  gap: 8px;
-  margin-bottom: clamp(8px, 1.5vh, 18px);
+  gap: var(--space-8);
+  margin-block-start: clamp(var(--space-8), 1.5vh, var(--space-16));
   padding: 5px;
   border: 1px solid var(--border);
   border-radius: 18px;
   background: var(--surface);
 }
 .entryModes button {
-  flex: 1;
+  flex: 1 1 0;
+  min-inline-size: 0;
   border-radius: 13px;
   padding: clamp(4px, 0.9vh, 9px) 7px;
   background: transparent;
@@ -505,14 +486,29 @@
     align-self: center;
   }
 }
-.artwork {
-  position: absolute;
-  left: 2%;
-  width: 96%;
-  height: 65%;
-  bottom: 3%;
-  overflow: visible;
-  filter: drop-shadow(0 18px 18px rgb(20 70 70 / 14%));
+@media (min-width: 761px) {
+  .illustration {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: var(--space-12);
+    padding: clamp(14px, 4vh, 42px) clamp(16px, 3vw, 42px) var(--space-16);
+  }
+  .illustration h2 {
+    margin: 0;
+    text-align: center;
+    color: var(--green);
+    font-size: clamp(var(--type-h2), 2.55vw, var(--type-h1));
+    font-weight: 700;
+    line-height: 1.5;
+    letter-spacing: normal;
+  }
+  .sceneArtwork {
+    position: relative;
+    min-height: 0;
+  }
+  .sceneArtwork img {
+    object-fit: contain;
+  }
 }
 
 @media (max-width: 760px) {
@@ -526,7 +522,7 @@
     padding-block-start: 0;
   }
   .entryModes {
-    margin-block-end: 10px;
+    margin-block-start: var(--space-12);
   }
   .entryModes button {
     padding-block: 6px;
