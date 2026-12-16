@@ -2,7 +2,7 @@ import { SystemIcon } from '../ui/system-icon';
 import Image, { type StaticImageData } from 'next/image';
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
+import type { LoginSystem } from '../systems/login-catalog';
 import { cairo } from './font';
 import styles from './auth.module.css';
 import clinicScene from './clinic-scene.webp';
@@ -38,8 +38,6 @@ export default function AuthShell({
   footer?: ReactNode;
   system?: LoginSystem;
 }) {
-  const content = loginCatalog[system][locale];
-  const scene = signInScenes[system];
   return (
     <div className={`${styles.shell} ${cairo.variable}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
       <header className={styles.header}>
@@ -53,12 +51,9 @@ export default function AuthShell({
       </header>
       <main className={styles.layout}>
         <section className={styles.panel}>{children}</section>
-        <aside className={styles.illustration} aria-label={content.headline}>
-          <h2>{content.headline}</h2>
-          <div className={styles.sceneArtwork}>
-            <Image src={scene} alt="" fill unoptimized />
-          </div>
-        </aside>
+        <div className={styles.illustration} aria-hidden="true">
+          <Image src={signInScenes[system]} alt="" fill unoptimized />
+        </div>
       </main>
       {footer && <footer className={styles.footer}>{footer}</footer>}
     </div>

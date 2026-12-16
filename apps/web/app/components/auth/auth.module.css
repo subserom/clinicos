@@ -95,12 +95,13 @@
   min-width: 0;
   min-height: 250px;
   max-height: 800px;
-  background:
-    radial-gradient(ellipse at 40% 62%, var(--surface) 10%, transparent 58%),
-    linear-gradient(130deg, var(--surface), var(--surface) 65%, var(--surface));
+  background: var(--surface);
   border-radius: var(--radius-lg);
   overflow: hidden;
   align-self: stretch;
+}
+.illustration img {
+  object-fit: cover;
 }
 .intro {
   text-align: center;
@@ -486,31 +487,6 @@
     align-self: center;
   }
 }
-@media (min-width: 761px) {
-  .illustration {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: var(--space-12);
-    padding: clamp(14px, 4vh, 42px) clamp(16px, 3vw, 42px) var(--space-16);
-  }
-  .illustration h2 {
-    margin: 0;
-    text-align: center;
-    color: var(--green);
-    font-size: clamp(var(--type-h2), 2.55vw, var(--type-h1));
-    font-weight: 700;
-    line-height: 1.5;
-    letter-spacing: normal;
-  }
-  .sceneArtwork {
-    position: relative;
-    min-height: 0;
-  }
-  .sceneArtwork img {
-    object-fit: contain;
-  }
-}
-
 @media (max-width: 760px) {
   .shell {
     padding-block-start: 12px;
