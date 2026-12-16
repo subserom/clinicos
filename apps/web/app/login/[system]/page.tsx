@@ -30,7 +30,7 @@ export default async function Page({
       system={system}
       specialty={specialty}
       canonical
-      invitation={system === 'VetOS' && query.invite === '1'}
+      invitation={(system === 'VetOS' || system === 'PharmaOS') && query.invite === '1'}
     />
   );
 }

@@ -37,6 +37,13 @@ type Props = {
 };
 const stock = (p: SpecialistProduct) =>
   p.batches.filter((b) => b.expiresOn >= baghdadDay()).reduce((v, b) => v + b.quantity, 0);
+const stockFilters = [
+  ['all', 'الكل'],
+  ['expired', 'منتهي الصلاحية'],
+  ['expiry', 'صلاحية قريبة'],
+  ['low', 'مخزون منخفض'],
+] as const;
+type StockFilter = (typeof stockFilters)[number][0];
 const productFields: Field[] = [
   { name: 'name', label: 'الاسم التجاري' },
   { name: 'scientificName', label: 'الاسم العلمي', required: false },
@@ -55,7 +62,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
   const [salesSearch, setSalesSearch] = useState(''),
     [stockSearch, setStockSearch] = useState(''),
     [customerSearch, setCustomerSearch] = useState(''),
-    [filter, setFilter] = useState('all'),
+    [filter, setFilter] = useState<StockFilter>('all'),
     [tab, setTab] = useState('invoices'),
     [modal, setModal] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
@@ -81,6 +88,11 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           l.quantity,
       0,
     );
+  const isLow = (p: SpecialistProduct) => stock(p) <= p.lowThreshold;
+  const isNearExpiry = (p: SpecialistProduct) =>
+    p.batches.some((b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near);
+  const isExpired = (p: SpecialistProduct) =>
+    p.batches.some((b) => b.quantity > 0 && b.expiresOn < today);
   const search = view === 'sales' ? salesSearch : stockSearch;
   const filtered = products.filter(
     (p) =>
@@ -90,10 +102,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         .includes(search.toLowerCase()) &&
       (view === 'sales' ||
         filter === 'all' ||
-        (filter === 'low' && stock(p) <= p.lowThreshold) ||
-        (filter === 'expiry' &&
-          p.batches.some((b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near)) ||
-        (filter === 'expired' && p.batches.some((b) => b.quantity > 0 && b.expiresOn < today))),
+        (filter === 'low' && p.active !== false && isLow(p)) ||
+        (filter === 'expiry' && isNearExpiry(p)) ||
+        (filter === 'expired' && isExpired(p))),
   );
   const add = (p: SpecialistProduct) =>
     setCart((old) =>
@@ -135,6 +146,16 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       }}
     />
   );
+  const activeProducts = products.filter((p) => p.active !== false);
+  const lowProducts = activeProducts.filter(isLow);
+  const nearExpiryProducts = products.filter(isNearExpiry);
+  const expiredProducts = products.filter(isExpired);
+  const canViewInventory = can('pharmacy.manage') || can('pharmacy.sell');
+  const openInventory = (next: StockFilter) => {
+    setStockSearch('');
+    setFilter(next);
+    go('inventory');
+  };
   return (
     <>
       {view === 'overview' && (
@@ -157,20 +178,20 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 ),
               },
               { label: 'فواتير اليوم', value: sales.filter((i) => i.day === today).length },
-              {
-                label: 'أصناف قاربت النفاد',
-                value: products.filter((p) => stock(p) <= p.lowThreshold).length,
-                warning: true,
-              },
-              {
-                label: 'صلاحية قريبة خلال ٩٠ يوماً',
-                value: products.filter((p) =>
-                  p.batches.some(
-                    (b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near,
-                  ),
-                ).length,
-                warning: true,
-              },
+              ...(canViewInventory
+                ? [
+                    {
+                      label: 'أصناف قاربت النفاد',
+                      value: lowProducts.length,
+                      warning: lowProducts.length > 0,
+                    },
+                    {
+                      label: 'صلاحية قريبة خلال ٩٠ يوماً',
+                      value: nearExpiryProducts.length,
+                      warning: nearExpiryProducts.length > 0,
+                    },
+                  ]
+                : []),
             ]}
           />
           <div className="special-columns">
@@ -199,33 +220,49 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 })}
               </div>
             </section>
-            <section className="ui-card">
-              <h2>
-                <AlertTriangle size={21} />
-                تنبيهات المخزون
-              </h2>
-              {products
-                .filter(
-                  (p) =>
-                    stock(p) <= p.lowThreshold ||
-                    p.batches.some((b) => b.quantity && b.expiresOn <= near),
-                )
-                .slice(0, 5)
-                .map((p) => (
-                  <div className="special-list-row" key={p.id}>
-                    <b>{p.name}</b>
-                    <span>
-                      {number(stock(p))} {p.unit} صالحة
-                    </span>
-                  </div>
-                ))}
-              {!products.length && (
-                <Empty>أضف الأصناف وسجّل أول فاتورة شراء لتظهر تنبيهات المخزون.</Empty>
-              )}
-              <button className="ui-button secondary" onClick={() => go('inventory')}>
-                عرض المخزون
-              </button>
-            </section>
+            {canViewInventory && (
+              <section className="ui-card control-stack">
+                <h2>
+                  <AlertTriangle size={21} />
+                  متابعة المخزون
+                </h2>
+                <div className="actions compact">
+                  {(
+                    [
+                      ['expired', 'أصناف بتشغيلات منتهية', expiredProducts],
+                      ['expiry', 'أصناف قريبة الصلاحية', nearExpiryProducts],
+                      ['low', 'أصناف بمخزون منخفض', lowProducts],
+                    ] as const
+                  ).map(
+                    ([value, label, rows]) =>
+                      rows.length > 0 && (
+                        <button
+                          type="button"
+                          key={value}
+                          className="ui-button secondary"
+                          onClick={() => openInventory(value)}
+                        >
+                          {label} ({number(rows.length)})
+                        </button>
+                      ),
+                  )}
+                </div>
+                {lowProducts.length + nearExpiryProducts.length + expiredProducts.length === 0 && (
+                  <p>
+                    {products.length
+                      ? 'لا توجد أصناف تحتاج متابعة حالياً.'
+                      : 'أضف صنفًا لبدء متابعة المخزون.'}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="ui-button secondary"
+                  onClick={() => openInventory('all')}
+                >
+                  عرض المخزون
+                </button>
+              </section>
+            )}
           </div>
           <section className="ui-card">
             <h2>آخر عمليات البيع</h2>
@@ -468,11 +505,18 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
               />
               <label>
                 حالة المخزون
-                <select value={filter} onChange={(e) => setFilter(e.target.value)}>
-                  <option value="all">الكل</option>
-                  <option value="low">مخزون منخفض</option>
-                  <option value="expiry">صلاحية قريبة</option>
-                  <option value="expired">منتهي الصلاحية</option>
+                <select
+                  value={filter}
+                  onChange={(e) => {
+                    const selected = stockFilters.find(([value]) => value === e.target.value);
+                    if (selected) setFilter(selected[0]);
+                  }}
+                >
+                  {stockFilters.map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
                 </select>
               </label>
             </div>

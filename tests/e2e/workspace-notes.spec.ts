@@ -188,7 +188,9 @@ for (const existing of [false, true]) {
       // Here verify that the invited member's real settings never offer the owner download control.
       await guest.goto(baseURL + '/systems/PharmaOS?view=settings');
       await expect(guest.locator('.special-shell')).toBeVisible();
-      await expect(guest.getByRole('heading', { name: 'بيانات الجهة', exact: true })).toBeVisible();
+      await expect(
+        guest.getByRole('heading', { name: 'بيانات الصيدلية', exact: true }),
+      ).toBeVisible();
       await expect(
         guest.getByRole('button', { name: 'تنزيل ملف البيانات', exact: true }),
       ).toHaveCount(0);

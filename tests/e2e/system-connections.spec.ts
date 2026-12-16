@@ -23,7 +23,8 @@ async function clinicNav(page: Page, label: string) {
   await page.locator('.clinic-sidebar').getByRole('button', { name: label, exact: true }).click();
 }
 async function pairUI(source: Page, target: Page) {
-  await target.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true }).click();
+  const targetTab = target.url().includes('/PharmaOS') ? 'الفريق والدعوات' : 'الربط مع الأنظمة';
+  await target.getByRole('tab', { name: targetTab, exact: true }).click();
   await target.getByRole('button', { name: 'إنشاء رمز ربط مؤقت', exact: true }).click();
   const field = target.getByRole('textbox', { name: 'رمز الربط المؤقت', exact: true });
   await expect(field).toHaveValue(/^[a-f0-9]{64}$/);

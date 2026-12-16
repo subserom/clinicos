@@ -7,7 +7,7 @@ import { setTheme } from './theme-helper';
 const systems = [
   ['ClinicOS', '/clinic', 'إعدادات العيادة', 'العيادة والدوام', 'الفريق والدعوات'],
   ['ClinicOS+', '/complex', 'إعدادات المجمع', 'بيانات المجمع', 'الغرف والدوام'],
-  ['PharmaOS', '/systems/PharmaOS', 'إعدادات الصيدلية', 'بيانات الجهة', 'الربط مع الأنظمة'],
+  ['PharmaOS', '/systems/PharmaOS', 'إعدادات الصيدلية', 'بيانات الصيدلية', 'الفريق والدعوات'],
   [
     'LabOS',
     '/systems/LabOS?specialty=pathology',

@@ -31,6 +31,7 @@ import PasswordChange from '../components/ui/password-change';
 import SettingsTabs from '../components/ui/settings-tabs';
 import Pharmacy from './components/pharmacy';
 import PharmacySettings from './components/pharmacy-ops/settings';
+import PharmacyTeam from './components/pharmacy-ops/team';
 import PharmacyAlerts from './components/pharmacy-ops/alerts';
 import { NotificationBell } from '../clinic/notifications';
 import Laboratory from './components/laboratory';
@@ -427,6 +428,9 @@ function WorkspaceSettings({
     [error, setError] = useState(''),
     [success, setSuccess] = useState('');
   const workspace = identity.workspaces.find((w) => w.id === data.organization.id);
+  const pharmacy = workspace?.system === 'PharmaOS';
+  const detailsLabel = pharmacy ? 'بيانات الصيدلية' : 'بيانات الجهة';
+  const canManageOrganization = can('settings.manage') && (!pharmacy || workspace.organizationWide);
   const branchApi = useCallback(
     <T,>(path: string, body?: unknown, method?: string): Promise<T> =>
       api(base + '/' + path, body, method),
@@ -438,11 +442,11 @@ function WorkspaceSettings({
       tabs={[
         {
           id: 'organization',
-          label: 'بيانات الجهة',
+          label: detailsLabel,
           content: (
             <div className="control-stack">
               <section className="ui-card">
-                <h2>بيانات الجهة</h2>
+                <h2>{detailsLabel}</h2>
                 <form
                   className="ui-form"
                   onSubmit={async (e) => {
@@ -463,7 +467,7 @@ function WorkspaceSettings({
                         'PATCH',
                       );
                       await refresh();
-                      setSuccess('تم حفظ بيانات الجهة.');
+                      setSuccess(pharmacy ? 'تم حفظ بيانات الصيدلية.' : 'تم حفظ بيانات الجهة.');
                     } catch (e) {
                       setError((e as Error).message);
                     } finally {
@@ -472,7 +476,7 @@ function WorkspaceSettings({
                   }}
                 >
                   <label>
-                    اسم الجهة
+                    {pharmacy ? 'اسم الصيدلية' : 'اسم الجهة'}
                     <input
                       dir="auto"
                       name="name"
@@ -480,13 +484,19 @@ function WorkspaceSettings({
                       minLength={2}
                       maxLength={120}
                       required
-                      disabled={!can('settings.manage') || busy}
+                      disabled={!canManageOrganization || busy}
                     />
                   </label>
                   <label>
                     الموقع
                     <input value={data.branch.name} readOnly />
                   </label>
+                  {pharmacy && data.branch.address && (
+                    <label>
+                      عنوان الموقع
+                      <input dir="auto" value={data.branch.address} readOnly />
+                    </label>
+                  )}
                   <label>
                     المحافظة
                     <input value={data.organization.governorate || 'غير محددة'} readOnly />
@@ -503,7 +513,7 @@ function WorkspaceSettings({
                     التوقيت
                     <input value="بغداد — Asia/Baghdad" readOnly />
                   </label>
-                  {can('settings.manage') && (
+                  {canManageOrganization && (
                     <button className="ui-button" disabled={busy}>
                       حفظ التغييرات
                     </button>
@@ -542,48 +552,66 @@ function WorkspaceSettings({
         },
         {
           id: 'permissions',
-          label: 'الفريق والصلاحيات',
+          label: pharmacy ? 'الفريق والدعوات' : 'الفريق والصلاحيات',
           content: (
-            <section className="ui-card">
-              <h2>صلاحيات حسابك</h2>
-              <p>
-                {identity.user.name} · {identity.user.username}
-              </p>
-              <div className="special-permissions">
-                {data.owner ? (
-                  <span className="special-badge">مالك الجهة — جميع صلاحيات مساحته</span>
-                ) : (
-                  data.permissions.map((p) => (
-                    <span className="special-badge" key={p}>
-                      {permissionLabels[p] || p}
-                    </span>
-                  ))
-                )}
-              </div>
-              {!!data.specialties.length && (
-                <>
-                  <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
-                  <div className="special-permissions">
-                    {data.specialties.map((s) => (
-                      <span className="special-badge" key={s}>
-                        {labLabels[s as keyof typeof labLabels]}
-                      </span>
-                    ))}
-                  </div>
-                </>
+            <div className="control-stack">
+              {pharmacy && workspace.organizationWide && can('staff.manage') && (
+                <PharmacyTeam
+                  workspace={workspace}
+                  branch={data.branch.id}
+                  username={identity.user.username}
+                />
               )}
-              {can('staff.manage') && (
-                <a className="ui-button secondary" href="/workspace">
-                  إدارة الفريق والدعوات
-                </a>
-              )}
-              {system === 'LabOS' && (
-                <p className="special-notice">
-                  تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية
-                  مستقلة عن إدخال النتائج.
+              <section className="ui-card">
+                <h2>صلاحيات حسابك</h2>
+                <p>
+                  {identity.user.name} · {identity.user.username}
                 </p>
+                <div className="special-permissions">
+                  {data.owner ? (
+                    <span className="special-badge">
+                      {pharmacy ? 'مالك الصيدلية' : 'مالك الجهة — جميع صلاحيات مساحته'}
+                    </span>
+                  ) : (
+                    data.permissions.map((p) => (
+                      <span className="special-badge" key={p}>
+                        {permissionLabels[p] || p}
+                      </span>
+                    ))
+                  )}
+                </div>
+                {!!data.specialties.length && (
+                  <>
+                    <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
+                    <div className="special-permissions">
+                      {data.specialties.map((s) => (
+                        <span className="special-badge" key={s}>
+                          {labLabels[s as keyof typeof labLabels]}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {!pharmacy && can('staff.manage') && (
+                  <a className="ui-button secondary" href="/workspace">
+                    إدارة الفريق والدعوات
+                  </a>
+                )}
+                {system === 'LabOS' && (
+                  <p className="special-notice">
+                    تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية
+                    مستقلة عن إدخال النتائج.
+                  </p>
+                )}
+              </section>
+              {pharmacy && data.owner && (
+                <ConnectionSettings
+                  org={data.organization.id}
+                  branch={data.branch.id}
+                  mode="pharmacy"
+                />
               )}
-            </section>
+            </div>
           ),
         },
         ...(system === 'LabOS' && specialty && can('settings.manage')
@@ -595,7 +623,7 @@ function WorkspaceSettings({
               },
             ]
           : []),
-        ...(data.owner
+        ...(data.owner && !pharmacy
           ? [
               {
                 id: 'connections',
@@ -609,6 +637,10 @@ function WorkspaceSettings({
                   />
                 ),
               },
+            ]
+          : []),
+        ...(data.owner
+          ? [
               {
                 id: 'export',
                 label: system === 'PharmaOS' ? 'إدارة البيانات' : 'تصدير البيانات',
@@ -659,7 +691,11 @@ function WorkspaceSettings({
               )
             ) : null,
         },
-        { id: 'security', label: 'حسابي والأمان', content: <PasswordChange /> },
+        {
+          id: 'security',
+          label: pharmacy ? 'الحساب والأمان' : 'حسابي والأمان',
+          content: <PasswordChange />,
+        },
       ]}
     />
   );

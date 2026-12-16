@@ -53,11 +53,12 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto('/systems/PharmaOS?view=inventory');
-  await page
-    .locator('select')
-    .filter({ has: page.locator('option[value=low]') })
-    .selectOption('low');
+  await page.goto('/systems/PharmaOS');
+  await page.getByRole('button', { name: /أصناف بمخزون منخفض/ }).click();
+  await expect(page.getByRole('combobox', { name: 'حالة المخزون', exact: true })).toHaveValue(
+    'low',
+  );
+  await expect(page.getByRole('row', { name: /دواء غير متوفر للاختبار/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /دواء متاح للاختبار/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'فتح قائمة النظام', exact: true }).click();
   await page.getByRole('navigation').getByRole('button', { name: 'البيع', exact: true }).click();
@@ -86,6 +87,66 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   await page.getByRole('button', { name: 'استعادة', exact: true }).click();
   await page.getByRole('button', { name: 'النشطة', exact: true }).click();
   await expect(page.getByText(/مخزون منخفض · دواء غير متوفر للاختبار/)).toBeVisible();
+});
+
+test('PharmaOS manages branch invitations and clinic links from the same settings tab', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  const {
+    workspaces: [workspace],
+  } = await (await page.request.get('/api/auth/me')).json();
+  const staff = 'pharma-staff-' + crypto.randomUUID();
+  await page.goto('/systems/PharmaOS?view=settings');
+  await expect(page.getByRole('tab', { name: 'بيانات الصيدلية', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'الربط مع الأنظمة', exact: true })).toHaveCount(0);
+  await page.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
+  const panel = page.getByRole('tabpanel', { name: 'الفريق والدعوات', exact: true });
+  await expect(panel.getByRole('table', { name: 'أعضاء فريق الصيدلية' })).toContainText(
+    'مالك الصيدلية',
+  );
+  await expect(panel.getByRole('region', { name: 'ربط الأنظمة' })).toBeVisible();
+  await panel.getByLabel('اسم المستخدم المدعو', { exact: true }).fill(staff);
+  await panel
+    .getByRole('combobox', { name: 'دور العضو', exact: true })
+    .selectOption({ label: 'مدير الصيدلية' });
+  await expect(panel.getByRole('combobox', { name: 'نطاق الوصول', exact: true })).toHaveValue(
+    workspace.branches[0].id,
+  );
+  await panel.getByRole('button', { name: 'إنشاء دعوة', exact: true }).click();
+  const code = panel.getByLabel('رمز الدعوة', { exact: true });
+  await expect(code).toHaveValue(/^[a-f0-9]{64}$/);
+  const invite = await panel
+    .getByRole('link', { name: 'فتح صفحة الدخول بدعوة' })
+    .getAttribute('href');
+  const context = await browser.newContext({ baseURL });
+  try {
+    const guest = await context.newPage();
+    await guest.goto(invite!);
+    await guest.getByLabel('الاسم الكامل', { exact: true }).fill('موظف صيدلية تجريبي');
+    await guest.getByLabel('اسم المستخدم', { exact: true }).fill(staff);
+    await guest.getByLabel('كلمة المرور', { exact: true }).fill('testpass');
+    await guest.getByLabel('رمز الدعوة', { exact: true }).fill(await code.inputValue());
+    await guest.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
+    await expect(guest.locator('.special-shell')).toBeVisible();
+    const me = await (await guest.request.get('/api/auth/me')).json();
+    expect(me.workspaces[0].organizationWide).toBe(false);
+    expect(me.workspaces[0].branches.map((branch: { id: string }) => branch.id)).toEqual([
+      workspace.branches[0].id,
+    ]);
+
+    await page.reload();
+    await page.getByRole('tab', { name: 'الفريق والدعوات', exact: true }).click();
+    const staffRow = page.getByRole('row', { name: new RegExp(staff) });
+    await expect(staffRow).toContainText('نشط');
+    page.once('dialog', (dialog) => dialog.accept());
+    await staffRow.getByRole('button', { name: 'إيقاف الوصول' }).click();
+    await expect(staffRow).toContainText('موقوف');
+  } finally {
+    await context.close();
+  }
 });
 
 test('PharmaOS saves a branch logo and sends a backup only to a confirmed pharmacy owner', async ({
