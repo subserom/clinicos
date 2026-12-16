@@ -16,6 +16,15 @@ const countLabels: Record<string, string> = {
   clinicPayment: 'الدفعات',
   clinicalAttachment: 'المرفقات الطبية',
 };
+const pharmacyCountLabels: Record<string, string> = {
+  branch: 'المواقع',
+  pharmacyProduct: 'الأدوية',
+  pharmacyBatch: 'التشغيلات',
+  systemContact: 'العملاء والموردون',
+  systemInvoice: 'الفواتير',
+  systemReceipt: 'الدفعات',
+};
+type CopySystem = 'ClinicOS' | 'PharmaOS';
 type BackupPreview = {
   source: string;
   exportedAt: string;
@@ -24,34 +33,41 @@ type BackupPreview = {
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
-function readBackup(value: unknown): BackupPreview {
+function readBackup(value: unknown, system: CopySystem): BackupPreview {
+  const labels = system === 'ClinicOS' ? countLabels : pharmacyCountLabels;
   if (
     !record(value) ||
     value.format !== 'ClinicOS-data-export' ||
     value.version !== 1 ||
     !record(value.organization) ||
-    value.organization.system !== 'ClinicOS' ||
+    value.organization.system !== system ||
     typeof value.organization.name !== 'string' ||
     typeof value.exportedAt !== 'string' ||
     !Number.isFinite(Date.parse(value.exportedAt)) ||
     !record(value.tables) ||
-    !Object.keys(countLabels).every((key) =>
+    !Object.keys(labels).every((key) =>
       Array.isArray((value.tables as Record<string, unknown>)[key]),
     ) ||
     Object.values(value.tables).some((rows) => !Array.isArray(rows) || !rows.every(record))
   )
-    throw new Error('اختر نسخة JSON صالحة مصدّرة من ClinicOS بالإصدار ١.');
+    throw new Error(`اختر نسخة JSON صالحة مصدّرة من ${system} بالإصدار ١.`);
   return {
     source: value.organization.name,
     exportedAt: value.exportedAt,
-    groups: Object.entries(countLabels).map(([key, name]) => ({
+    groups: Object.entries(labels).map(([key, name]) => ({
       name,
       count: (value.tables as Record<string, unknown[]>)[key].length,
     })),
   };
 }
 
-export default function ClinicDataManagement({ organizationId }: { organizationId: string }) {
+export default function ClinicDataManagement({
+  organizationId,
+  system = 'ClinicOS',
+}: {
+  organizationId: string;
+  system?: CopySystem;
+}) {
   const [preview, setPreview] = useState<BackupPreview>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -60,10 +76,10 @@ export default function ClinicDataManagement({ organizationId }: { organizationI
     <>
       <DataExport organizationId={organizationId} />
       <section className="ui-card data-export">
-        <h2>استيراد البيانات</h2>
+        <h2>{system === 'ClinicOS' ? 'استيراد البيانات' : 'معاينة نسخة البيانات'}</h2>
         <p>
-          افتح نسخة JSON من ClinicOS لمعاينة الجهة وتاريخ النسخة وعدد السجلات والمرفقات. المعاينة
-          تتم على جهازك.
+          افتح نسخة JSON من {system} لمعاينة الجهة وتاريخ النسخة وعدد السجلات. المعاينة تتم على
+          جهازك.
         </p>
         <button
           type="button"
@@ -77,7 +93,7 @@ export default function ClinicDataManagement({ organizationId }: { organizationI
         <input
           ref={filePicker}
           hidden
-          aria-label="ملف نسخة ClinicOS"
+          aria-label={`ملف نسخة ${system}`}
           type="file"
           accept=".json,application/json"
           disabled={busy}
@@ -93,7 +109,7 @@ export default function ClinicDataManagement({ organizationId }: { organizationI
             }
             setBusy(true);
             try {
-              setPreview(readBackup(JSON.parse(await file.text())));
+              setPreview(readBackup(JSON.parse(await file.text()), system));
             } catch (failure) {
               setError(
                 failure instanceof SyntaxError
@@ -124,7 +140,7 @@ export default function ClinicDataManagement({ organizationId }: { organizationI
           </>
         )}
       </section>
-      <ClinicDataCopies organizationId={organizationId} />
+      <ClinicDataCopies organizationId={organizationId} system={system} />
     </>
   );
 }

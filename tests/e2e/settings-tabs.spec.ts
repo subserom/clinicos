@@ -146,6 +146,12 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
         data: { documentTypes: ['prescription', 'unknown'] },
       });
       expect(bad.status()).toBe(400);
+    } else if (system === 'PharmaOS') {
+      await expect(contact.getByRole('heading', { name: 'إعدادات التواصل' })).toBeVisible();
+      const receipt = contact.getByRole('checkbox', { name: 'وصل بيع الصيدلية', exact: true });
+      await receipt.check();
+      await contact.getByRole('button', { name: 'حفظ إعدادات التواصل' }).click();
+      await expect(contact.getByRole('status')).toHaveText('تم حفظ إعدادات التواصل.');
     } else {
       await expect(contact).toBeEmpty();
     }

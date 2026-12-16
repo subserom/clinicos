@@ -17,7 +17,9 @@ import { ClinicService, parse } from './service';
 import { SpecialistController } from './specialist-controller';
 import { LabReporting } from './lab-reporting';
 import { asJson } from './medical-forms-core';
-import { activeConnection, lockConnections } from './system-connections-core';
+import { activeConnection, connectionAudit, lockConnections } from './system-connections-core';
+import { renderPrescriptionTemplate } from './prescription-template';
+import { prescriptionItems } from '../../../packages/contracts/src/clinical-documents';
 import {
   publicTransfer,
   transferNames,
@@ -86,6 +88,63 @@ export class SystemTransferTargetController {
       },
       { isolationLevel: 'RepeatableRead' },
     );
+  }
+  @Get(':id/prescription-document') async pharmacyPrescriptionDocument(
+    @Req() req: Request,
+    @Param('system') system: string,
+    @Param('branch') branch: string,
+    @Param('id') id: string,
+  ) {
+    if (system !== 'PharmaOS') throw new NotFoundException();
+    parse(z.uuid(), id);
+    const s = await this.actor(req, system, branch);
+    return this.db.$transaction(async (tx) => {
+      const row = await tx.systemTransfer.findFirst({
+        where: {
+          id,
+          targetOrgId: s.organizationId,
+          targetBranchId: s.branchId,
+          kind: 'pharmacy',
+          status: { in: ['accepted', 'completed'] },
+        },
+      });
+      if (!row) throw new NotFoundException();
+      await activeConnection(tx, row.connectionId);
+      await transferVisit(tx, row);
+      const template = await tx.pharmacyBranchSettings.findUnique({
+        where: { organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId } },
+        select: { prescriptionTemplateFile: true },
+      });
+      if (!template?.prescriptionTemplateFile) throw new NotFoundException();
+      const payload = parse(z.object({
+        patient: z.object({ name: z.string() }),
+        doctorName: z.string(),
+        items: prescriptionItems.optional(),
+        legacyText: z.string().optional(),
+      }), row.payload);
+      const names = await transferNames(tx, [row]);
+      const prescription = [
+        payload.legacyText,
+        ...(payload.items ?? []).map((item) => [
+          [item.name, item.form, item.strength].filter(Boolean).join(' · '),
+          item.dose && `الجرعة المكتوبة: ${item.dose}`,
+          item.frequency && `التكرار: ${item.frequency}`,
+          item.duration && `المدة: ${item.duration}`,
+          item.instructions && `التعليمات: ${item.instructions}`,
+        ].filter(Boolean).join('\n')),
+      ].filter(Boolean).join('\n\n');
+      const document = renderPrescriptionTemplate(template.prescriptionTemplateFile, {
+        clinic: names(row).sourceName,
+        doctor: payload.doctorName,
+        patient: payload.patient.name,
+        fileNumber: '',
+        date: new Intl.DateTimeFormat('ar-IQ', { dateStyle: 'medium', timeZone: 'Asia/Baghdad' }).format(row.createdAt),
+        prescription,
+        footer: '',
+      });
+      await connectionAudit(tx, row, s.user.id, 'transfer.prescription.document', row.id);
+      return { document };
+    });
   }
   @Post(':id/:action') async action(
     @Req() r: Request,

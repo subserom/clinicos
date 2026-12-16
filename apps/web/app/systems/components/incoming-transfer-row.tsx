@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { money } from './shared';
+import { api, money } from './shared';
+import { downloadDataFile } from '../../components/ui/data-export';
 import {
   transferStates,
   type TransferRow,
@@ -8,6 +9,7 @@ import type { SpecialistData } from '../../../../../packages/contracts/src/speci
 import type { LabOperationsData } from '../../../../../packages/contracts/src/laboratory';
 export default function IncomingRow({
   row,
+  base,
   data,
   catalog,
   can,
@@ -15,6 +17,7 @@ export default function IncomingRow({
   go,
 }: {
   row: TransferRow;
+  base: string;
   data: SpecialistData;
   catalog: LabOperationsData['catalog'];
   can: (p: string) => boolean;
@@ -23,7 +26,9 @@ export default function IncomingRow({
 }) {
   const [service, setService] = useState(''),
     [invoice, setInvoice] = useState(''),
-    [confirmed, setConfirmed] = useState(false);
+    [confirmed, setConfirmed] = useState(false),
+    [downloading, setDownloading] = useState(false),
+    [downloadError, setDownloadError] = useState('');
   const services = catalog.filter((s) => s.active).flatMap((s) => s.versions.slice(0, 1)),
     selected = services.find((s) => s.id === service),
     request = data.requests.find((r) => r.id === row.labRequestId);
@@ -71,6 +76,35 @@ export default function IncomingRow({
             <p className="preserve-lines">الوصفة النصية الأصلية: {payload.legacyText}</p>
           )}
         </>
+      )}
+      {rx && payload && data.pharmacyBranding?.prescriptionTemplateName &&
+        ['accepted', 'completed'].includes(row.status) && (
+        <div className="control-stack">
+          <button
+            type="button"
+            className="ui-button secondary"
+            disabled={downloading}
+            onClick={async () => {
+              setDownloading(true);
+              setDownloadError('');
+              try {
+                const { document } = await api(base + '/transfers/' + row.id + '/prescription-document');
+                const bytes = Uint8Array.from(atob(document), (value) => value.charCodeAt(0));
+                downloadDataFile(
+                  new Blob([bytes], {type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}),
+                  `prescription-${row.id}.docx`,
+                );
+              } catch (failure) {
+                setDownloadError((failure as Error).message);
+              } finally {
+                setDownloading(false);
+              }
+            }}
+          >
+            تنزيل الوصفة بصيغة Word
+          </button>
+          {downloadError && <p role="alert" className="ui-error">{downloadError}</p>}
+        </div>
       )}
       {row.status === 'sent' &&
         (rx || (can('lab.requests') && (can('lab.results') || can('lab.approve')))) && (

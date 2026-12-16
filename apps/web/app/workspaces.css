@@ -501,6 +501,25 @@ body .clinic-notification-entry {
   min-width: 44px;
   min-height: 44px;
 }
+.clinic-notification-entry {
+  position: relative;
+  white-space: nowrap;
+}
+.clinic-notification-count {
+  position: absolute;
+  inset-block-start: -5px;
+  inset-inline-start: -5px;
+  display: grid;
+  place-items: center;
+  min-inline-size: 17px;
+  min-block-size: 17px;
+  padding-inline: 3px;
+  border-radius: 999px;
+  background: #a33f3f;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+}
 .unified-workspace :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
   border-color: var(--control-border);
 }

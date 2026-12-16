@@ -38,6 +38,9 @@
 .special-header h1 {
   font-size: var(--type-h1);
 }
+body .special-main[data-system='PharmaOS'] > .workspace-section-heading {
+  margin-block-end: var(--space-12);
+}
 .special-header p {
   color: var(--muted);
   font-size: var(--type-small);
@@ -197,6 +200,40 @@
   grid-template-columns: 1.6fr 1fr;
   gap: 22px;
 }
+.pharmacy-sale-results {
+  max-block-size: min(53dvh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pharmacy-sale-results .ui-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.pharmacy-sale-results th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.pharmacy-sale-results :is(th, td) {
+  padding-inline: var(--space-8);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pharmacy-sale-results th:nth-child(2) {
+  width: 19%;
+}
+.pharmacy-sale-results th:nth-child(3) {
+  width: 25%;
+}
+.pharmacy-sale-results :is(th, td):last-child {
+  width: 54px;
+  padding-inline: var(--space-4);
+  text-align: center;
+}
+.pharmacy-sale-results .icon-button {
+  width: 44px;
+  height: 44px;
+}
 .special-pos > *,
 .special-columns > *,
 .special-workbench > * {
@@ -316,6 +353,12 @@
   }
 }
 @media (max-width: 500px) {
+  .pharmacy-sale-results {
+    max-block-size: min(38dvh, 340px);
+  }
+  .pharmacy-sale-results :is(th, td) {
+    font-size: var(--type-caption);
+  }
   .special-header h1 {
     font-size: var(--type-h2);
   }
@@ -447,6 +490,24 @@
 }
 .special-context select {
   min-height: 40px;
+}
+.pharmacy-invoice-logo {
+  display: block;
+  max-inline-size: min(128px, 100%);
+  max-block-size: 72px;
+  object-fit: contain;
+}
+.pharmacy-product-dialog .ui-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12) var(--space-16);
+}
+.pharmacy-product-dialog .ui-form .actions {
+  margin-block-end: 0;
+}
+@media (max-width: 640px) {
+  .pharmacy-product-dialog .ui-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .transfers-empty .transfers-description {
   display: none;

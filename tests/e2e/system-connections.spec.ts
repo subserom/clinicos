@@ -1,4 +1,6 @@
 import 'dotenv/config';
+import PizZip from 'pizzip';
+import { sampleTemplate, wordType } from './word-template-fixture';
 import { test, expect, type Page, type BrowserContext } from '@playwright/test';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { provisionTestClient } from './client-fixture';
@@ -237,6 +239,13 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
       pharma = await ctx.newPage();
     pharma.setDefaultTimeout(12000);
     await pharma.goto('/systems/PharmaOS?view=settings');
+    await pharma.getByLabel('ملف قالب الوصفة', { exact: true }).setInputFiles({
+      name: 'pharmacy-prescription.docx',
+      mimeType: wordType,
+      buffer: sampleTemplate(),
+    });
+    await pharma.getByRole('button', { name: 'حفظ قالب الوصفة', exact: true }).click();
+    await expect(pharma.getByText('تم حفظ قالب الوصفة.', { exact: true })).toBeVisible();
     await pairUI(page, pharma);
     const p = await post(ctx, baseURL!, base + '/products', {
         name: 'دواء ربط صناعي',
@@ -299,10 +308,21 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
       exact: true,
     });
     await expect(inbox).toContainText('جرعة مكتوبة يدوياً للاختبار');
+    expect((await ctx.request.get(base + '/transfers/' + sent.id + '/prescription-document')).status()).toBe(404);
     await inbox.getByRole('checkbox').check();
     await inbox.getByRole('button', { name: 'استلام الوصفة', exact: true }).click();
     await expect(inbox.getByRole('status')).toContainText('تم حفظ حالة التحويل');
     const received = (await (await ctx.request.get(base + '/transfers')).json())[0];
+    const [download] = await Promise.all([
+      pharma.waitForEvent('download'),
+      inbox.getByRole('button', { name: 'تنزيل الوصفة بصيغة Word', exact: true }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(`prescription-${received.id}.docx`);
+    const wordResponse = await ctx.request.get(base + '/transfers/' + received.id + '/prescription-document');
+    expect(wordResponse.status()).toBe(200);
+    const { document } = await wordResponse.json();
+    const text = new PizZip(Buffer.from(document, 'base64')).file('word/document.xml')!.asText();
+    expect(text).toContain('جرعة مكتوبة يدوياً للاختبار');
     await pharma
       .getByLabel('عميل الفاتورة', { exact: true })
       .selectOption(received.targetContactId);

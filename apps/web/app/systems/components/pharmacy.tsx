@@ -52,7 +52,9 @@ const productFields: Field[] = [
   { name: 'lowThreshold', label: 'حد تنبيه انخفاض المخزون', type: 'number', value: 5 },
 ];
 export default function Pharmacy({ data, view, base, refresh, can, go, onPending }: Props) {
-  const [search, setSearch] = useState(''),
+  const [salesSearch, setSalesSearch] = useState(''),
+    [stockSearch, setStockSearch] = useState(''),
+    [customerSearch, setCustomerSearch] = useState(''),
     [filter, setFilter] = useState('all'),
     [tab, setTab] = useState('invoices'),
     [modal, setModal] = useState(''),
@@ -79,13 +81,15 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           l.quantity,
       0,
     );
+  const search = view === 'sales' ? salesSearch : stockSearch;
   const filtered = products.filter(
     (p) =>
       (view !== 'sales' || p.active !== false) &&
       (p.name + ' ' + p.scientificName + ' ' + p.barcode + ' ' + p.strength)
         .toLowerCase()
         .includes(search.toLowerCase()) &&
-      (filter === 'all' ||
+      (view === 'sales' ||
+        filter === 'all' ||
         (filter === 'low' && stock(p) <= p.lowThreshold) ||
         (filter === 'expiry' &&
           p.batches.some((b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near)) ||
@@ -123,6 +127,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
   const documentList = (rows: SpecialistInvoice[]) => (
     <InvoiceList
       invoices={rows}
+      logo={data.pharmacyBranding?.logo}
       contactName={contactName}
       receiptAllowed={(i) => can(i.kind === 'purchase' ? 'pharmacy.manage' : 'pharmacy.sell')}
       onReceipt={(i) => {
@@ -236,15 +241,15 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
             <div className="special-pos">
               <section className="ui-card">
                 <SearchBox
-                  value={search}
-                  onChange={setSearch}
+                  value={salesSearch}
+                  onChange={setSalesSearch}
                   label="امسح الباركود أو ابحث عن دواء"
                 />
                 <p className="special-help">
                   الكمية بوحدة الصنف المحددة؛ تُصرف التشغيلات الصالحة الأقرب انتهاءً أولاً.
                 </p>
                 {filtered.length ? (
-                  <div className="special-table-wrap">
+                  <div className="special-table-wrap pharmacy-sale-results">
                     <table className="ui-table">
                       <thead>
                         <tr>
@@ -262,7 +267,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                               <small>
                                 {p.scientificName} · {p.strength}
                               </small>
-                              <small dir="ltr">{p.barcode}</small>
+                              <small>
+                                <bdi>{p.barcode}</bdi>
+                              </small>
                             </td>
                             <td>
                               {number(stock(p))} {p.unit}
@@ -455,8 +462,8 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           <section className="ui-card">
             <div className="special-toolbar">
               <SearchBox
-                value={search}
-                onChange={setSearch}
+                value={stockSearch}
+                onChange={setStockSearch}
                 label="ابحث عن صنف بالاسم أو الباركود"
               />
               <label>
@@ -489,7 +496,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                           <small>
                             {p.scientificName} {p.strength}
                           </small>
-                          <small dir="ltr">{p.barcode}</small>
+                          <small>
+                            <bdi>{p.barcode}</bdi>
+                          </small>
                         </td>
                         <td>
                           <span
@@ -629,9 +638,13 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
             ]}
           />
           <section className="ui-card">
-            <SearchBox value={search} onChange={setSearch} label="ابحث باسم العميل أو الهاتف" />
+            <SearchBox
+              value={customerSearch}
+              onChange={setCustomerSearch}
+              label="ابحث باسم العميل أو الهاتف"
+            />
             {customers
-              .filter((c) => (c.name + c.phone).includes(search))
+              .filter((c) => (c.name + c.phone).includes(customerSearch))
               .map((c) => (
                 <div key={c.id} className="special-list-row">
                   <div>
@@ -721,6 +734,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       )}
       {modal === 'product' && (
         <EntryDialog
+          className="pharmacy-product-dialog"
           title="إضافة دواء"
           fields={productFields}
           onClose={close}

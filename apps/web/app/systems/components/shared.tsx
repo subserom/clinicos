@@ -109,6 +109,7 @@ export function EntryDialog({
   title,
   fields,
   children,
+  className,
   onClose,
   onSave,
   notice,
@@ -116,6 +117,7 @@ export function EntryDialog({
   title: string;
   fields: Field[];
   children?: ReactNode;
+  className?: string;
   onClose: () => void;
   onSave: (data: Record<string, string>, key: string) => Promise<void>;
   notice?: string;
@@ -132,7 +134,7 @@ export function EntryDialog({
   return (
     <dialog
       ref={ref}
-      className="ui-dialog"
+      className={className ? 'ui-dialog ' + className : 'ui-dialog'}
       onCancel={(e) => {
         if (busy) e.preventDefault();
         else onClose();
@@ -233,11 +235,13 @@ export function EntryDialog({
 }
 export function InvoiceList({
   invoices,
+  logo,
   onReceipt,
   contactName,
   receiptAllowed,
 }: {
   invoices: SpecialistInvoice[];
+  logo?: string;
   onReceipt?: (i: SpecialistInvoice) => void;
   contactName?: (id: string | null) => string;
   receiptAllowed?: (i: SpecialistInvoice) => boolean;
@@ -305,6 +309,7 @@ export function InvoiceList({
       {selected && (
         <InvoicePreview
           invoice={invoices.find((i) => i.id === selected.id) || selected}
+          logo={logo}
           onClose={() => setSelected(null)}
         />
       )}
@@ -318,9 +323,11 @@ export function PrintDocument({ children }: { children: ReactNode }) {
 }
 function InvoicePreview({
   invoice: i,
+  logo,
   onClose,
 }: {
   invoice: SpecialistInvoice;
+  logo?: string;
   onClose: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -337,8 +344,10 @@ function InvoicePreview({
           <X />
         </button>
       </header>
+      {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
       <p>{date(i.day)}</p>
       <PrintDocument>
+        {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
         <h1>فاتورة {i.reference}</h1>
         <p>{date(i.day)}</p>
         <table className="ui-table">

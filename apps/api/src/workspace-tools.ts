@@ -59,6 +59,7 @@ const exportModels = [
   'platformReceipt',
   'systemContact',
   'pharmacyProduct',
+  'pharmacyBranchSettings',
   'pharmacyBatch',
   'pharmacyInvoiceLine',
   'pharmacyReconciliation',
@@ -143,6 +144,7 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
     const result = await this.db.$transaction(
       async (tx) => {
         const tables: Record<string, unknown> = {};
+        const organization = await tx.organization.findUniqueOrThrow({ where: { id: org } });
         for (const model of exportModels)
           tables[model] = await (tx[model] as any).findMany({
             where:
@@ -236,7 +238,9 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
           },
         });
         const handoffs = await tx.systemTransfer.findMany({
-          where: { OR: [{ sourceOrgId: org }, { targetOrgId: org }] },
+          where: forCopy && organization.system === 'PharmaOS'
+            ? { sourceOrgId: org }
+            : { OR: [{ sourceOrgId: org }, { targetOrgId: org }] },
         });
         const visibleVisits = await tx.visit.findMany({
           where: { id: { in: handoffs.map((h) => h.visitId) }, mentalHealth: false },
@@ -264,7 +268,7 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
           format: 'ClinicOS-data-export',
           version: 1,
           exportedAt: new Date().toISOString(),
-          organization: await tx.organization.findUniqueOrThrow({ where: { id: org } }),
+          organization,
           tables,
         };
       },
@@ -312,25 +316,26 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
     res.setHeader('Cache-Control', 'no-store');
     return res.send(json);
   }
-  private async clinicCopyOwner(req: Request, org: string) {
+  private async dataCopyOwner(req: Request, org: string) {
     const actor = await this.member(req, org);
+    const { system } = actor.m.organization;
     if (
-      actor.m.organization.system !== 'ClinicOS' ||
+      !['ClinicOS', 'PharmaOS'].includes(system) ||
       actor.m.role.systemKey !== 'owner' ||
       !actor.m.organizationWide
     )
       throw new ForbiddenException();
-    return actor.user;
+    return { user: actor.user, system };
   }
   @Get('organizations/:org/data-copies')
   async clinicCopies(@Req() req: Request, @Param('org') org: string) {
-    const user = await this.clinicCopyOwner(req, org);
+    const { user, system } = await this.dataCopyOwner(req, org);
     const valid = { expiresAt: { gt: new Date() } };
     const status = { id: true, createdAt: true, expiresAt: true, acceptedAt: true };
     const orderBy = { createdAt: 'desc' } as const;
     const [incoming, outgoing] = await Promise.all([
       this.db.clinicDataCopy.findMany({
-        where: { ...valid, recipientId: user.id, organizationId: { not: org } },
+        where: { ...valid, recipientId: user.id, organizationId: { not: org }, organization: { system } },
         select: {
           ...status,
           organization: { select: { name: true } },
@@ -351,7 +356,7 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
   @Post('organizations/:org/data-copies')
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async sendClinicCopy(@Req() req: Request, @Param('org') org: string, @Body() body: unknown) {
-    const user = await this.clinicCopyOwner(req, org);
+    const { user, system } = await this.dataCopyOwner(req, org);
     const { username } = parse(
       z.strictObject({ username: usernameSchema, confirmed: z.literal(true) }),
       body,
@@ -368,14 +373,14 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
             active: true,
             organizationWide: true,
             role: { systemKey: 'owner' },
-            organization: { id: { not: org }, system: 'ClinicOS', accessEnabled: true },
+            organization: { id: { not: org }, system, accessEnabled: true },
           },
         },
       },
       select: { id: true },
     });
     if (!recipient)
-      throw new BadRequestException('اسم المستخدم لا يطابق صاحب حساب ClinicOS آخر متاح للاستلام.');
+      throw new BadRequestException(`اسم المستخدم لا يطابق صاحب حساب ${system} آخر متاح للاستلام.`);
     const payload = JSON.stringify(await this.snapshot(req, org, true));
     if (Buffer.byteLength(payload) > maxClinicCopyBytes)
       throw new BadRequestException('هذه النسخة أكبر من حد المشاركة الحالي، وهو ٦٤ ميبيبايت.');
@@ -403,14 +408,14 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
     @Body() body: unknown,
     @Res() res: Response,
   ) {
-    const user = await this.clinicCopyOwner(req, org);
+    const { user, system } = await this.dataCopyOwner(req, org);
     parse(z.uuid(), id);
     parse(z.strictObject({ confirmed: z.literal(true) }), body);
     const where = {
       id,
       recipientId: user.id,
       organizationId: { not: org },
-      organization: { accessEnabled: true, system: 'ClinicOS' },
+      organization: { accessEnabled: true, system },
       sender: { active: true },
       expiresAt: { gt: new Date() },
     };
@@ -442,7 +447,7 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
   }
   @Delete('organizations/:org/data-copies/:id')
   async revokeClinicCopy(@Req() req: Request, @Param('org') org: string, @Param('id') id: string) {
-    const user = await this.clinicCopyOwner(req, org);
+    const { user } = await this.dataCopyOwner(req, org);
     parse(z.uuid(), id);
     await this.db.$transaction(async (tx) => {
       const removed = await tx.clinicDataCopy.deleteMany({

@@ -32,7 +32,13 @@ async function requestCopy(path: string, method = 'GET', body?: object) {
   return response;
 }
 
-export default function ClinicDataCopies({ organizationId }: { organizationId: string }) {
+export default function ClinicDataCopies({
+  organizationId,
+  system = 'ClinicOS',
+}: {
+  organizationId: string;
+  system?: 'ClinicOS' | 'PharmaOS';
+}) {
   const path = `/api/organizations/${organizationId}/data-copies`;
   const [username, setUsername] = useState('');
   const [confirmed, setConfirmed] = useState(false);
@@ -63,8 +69,11 @@ export default function ClinicDataCopies({ organizationId }: { organizationId: s
     <section className="ui-card data-export" aria-label="نسخ البيانات إلى نظام آخر">
       <h2>نسخ البيانات إلى نظام آخر</h2>
       <p>
-        أرسل ملف البيانات إلى طبيب آخر على نفس منصة ClinicOS. تظهر النسخة في «إدارة البيانات» عند
-        المستلم ويوافق على تنزيلها من حسابه. تبقى النسخة متاحة لمدة ٢٤ ساعة.
+        {system === 'ClinicOS'
+          ? 'أرسل ملف البيانات إلى طبيب آخر على نفس منصة ClinicOS.'
+          : 'أرسل ملف البيانات إلى مالك صيدلية أخرى على نفس منصة PharmaOS.'}{' '}
+        تظهر النسخة في «إدارة البيانات» عند المستلم ويوافق على تنزيلها من حسابه. تبقى النسخة متاحة
+        لمدة ٢٤ ساعة.
       </p>
       <form
         className="form"
@@ -78,7 +87,9 @@ export default function ClinicDataCopies({ organizationId }: { organizationId: s
         }}
       >
         <Field
-          label="اسم مستخدم الطبيب المستلم"
+          label={
+            system === 'ClinicOS' ? 'اسم مستخدم الطبيب المستلم' : 'اسم مستخدم مالك الصيدلية المستلم'
+          }
           required
           minLength={3}
           maxLength={64}
@@ -98,7 +109,9 @@ export default function ClinicDataCopies({ organizationId }: { organizationId: s
             disabled={busy}
             onChange={(event) => setConfirmed(event.target.checked)}
           />
-          أؤكّد أن صاحب هذا الحساب مخوّل باستلام نسخة بيانات العيادة.
+          {system === 'ClinicOS'
+            ? 'أؤكّد أن صاحب هذا الحساب مخوّل باستلام نسخة بيانات العيادة.'
+            : 'أؤكّد أن صاحب هذا الحساب مخوّل باستلام نسخة بيانات الصيدلية.'}
         </label>
         <div>
           <button type="submit" className="ui-button" disabled={busy || !confirmed}>

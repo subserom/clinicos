@@ -18,9 +18,13 @@ async function base64(file: File) {
 export default function PrescriptionTemplateSettings({
   api,
   disabled,
+  incoming = false,
+  onSaved,
 }: {
   api: Api;
   disabled: boolean;
+  incoming?: boolean;
+  onSaved?: () => Promise<void>;
 }) {
   const { value, error: loadError, loading } = useLoad<Template>(api, path);
   const [saved, setSaved] = useState<Template>();
@@ -40,6 +44,7 @@ export default function PrescriptionTemplateSettings({
         ? await api<Template>(path, { name: file.name, file: await base64(file) }, 'POST')
         : await api<Template>(path, {}, 'DELETE');
       setSaved(updated);
+      await onSaved?.();
       setStatus(updated.name ? 'تم حفظ قالب الوصفة.' : 'تمت استعادة تصميم الوصفة الافتراضي.');
       setFile(undefined);
       if (input.current) input.current.value = '';
@@ -57,15 +62,22 @@ export default function PrescriptionTemplateSettings({
 
   return (
     <fieldset disabled={disabled || busy || loading} className="form">
-      <legend>تخصيص الوصفة الطبية</legend>
+      <legend>{incoming ? 'قالب Word للوصفة الواردة' : 'تخصيص الوصفة الطبية'}</legend>
       <p>
-        ارفع قالب Word بصيغة DOCX حتى ٥١٢ كيلوبايت. يُستخدم تصميمه في معاينة وصفات هذه العيادة
-        وطباعتها.
+        ارفع قالب Word بصيغة DOCX حتى ٥١٢ كيلوبايت.{' '}
+        {incoming
+          ? 'يُستخدم لتنزيل الوصفة الواردة بعد استلامها في الصيدلية.'
+          : 'يُستخدم تصميمه في معاينة وصفات هذه العيادة وطباعتها.'}
       </p>
       <p>
         ضع <bdi dir="ltr">{'{patient}'}</bdi> لاسم المريض و<bdi dir="ltr">{'{prescription}'}</bdi>{' '}
         لمحتوى الوصفة. الحقول الاختيارية هي{' '}
-        <bdi dir="ltr">{'{clinic}, {doctor}, {fileNumber}, {date}, {footer}'}</bdi>.
+        <bdi dir="ltr">
+          {incoming
+            ? '{clinic}, {doctor}, {date}'
+            : '{clinic}, {doctor}, {fileNumber}, {date}, {footer}'}
+        </bdi>
+        .
       </p>
       <label className="field">
         <span>ملف قالب الوصفة</span>

@@ -93,6 +93,8 @@ model Branch {
   clinicProfile ClinicProfile?
   clinicCommunicationSettings ClinicCommunicationSettings?
   clinicPrescriptionTemplate ClinicPrescriptionTemplate?
+  pharmacySettings PharmacyBranchSettings?
+  pharmacyAlertStates PharmacyAlertState[]
   patients Patient[]
   queueEntries QueueEntry[]
   visits Visit[]
@@ -260,6 +262,28 @@ model ClinicPrescriptionTemplate {
   name String
   file Bytes
   @@unique([organizationId, branchId])
+}
+model PharmacyBranchSettings {
+  branchId String @id @db.Uuid
+  organizationId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
+  logo String @default("")
+  shareDocuments String[] @default([])
+  lowStockAlerts Boolean @default(true)
+  expiryAlertDays Int @default(90)
+  prescriptionTemplateName String?
+  prescriptionTemplateFile Bytes?
+  @@unique([organizationId, branchId])
+}
+model PharmacyAlertState {
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Cascade)
+  userId String @db.Uuid
+  key String
+  readAt DateTime?
+  archivedAt DateTime?
+  @@id([organizationId, branchId, userId, key])
 }
 model ClinicSurgery {
   id String @id @default(uuid()) @db.Uuid

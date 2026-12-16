@@ -351,6 +351,7 @@ export async function createApp() {
     ['/api/organizations/:org/clinic/:branch/patients/:id/attachments', 7 * 1024 * 1024],
     ['/api/specialist/LabOS/:branch/requests/:requestId/files', 7 * 1024 * 1024],
     ['/api/organizations/:org/clinic/:branch/prescription-template', 720 * 1024],
+    ['/api/specialist/PharmaOS/:branch/prescription-template', 720 * 1024],
   ] as const) {
     app.use(path, (req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'POST') return next();
