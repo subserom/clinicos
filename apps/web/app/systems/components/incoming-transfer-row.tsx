@@ -134,26 +134,28 @@ export default function IncomingRow({
           </div>
         )}
       {row.status === 'accepted' && !rx && (
-        <div>
+        <div className="control-stack">
           <p>
             طلب المختبر: {row.reference} — {request?.status || 'مستلم'}
           </p>
-          <button type="button" className="ui-button secondary" onClick={() => go('requests')}>
-            فتح قائمة الفحوص
-          </button>
-          {can('lab.approve') && (
-            <button
-              type="button"
-              className="ui-button"
-              disabled={!request || !['approved', 'delivered'].includes(request.status)}
-              onClick={() => {
-                if (window.confirm('إرسال نسخة النتيجة المعتمدة إلى الطبيب صاحب التحويل؟'))
-                  void run(row, 'publish');
-              }}
-            >
-              إرسال النتيجة المعتمدة للطبيب
+          <div className="actions compact">
+            <button type="button" className="ui-button secondary" onClick={() => go('requests')}>
+              فتح قائمة الفحوص
             </button>
-          )}
+            {can('lab.approve') && (
+              <button
+                type="button"
+                className="ui-button"
+                disabled={!request || !['approved', 'delivered'].includes(request.status)}
+                onClick={() => {
+                  if (window.confirm('إرسال نسخة النتيجة المعتمدة إلى الطبيب صاحب التحويل؟'))
+                    void run(row, 'publish');
+                }}
+              >
+                إرسال النتيجة المعتمدة للطبيب
+              </button>
+            )}
+          </div>
           <p>المرفقات لا تُرسل عبر الربط حالياً؛ تُرسل الحقول والنتائج النصية المعتمدة فقط.</p>
         </div>
       )}

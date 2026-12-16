@@ -167,23 +167,25 @@ export default function ClinicSettings(
           label: 'الإشعارات',
           content: (
             <Panel title="إعدادات الإشعارات">
-              {a.clinicOS && canManage ? (
-                <>
-                  <ErrorBox message={error} />
-                  {profile && <NotificationSettings actions={a} profile={profile} save={save} />}
-                </>
-              ) : (
-                <p>لا توجد إعدادات إشعارات متاحة لهذا الحساب.</p>
-              )}
-              {a.can('notifications.access') && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => a.go('notifications')}
-                >
-                  عرض الإشعارات
-                </button>
-              )}
+              <div className="control-stack">
+                {a.clinicOS && canManage ? (
+                  <>
+                    <ErrorBox message={error} />
+                    {profile && <NotificationSettings actions={a} profile={profile} save={save} />}
+                  </>
+                ) : (
+                  <p>لا توجد إعدادات إشعارات متاحة لهذا الحساب.</p>
+                )}
+                {a.can('notifications.access') && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={() => a.go('notifications')}
+                  >
+                    عرض الإشعارات
+                  </button>
+                )}
+              </div>
             </Panel>
           ),
         },

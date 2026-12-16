@@ -79,7 +79,6 @@
   overflow: auto;
 }
 .vet-booking-matches > button { text-align: start; }
-.vet-reception-actions button { margin-inline-end: var(--space-8); }
 .vet-reception tr[data-emergency='true'] > :first-child { border-inline-start: 3px solid var(--danger, #c84852); }
 .vet-waiting-screen {
   inline-size: min(65rem, 100%);

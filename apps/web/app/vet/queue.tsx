@@ -357,40 +357,42 @@ export default function VetQueue({
                           {vetAppointmentStatusText[row.status][index]}
                         </span>
                       </td>
-                      <td className="vet-reception-actions">
-                        {row.day === currentDay && row.status === 'booked' && (
-                          <button className="text-button" onClick={() => act('arrive', row)}>
-                            {t('arrive')}
-                          </button>
-                        )}
-                        {row.day === currentDay &&
-                          (row.status === 'arrived' || row.status === 'called') && (
-                            <button className="text-button" onClick={() => act('call', row)}>
-                              {t(row.status === 'called' ? 'recall' : 'call')}
+                      <td>
+                        <div className="actions compact">
+                          {row.day === currentDay && row.status === 'booked' && (
+                            <button className="text-button" onClick={() => act('arrive', row)}>
+                              {t('arrive')}
                             </button>
                           )}
-                        {row.status === 'booked' && (
-                          <button className="text-button" onClick={() => act('edit', row)}>
-                            {t('edit')}
+                          {row.day === currentDay &&
+                            (row.status === 'arrived' || row.status === 'called') && (
+                              <button className="text-button" onClick={() => act('call', row)}>
+                                {t(row.status === 'called' ? 'recall' : 'call')}
+                              </button>
+                            )}
+                          {row.status === 'booked' && (
+                            <button className="text-button" onClick={() => act('edit', row)}>
+                              {t('edit')}
+                            </button>
+                          )}
+                          {row.status === 'booked' && row.day <= currentDay && (
+                            <button className="text-button" onClick={() => act('no_show', row)}>
+                              {t('no_show')}
+                            </button>
+                          )}
+                          {['booked', 'arrived', 'called'].includes(row.status) && (
+                            <button className="text-button" onClick={() => act('cancel', row)}>
+                              {t('cancel')}
+                            </button>
+                          )}
+                          <button
+                            className="icon-button"
+                            aria-label={t('ticket')}
+                            onClick={() => act('ticket', row)}
+                          >
+                            <Ticket size={17} />
                           </button>
-                        )}
-                        {row.status === 'booked' && row.day <= currentDay && (
-                          <button className="text-button" onClick={() => act('no_show', row)}>
-                            {t('no_show')}
-                          </button>
-                        )}
-                        {['booked', 'arrived', 'called'].includes(row.status) && (
-                          <button className="text-button" onClick={() => act('cancel', row)}>
-                            {t('cancel')}
-                          </button>
-                        )}
-                        <button
-                          className="icon-button"
-                          aria-label={t('ticket')}
-                          onClick={() => act('ticket', row)}
-                        >
-                          <Ticket size={17} />
-                        </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

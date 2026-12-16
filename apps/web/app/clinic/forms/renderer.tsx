@@ -321,7 +321,7 @@ function render(
     case 'repeating_table': {
       const rows = (Array.isArray(value) ? value : []) as MedicalValues[];
       return (
-        <fieldset disabled={disabled}>
+        <fieldset className="control-stack" disabled={disabled}>
           <legend>{f.label}</legend>
           {rows.map((row, i) => (
             <section className="clinic-card" key={i}>

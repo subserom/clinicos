@@ -131,9 +131,9 @@ export default function PrescriptionEditor({
         </>
       )}
       {doc && (!completed || correcting) && (
-        <fieldset disabled={!writable || busy}>
+        <fieldset className="control-stack" disabled={!writable || busy}>
           {items.map((item, i) => (
-            <div className="clinic-card" key={item.id}>
+            <div className="clinic-card control-stack" key={item.id}>
               <h3>دواء {i + 1}</h3>
               <div className="clinic-form-grid">
                 {Object.entries(labels).map(([key, label]) => (
