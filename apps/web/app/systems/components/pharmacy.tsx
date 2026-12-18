@@ -29,7 +29,11 @@ import { baghdadDay, addDays } from '../../../../../packages/config/src/clinic-t
 import SettingsTabs from '../../components/ui/settings-tabs';
 import PharmacyOverview from './pharmacy-ops/overview';
 import { PharmacyPurchases } from './pharmacy-ops/purchases';
-import { PharmacyBatches, PharmacyMovements } from './pharmacy-ops/inventory-tables';
+import {
+  PharmacyBatches,
+  PharmacyMovements,
+  StockTableTools,
+} from './pharmacy-ops/inventory-tables';
 import { PharmacyPagination } from './pharmacy-ops/pagination';
 import { shouldAutoPrint } from './pharmacy-print-settings';
 import {
@@ -56,6 +60,7 @@ type Props = {
   go: (v: string) => void;
   onPending?: (v: boolean) => void;
   onDraftChange: (hasDraft: boolean) => void;
+  ready: boolean;
 };
 const stock = (p: SpecialistProduct) =>
   p.batches.filter((b) => b.expiresOn >= baghdadDay()).reduce((v, b) => v + b.quantity, 0);
@@ -89,6 +94,7 @@ export default function Pharmacy({
   go,
   onPending,
   onDraftChange,
+  ready,
 }: Props) {
   const [salesSearch, setSalesSearch] = useState(''),
     [stockSearch, setStockSearch] = useState(''),
@@ -120,10 +126,10 @@ export default function Pharmacy({
   const searchRef = useRef<HTMLInputElement>(null);
   const holdInFlight = useRef(false);
   useEffect(() => {
-    if (view === 'sales' && saleTab === 'pos' && !modal && !autoPrintInvoice) {
-      searchRef.current?.focus();
-    }
-  }, [view, saleTab, modal, autoPrintInvoice]);
+    if (!ready || view !== 'sales' || saleTab !== 'pos' || modal || autoPrintInvoice) return;
+    const frame = window.requestAnimationFrame(() => searchRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [ready, view, saleTab, modal, autoPrintInvoice]);
   const hasDraft = cart.length > 0 || modal !== '';
   useEffect(() => {
     onDraftChange(hasDraft);
@@ -1044,6 +1050,28 @@ export default function Pharmacy({
                           </select>
                         </label>
                       </div>
+                      <StockTableTools
+                        title="الأدوية والأصناف"
+                        filename="pharmacy-products"
+                        columns={[
+                          'الصنف',
+                          'الاسم العلمي',
+                          'التركيز',
+                          'الباركود',
+                          'الرصيد المتاح',
+                          'الوحدة',
+                          'السعر',
+                        ]}
+                        rows={filtered.map((p) => [
+                          p.name,
+                          p.scientificName,
+                          p.strength,
+                          p.barcode,
+                          stock(p),
+                          p.unit,
+                          p.price,
+                        ])}
+                      />
                       {filtered.length ? (
                         <div className="special-table-wrap">
                           <table className="ui-table">

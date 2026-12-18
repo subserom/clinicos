@@ -418,6 +418,7 @@ export default function SpecialistWorkspace({
           <Pharmacy
             onPending={setOperationPending}
             onDraftChange={setPharmacyDraftOpen}
+            ready={ready}
             data={data}
             view={active}
             base={base}

@@ -1,12 +1,77 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Layers, Search } from 'lucide-react';
+import { Download, Layers, Printer, Search } from 'lucide-react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import { baghdadDay, addDays } from '../../../../../../packages/config/src/clinic-time';
-import { api, date, Empty, number, SearchBox, Stats } from '../shared';
+import { api, date, downloadCsv, Empty, number, PrintDocument, SearchBox, Stats } from '../shared';
 import { PharmacyPagination } from './pagination';
 
+export function StockTableTools({
+  title,
+  filename,
+  columns,
+  rows,
+}: {
+  title: string;
+  filename: string;
+  columns: string[];
+  rows: (string | number)[][];
+}) {
+  const [printing, setPrinting] = useState(false);
+  useEffect(() => {
+    if (printing) {
+      const request = requestAnimationFrame(() => {
+        window.print();
+        setPrinting(false);
+      });
+      return () => cancelAnimationFrame(request);
+    }
+  }, [printing]);
+  return (
+    <div className="actions compact">
+      <button
+        type="button"
+        className="ui-button secondary"
+        disabled={!rows.length}
+        onClick={() => downloadCsv(filename + '-' + baghdadDay() + '.csv', [columns, ...rows])}
+      >
+        <Download size={16} /> تصدير
+      </button>
+      <button
+        type="button"
+        className="ui-button secondary"
+        disabled={!rows.length}
+        onClick={() => setPrinting(true)}
+      >
+        <Printer size={16} /> طباعة
+      </button>
+      {printing && (
+        <PrintDocument>
+          <h1>{title}</h1>
+          <table className="ui-table">
+            <thead>
+              <tr>
+                {columns.map((column) => (
+                  <th key={column}>{column}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, index) => (
+                <tr key={index}>
+                  {row.map((cell, i) => (
+                    <td key={i}>{cell}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </PrintDocument>
+      )}
+    </div>
+  );
+}
 export function PharmacyBatches({
   products,
   onMovement,
@@ -95,6 +160,19 @@ export function PharmacyBatches({
               </select>
             </label>
           </div>
+          <StockTableTools
+            title="التشغيلات والصلاحيات"
+            filename="pharmacy-batches"
+            columns={['الصنف', 'التشغيلة', 'الكمية', 'الوحدة', 'الصلاحية', 'الحالة']}
+            rows={matching.map((batch) => [
+              batch.product.name,
+              batch.batch,
+              batch.quantity,
+              batch.product.unit,
+              batch.expiresOn,
+              labels[status(batch.expiresOn)],
+            ])}
+          />
           {matching.length ? (
             <div className="special-table-wrap">
               <table className="ui-table">

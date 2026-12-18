@@ -490,28 +490,27 @@ export function receiptFields(i: SpecialistInvoice): Field[] {
     },
   ];
 }
+export function downloadCsv(filename: string, rows: (string | number | null)[][]) {
+  const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function exportInvoices(rows: SpecialistInvoice[]) {
-  const csv =
-    '\uFEFF' +
-    [
-      ['الفاتورة', 'النوع', 'التاريخ', 'الإجمالي', 'المدفوع', 'المتبقي'],
-      ...rows.map((i) => [
-        i.reference,
-        i.kind,
-        i.day,
-        invoiceNet(i),
-        invoicePaid(i),
-        invoiceBalance(i),
-      ]),
-    ]
-      .map((r) => r.map(csvCell).join(','))
-      .join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
-    a = document.createElement('a');
-  a.href = url;
-  a.download = 'statement-' + baghdadDay() + '.csv';
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv('statement-' + baghdadDay() + '.csv', [
+    ['الفاتورة', 'النوع', 'التاريخ', 'الإجمالي', 'المدفوع', 'المتبقي'],
+    ...rows.map((i) => [
+      i.reference,
+      i.kind,
+      i.day,
+      invoiceNet(i),
+      invoicePaid(i),
+      invoiceBalance(i),
+    ]),
+  ]);
 }
 export function ExportButton({ rows }: { rows: SpecialistInvoice[] }) {
   return (

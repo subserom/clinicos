@@ -339,6 +339,15 @@ export class PharmacyOperationsController {
       return saved;
     });
   }
+  @Get('counts') async countHistory(@Req() r: Request, @Param('branch') b: string) {
+    const s = await this.actor(r, b, 'pharmacy.manage');
+    return this.access.db.pharmacyCount.findMany({
+      where: { organizationId: s.organizationId, branchId: b },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, createdAt: true, reason: true, lines: true },
+      take: 50,
+    });
+  }
   @Post('counts') async count(
     @Req() r: Request,
     @Param('branch') b: string,

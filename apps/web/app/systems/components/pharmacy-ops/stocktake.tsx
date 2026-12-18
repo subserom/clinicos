@@ -18,6 +18,10 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
   const [reason, setReason] = useState('');
   const [draft, setDraft] = useState<{ id: string; version?: number }>();
   const [available, setAvailable] = useState<Draft[]>([]);
+  const [history, setHistory] = useState<
+    { id: string; createdAt: string; reason: string; lines: CountLine[] }[]
+  >([]);
+  const [historical, selectHistorical] = useState('');
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -32,6 +36,18 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
     return () => controller.abort();
   }, [path]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void api(base + '/operations/counts', undefined, 'GET', controller.signal)
+      .then((rows) => {
+        if (!controller.signal.aborted) setHistory(rows);
+      })
+      .catch((failure: Error) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      });
+    return () => controller.abort();
+  }, [base, a.data]);
+  const archive = history.find((record) => record.id === historical);
   const reset = () => {
     setLines([]);
     setReason('');
@@ -143,6 +159,32 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
             ))
           ) : (
             <p>لا توجد مسودات جرد.</p>
+          )}
+          <h3>آخر الجرد المعتمد</h3>
+          <select
+            aria-label="سجل الجرد المعتمد"
+            value={historical}
+            onChange={(e) => selectHistorical(e.target.value)}
+          >
+            <option value="">اختر جردًا معتمدًا</option>
+            {history.map((row) => (
+              <option key={row.id} value={row.id}>
+                {date(row.createdAt)} · {row.reason}
+              </option>
+            ))}
+          </select>
+          {archive && (
+            <ul>
+              {archive.lines.map((line) => {
+                const batch = batches.find((candidate) => candidate.id === line.batchId);
+                return (
+                  <li key={line.batchId}>
+                    {batch?.name || 'تشغيلة تاريخية'} · <bdi>{batch?.batch}</bdi> · الفرق{' '}
+                    {number(line.counted - line.expected)}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </section>
         <section className="ui-card control-stack">
