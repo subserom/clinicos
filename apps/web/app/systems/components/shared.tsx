@@ -329,9 +329,11 @@ export function InvoicePreview({
   autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const printRequested = useRef(false);
   useEffect(() => {
-    ref.current?.showModal();
-    if (!autoPrint) return;
+    if (!ref.current?.open) ref.current?.showModal();
+    if (!autoPrint || printRequested.current) return;
+    printRequested.current = true;
     // Render the printable receipt into the portal before invoking the browser dialog.
     const frame = window.requestAnimationFrame(() => window.print());
     return () => window.cancelAnimationFrame(frame);
