@@ -2,7 +2,15 @@ import { z } from 'zod';
 import { daySchema, labSpecialties } from './platform';
 const name = z.string().trim().min(2).max(160);
 const money = z.number().int().min(0).max(1000000000);
+export const supplierDetails = {
+  notes: z.string().trim().max(500).optional(),
+  address: z.string().trim().max(240).optional(),
+  representative: z.string().trim().max(160).optional(),
+  alternatePhone: z.string().trim().max(40).optional(),
+  supplierType: z.string().trim().max(80).optional(),
+};
 export const contactSchema = z.strictObject({
+  ...supplierDetails,
   name,
   phone: z.string().trim().max(40).default(''),
   kind: z.enum(['customer', 'supplier']),
@@ -27,6 +35,11 @@ export const productSchema = z.strictObject({
     .default([]),
 });
 export const purchaseSchema = z.strictObject({
+  draft: z.strictObject({ id: z.uuid(), version: z.number().int().nonnegative() }).optional(),
+  supplierReference: z.string().trim().max(120).optional(),
+  receivedOn: daySchema.optional(),
+  notes: z.string().trim().max(500).optional(),
+  discount: money.optional(),
   contactId: z.uuid(),
   requestKey: z.uuid(),
   paid: money,
@@ -41,6 +54,8 @@ export const purchaseSchema = z.strictObject({
         expiresOn: daySchema,
         quantity: z.number().int().min(1).max(100000),
         unitCost: money,
+        bonus: z.number().int().min(0).max(100000).optional(),
+        discount: money.optional(),
         unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).optional(),
       }),
     )
@@ -67,11 +82,16 @@ export const saleSchema = z.strictObject({
 });
 export const heldSaleSchema = z.strictObject({
   contactId: z.uuid().nullable().default(null),
-  lines: z.array(z.strictObject({
-    productId: z.uuid(),
-    unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']),
-    quantity: z.number().int().min(1).max(100000),
-  })).min(1).max(100),
+  lines: z
+    .array(
+      z.strictObject({
+        productId: z.uuid(),
+        unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']),
+        quantity: z.number().int().min(1).max(100000),
+      }),
+    )
+    .min(1)
+    .max(100),
 });
 export const receiptSchema = z.strictObject({
   amount: money.refine((v) => v > 0),
@@ -131,7 +151,17 @@ export const labStates: Record<string, string> = {
   approved: 'معتمد',
   delivered: 'تم التسليم',
 };
-export type SpecialistContact = { id: string; name: string; phone: string; kind: string };
+export type SpecialistContact = {
+  id: string;
+  name: string;
+  phone: string;
+  kind: string;
+  notes?: string;
+  address?: string;
+  representative?: string;
+  alternatePhone?: string;
+  supplierType?: string;
+};
 export type SpecialistProduct = {
   id: string;
   name: string;
@@ -163,8 +193,22 @@ export type SpecialistInvoice = {
   returnedTotal?: number;
   refundedTotal?: number;
   day: string;
-  lines: { name: string; quantity: number; price: number; batch?: string }[];
-  receipts: { id: string; amount: number; day: string }[];
+  supplierReference?: string | null;
+  receivedOn?: string | null;
+  notes?: string | null;
+  createdAt?: string;
+  lines: {
+    name: string;
+    quantity: number;
+    price: number;
+    batch?: string;
+    total?: number;
+    bonus?: number;
+    unit?: string;
+    lineDiscount?: number;
+    invoiceDiscount?: number;
+  }[];
+  receipts: { id: string; amount: number; day: string; method?: string | null }[];
 };
 export type SpecialistRequest = {
   templateSnapshot?: import('./laboratory').LabSnapshot | null;
@@ -187,13 +231,22 @@ export const pharmacySettingsDefaults = {
   lowStockAlerts: true,
   expiryAlertDays: 90,
 };
-export const pharmacyBranchSettingsPatch = z.strictObject({
-  logo: z.string().max(18000).regex(/^(?:data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2})?$/).optional(),
-  shareDocuments: z.array(z.enum(pharmacyDocumentTypes)).max(pharmacyDocumentTypes.length)
-    .refine((values) => new Set(values).size === values.length).optional(),
-  lowStockAlerts: z.boolean().optional(),
-  expiryAlertDays: z.number().int().min(0).max(365).optional(),
-}).refine((values) => Object.values(values).some((value) => value !== undefined));
+export const pharmacyBranchSettingsPatch = z
+  .strictObject({
+    logo: z
+      .string()
+      .max(18000)
+      .regex(/^(?:data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2})?$/)
+      .optional(),
+    shareDocuments: z
+      .array(z.enum(pharmacyDocumentTypes))
+      .max(pharmacyDocumentTypes.length)
+      .refine((values) => new Set(values).size === values.length)
+      .optional(),
+    lowStockAlerts: z.boolean().optional(),
+    expiryAlertDays: z.number().int().min(0).max(365).optional(),
+  })
+  .refine((values) => Object.values(values).some((value) => value !== undefined));
 export type PharmacyAlert = {
   key: string;
   kind: 'stock' | 'expiry';

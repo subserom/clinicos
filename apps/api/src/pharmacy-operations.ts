@@ -14,6 +14,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import type { Prisma } from '@prisma/client';
+import { finalizePharmacyDraft } from './pharmacy-drafts';
+import { purchaseSchema } from '../../../packages/contracts/src/specialist';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { SpecialistController } from './specialist-controller';
@@ -23,6 +26,16 @@ import { activeShift, bounded, checkUnits, invoiceReturns, stockMovement } from 
 import { expectedShiftCash, pharmacySummary } from './pharmacy-finance';
 import * as c from '../../../packages/contracts/src/pharmacy-operations';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonical);
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([name, entry]) => [name, canonical(entry)]),
+    );
+  return value;
+}
 const allocations = z.array(
   z.strictObject({
     batchId: z.uuid(),
@@ -99,20 +112,38 @@ export class PharmacyOperationsController {
             unitLabel: l.unitLabel,
             factor: l.factor,
             unitPrice: l.unitPrice,
+            netTotal: l.netTotal,
             returned: returns
               .filter((v) => v.invoiceId === l.invoiceId)
               .flatMap((v) => v.lines as { lineId: string; quantity: number }[])
               .filter((v) => v.lineId === l.id)
               .reduce((n, v) => n + v.quantity, 0),
           })),
-          returns: returns.map(({ id, invoiceId, total, refunded, day, reason }) => ({
-            id,
-            invoiceId,
-            total,
-            refunded,
-            day,
-            reason,
-          })),
+          returns: returns.map(
+            ({
+              id,
+              invoiceId,
+              total,
+              refunded,
+              day,
+              reason,
+              kind,
+              method,
+              disposition,
+              lines,
+            }) => ({
+              id,
+              invoiceId,
+              total,
+              refunded,
+              day,
+              reason,
+              kind,
+              method,
+              disposition,
+              lines,
+            }),
+          ),
           movements: manage
             ? await tx.pharmacyMovement.findMany({
                 where: scope,
@@ -131,6 +162,138 @@ export class PharmacyOperationsController {
         };
       },
       { isolationLevel: 'RepeatableRead', timeout: 30000 },
+    );
+  }
+  @Get('drafts/:kind') async draftList(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('kind') kind: string,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage');
+    const type = parse(z.enum(['count', 'purchase']), kind);
+    return this.access.db.pharmacyOperationDraft.findMany({
+      where: { organizationId: s.organizationId, branchId: b, kind: type, finalizedId: null },
+      select: { id: true, version: true, payload: true, updatedAt: true },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+  }
+  @Post('drafts/:kind') async saveDraft(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('kind') kind: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage');
+    const type = parse(z.enum(['count', 'purchase']), kind);
+    const input = parse(c.operationDraftSchema, body);
+    const payload = input.payload;
+    const values = payload && typeof payload === 'object' ? payload : {};
+    const checked =
+      type === 'count'
+        ? parse(c.inventoryCount, { ...values, requestKey: input.id })
+        : parse(purchaseSchema, { ...values, requestKey: input.id });
+    const { requestKey, draft, ...data } = checked;
+    if (draft) throw new BadRequestException();
+    return this.access.locked(b, async (tx) => {
+      const scope = { id: input.id, organizationId: s.organizationId, branchId: b, kind: type };
+      const prior = await tx.pharmacyOperationDraft.findFirst({ where: scope });
+      if (prior?.finalizedId) throw new ConflictException('اعتُمدت المسودة مسبقًا.');
+      const json = data as Prisma.InputJsonValue;
+      // A retry of a committed update returns the existing draft rather than incrementing twice.
+      if (prior && JSON.stringify(canonical(prior.payload)) === JSON.stringify(canonical(data)))
+        return prior;
+      if (prior && prior.version !== input.version)
+        throw new ConflictException('تغيّرت المسودة؛ أعد فتحها.');
+      if (!prior && input.version !== undefined) throw new NotFoundException();
+      if (type === 'count' && 'lines' in checked) {
+        const batchIds = checked.lines.flatMap((line) => ('batchId' in line ? [line.batchId] : []));
+        if (
+          (await tx.pharmacyBatch.count({
+            where: { organizationId: s.organizationId, branchId: b, id: { in: batchIds } },
+          })) !== batchIds.length
+        )
+          throw new ForbiddenException();
+      }
+      if ('contactId' in checked) {
+        const contact = await tx.systemContact.findFirst({
+          where: {
+            organizationId: s.organizationId,
+            branchId: b,
+            kind: 'supplier',
+            id: checked.contactId,
+          },
+        });
+        if (!contact) throw new ForbiddenException();
+        const ids = [...new Set(checked.lines.map((line) => line.productId))];
+        if (
+          (await tx.pharmacyProduct.count({
+            where: { organizationId: s.organizationId, branchId: b, active: true, id: { in: ids } },
+          })) !== ids.length
+        )
+          throw new ForbiddenException();
+      }
+      const saved = prior
+        ? await tx.pharmacyOperationDraft.update({
+            where: { id: prior.id },
+            data: { payload: json, version: { increment: 1 } },
+          })
+        : await tx.pharmacyOperationDraft.create({
+            data: { ...scope, actorId: s.user.id, payload: json },
+          });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.' + type + '.draft_saved', saved.id, {
+        branchId: b,
+      });
+      return saved;
+    });
+  }
+  @Get('movements') async movements(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Query() query: unknown,
+  ) {
+    const s = await this.actor(r, b, 'pharmacy.manage');
+    const q = parse(c.pharmacyMovementQuery, query);
+    if (q.from && q.to && q.from > q.to) throw new BadRequestException('الفترة غير صالحة.');
+    const where = {
+      organizationId: s.organizationId,
+      branchId: b,
+      ...(q.batchId ? { batchId: q.batchId } : {}),
+      ...(q.kind ? { kind: q.kind } : {}),
+      createdAt: {
+        gte: q.from ? new Date(q.from + 'T00:00:00+03:00') : undefined,
+        lte: q.to ? new Date(q.to + 'T23:59:59.999+03:00') : undefined,
+      },
+    };
+    return this.access.db.$transaction(
+      async (tx) => {
+        const [rows, total, kinds] = await Promise.all([
+          tx.pharmacyMovement.findMany({
+            where,
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+            skip: (q.page - 1) * 10,
+            take: 10,
+          }),
+          tx.pharmacyMovement.count({ where }),
+          tx.pharmacyMovement.groupBy({
+            by: ['kind'],
+            where,
+            _count: { _all: true },
+            orderBy: { kind: 'asc' },
+          }),
+        ]);
+        const users = await tx.user.findMany({
+          where: { id: { in: [...new Set(rows.map((row) => row.actorId))] } },
+          select: { id: true, name: true },
+        });
+        const actors = new Map(users.map((user) => [user.id, user.name]));
+        return {
+          rows: rows.map(({ unitCost, ...row }) => ({ ...row, employee: actors.get(row.actorId) })),
+          total,
+          kinds: kinds.map((entry) => ({ kind: entry.kind, count: entry._count._all })),
+        };
+      },
+      { isolationLevel: 'RepeatableRead' },
     );
   }
   @Patch('products/:id') async product(
@@ -179,6 +342,7 @@ export class PharmacyOperationsController {
         return { id: prior.id };
       }
       const id = randomUUID();
+      await finalizePharmacyDraft(tx, s, 'count', v.draft, id);
       for (const l of v.lines) {
         const batch = await tx.pharmacyBatch.findFirst({
           where: { id: l.batchId, organizationId: s.organizationId, branchId: b },
@@ -264,7 +428,7 @@ export class PharmacyOperationsController {
           .reduce((n, v) => n + v.quantity, 0);
         if (returned + l.quantity > line.quantity)
           throw new ConflictException('Return exceeds original quantity');
-        total = bounded(total + bounded(l.quantity * line.unitPrice));
+        total = bounded(total + c.proratedPharmacyReturn({ ...line, returned }, l.quantity));
         let skip = returned * line.factor,
           remaining = l.quantity * line.factor;
         for (const allocation of parse(allocations, line.allocations)) {
@@ -281,6 +445,12 @@ export class PharmacyOperationsController {
             },
           });
           if (!batch) throw new NotFoundException();
+          if (
+            invoice.kind === 'sale' &&
+            v.disposition === 'restock' &&
+            batch.expiresOn < baghdadDay()
+          )
+            throw new ConflictException('التشغيلة منتهية؛ اختر عدم إرجاعها للمخزون القابل للبيع.');
           const delta =
             invoice.kind === 'purchase' ? -quantity : v.disposition === 'restock' ? quantity : 0;
           await stockMovement(

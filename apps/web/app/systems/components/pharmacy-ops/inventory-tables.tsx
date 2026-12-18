@@ -1,0 +1,353 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Layers, Search } from 'lucide-react';
+import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
+import { baghdadDay, addDays } from '../../../../../../packages/config/src/clinic-time';
+import { api, date, Empty, number, SearchBox, Stats } from '../shared';
+import { PharmacyPagination } from './pagination';
+
+export function PharmacyBatches({
+  products,
+  onMovement,
+  initialFilter,
+}: {
+  products: SpecialistProduct[];
+  onMovement?: (batchId: string) => void;
+  initialFilter: 'all' | 'soon' | 'expired';
+}) {
+  const [term, setTerm] = useState('');
+  const [filter, setFilter] = useState<'all' | 'soon' | 'expired' | 'valid'>(initialFilter);
+  const [selected, select] = useState('');
+  const [page, setPage] = useState(0);
+  const today = baghdadDay();
+  const soon = addDays(today, 90);
+  const batches = products.flatMap((product) =>
+    product.batches.map((batch) => ({ ...batch, product })),
+  );
+  const status = (day: string) => (day < today ? 'expired' : day <= soon ? 'soon' : 'valid');
+  const labels = {
+    valid: 'صالحة',
+    soon: 'قريبة من الانتهاء',
+    expired: 'منتهية الصلاحية',
+    all: 'الكل',
+  };
+  const matching = batches
+    .filter(
+      (batch) =>
+        (filter === 'all' || status(batch.expiresOn) === filter) &&
+        [batch.product.name, batch.product.scientificName, batch.product.barcode, batch.batch]
+          .join(' ')
+          .toLowerCase()
+          .includes(term.trim().toLowerCase()),
+    )
+    .sort((a, b) => a.expiresOn.localeCompare(b.expiresOn));
+  const current = Math.min(page, Math.max(0, Math.ceil(matching.length / 10) - 1));
+  const detail = batches.find((batch) => batch.id === selected);
+  return (
+    <>
+      <Stats
+        items={[
+          { label: 'إجمالي التشغيلات', value: batches.length },
+          {
+            label: 'صالحة',
+            value: batches.filter((batch) => status(batch.expiresOn) === 'valid').length,
+          },
+          {
+            label: 'قريبة من الانتهاء خلال ٩٠ يومًا',
+            value: batches.filter(
+              (batch) => status(batch.expiresOn) === 'soon' && batch.quantity > 0,
+            ).length,
+          },
+          {
+            label: 'منتهية الصلاحية',
+            value: batches.filter(
+              (batch) => status(batch.expiresOn) === 'expired' && batch.quantity > 0,
+            ).length,
+          },
+        ]}
+      />
+      <div className="pharmacy-split">
+        <section className="ui-card control-stack">
+          <div className="special-toolbar">
+            <SearchBox
+              label="ابحث بالدواء أو رقم التشغيلة"
+              value={term}
+              onChange={(value) => {
+                setTerm(value);
+                setPage(0);
+              }}
+            />
+            <label className="field">
+              حالة الصلاحية
+              <select
+                value={filter}
+                onChange={(event) => {
+                  setFilter(event.target.value as typeof filter);
+                  setPage(0);
+                }}
+              >
+                {Object.entries(labels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {matching.length ? (
+            <div className="special-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>الصنف</th>
+                    <th>التشغيلة</th>
+                    <th>الكمية</th>
+                    <th>تنتهي في</th>
+                    <th>الحالة</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {matching.slice(current * 10, (current + 1) * 10).map((batch) => (
+                    <tr key={batch.id} aria-selected={selected === batch.id}>
+                      <td>
+                        <button
+                          className="text-button"
+                          type="button"
+                          onClick={() => select(batch.id)}
+                        >
+                          {batch.product.name}
+                        </button>
+                        <small>{batch.product.strength}</small>
+                      </td>
+                      <td>
+                        <bdi>{batch.batch}</bdi>
+                      </td>
+                      <td>{number(batch.quantity)}</td>
+                      <td>{date(batch.expiresOn)}</td>
+                      <td>
+                        <span
+                          className={
+                            'special-badge ' + (status(batch.expiresOn) === 'valid' ? '' : 'warn')
+                          }
+                        >
+                          {labels[status(batch.expiresOn)]}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>لا توجد تشغيلات مطابقة.</Empty>
+          )}
+          <PharmacyPagination
+            page={current}
+            pageSize={10}
+            total={matching.length}
+            onChange={setPage}
+          />
+        </section>
+        <section className="ui-card control-stack">
+          <h2>
+            <Layers size={19} /> تفاصيل التشغيلة
+          </h2>
+          {detail ? (
+            <>
+              <p>
+                {detail.product.name} · <bdi>{detail.batch}</bdi>
+              </p>
+              <p>
+                {number(detail.quantity)} {detail.product.unit} · {date(detail.expiresOn)}
+              </p>
+              <p>{labels[status(detail.expiresOn)]}</p>
+              {onMovement && (
+                <button
+                  type="button"
+                  className="ui-button secondary"
+                  onClick={() => onMovement(detail.id)}
+                >
+                  حركة هذه التشغيلة
+                </button>
+              )}
+            </>
+          ) : (
+            <Empty>اختر تشغيلة لعرض تفاصيلها.</Empty>
+          )}
+        </section>
+      </div>
+    </>
+  );
+}
+
+type Movement = {
+  id: string;
+  kind: string;
+  createdAt: string;
+  productId: string;
+  batchId: string;
+  quantity: number;
+  balanceAfter: number;
+  sourceId: string | null;
+  employee?: string;
+  reason: string;
+};
+const movementKinds = {
+  purchase: 'شراء',
+  sale: 'بيع',
+  sale_return: 'مرتجع بيع',
+  purchase_return: 'مرتجع شراء',
+  count: 'تسوية جرد',
+};
+export function PharmacyMovements({
+  base,
+  products,
+  initialBatch,
+  revision,
+}: {
+  base: string;
+  products: SpecialistProduct[];
+  initialBatch: string;
+  revision: unknown;
+}) {
+  const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState({ batchId: initialBatch, kind: '', from: '', to: '' });
+  const [result, setResult] = useState<{
+    rows: Movement[];
+    total: number;
+    kinds: { kind: string; count: number }[];
+  }>();
+  const [error, setError] = useState('');
+  const batches = products.flatMap((product) =>
+    product.batches.map((batch) => ({ ...batch, name: product.name })),
+  );
+  const query = new URLSearchParams({
+    page: String(page + 1),
+    ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)),
+  });
+  const url = base + '/operations/movements?' + query;
+  useEffect(() => {
+    const controller = new AbortController();
+    setError('');
+    void api(url, undefined, 'GET', controller.signal)
+      .then(setResult)
+      .catch((failure: Error) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      });
+    return () => controller.abort();
+  }, [url, revision]);
+  const set = (key: keyof typeof filters, value: string) => {
+    setFilters({ ...filters, [key]: value });
+    setPage(0);
+  };
+  return (
+    <>
+      {result && (
+        <Stats
+          items={Object.entries(movementKinds).map(([kind, label]) => ({
+            label,
+            value: result.kinds.find((v) => v.kind === kind)?.count || 0,
+          }))}
+        />
+      )}
+      <section className="ui-card control-stack">
+        <h2>
+          <Search size={18} /> سجل حركة المخزون
+        </h2>
+        <div className="special-toolbar">
+          <label className="field">
+            نوع الحركة
+            <select value={filters.kind} onChange={(e) => set('kind', e.target.value)}>
+              <option value="">كل الحركات</option>
+              {Object.entries(movementKinds).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            التشغيلة
+            <select value={filters.batchId} onChange={(e) => set('batchId', e.target.value)}>
+              <option value="">كل التشغيلات</option>
+              {batches.map((batch) => (
+                <option key={batch.id} value={batch.id}>
+                  {batch.name} — {batch.batch}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field">
+            من تاريخ
+            <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} />
+          </label>
+          <label className="field">
+            إلى تاريخ
+            <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
+          </label>
+        </div>
+        {error ? (
+          <p role="alert" className="ui-error">
+            {error}
+          </p>
+        ) : !result ? (
+          <p role="status">جارٍ تحميل الحركة…</p>
+        ) : result.rows.length ? (
+          <div className="special-table-wrap">
+            <table className="ui-table">
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>الدواء / التشغيلة</th>
+                  <th>الحركة</th>
+                  <th>قبل</th>
+                  <th>الفرق</th>
+                  <th>بعد</th>
+                  <th>الموظف</th>
+                  <th>السبب / المرجع</th>
+                </tr>
+              </thead>
+              <tbody>
+                {result.rows.map((row) => {
+                  const batch = batches.find((b) => b.id === row.batchId);
+                  return (
+                    <tr key={row.id}>
+                      <td>
+                        {new Date(row.createdAt).toLocaleString('ar-IQ', {
+                          timeZone: 'Asia/Baghdad',
+                        })}
+                      </td>
+                      <td>
+                        {batch?.name || '—'}
+                        <small>
+                          <bdi>{batch?.batch}</bdi>
+                        </small>
+                      </td>
+                      <td>{movementKinds[row.kind as keyof typeof movementKinds] || row.kind}</td>
+                      <td>{number(row.balanceAfter - row.quantity)}</td>
+                      <td>{number(row.quantity)}</td>
+                      <td>{number(row.balanceAfter)}</td>
+                      <td>{row.employee || '—'}</td>
+                      <td>
+                        {row.reason}
+                        <small>
+                          <bdi>{row.sourceId?.slice(0, 8)}</bdi>
+                        </small>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <Empty>لا توجد حركات موثقة ضمن الفلاتر.</Empty>
+        )}
+        {result && (
+          <PharmacyPagination page={page} pageSize={10} total={result.total} onChange={setPage} />
+        )}
+      </section>
+    </>
+  );
+}

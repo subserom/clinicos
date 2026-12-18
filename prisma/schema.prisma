@@ -102,6 +102,7 @@ model Branch {
   systemContacts SystemContact[]
   pharmacyProducts PharmacyProduct[]
   pharmacyHeldSales PharmacyHeldSale[]
+  pharmacyOperationDrafts PharmacyOperationDraft[]
   systemInvoices SystemInvoice[]
   labRequests LabRequest[]
   inventory InventoryItem[]
@@ -570,6 +571,11 @@ model PlatformPeriodEnd {
 }
 
 model SystemContact {
+  notes String @default("")
+  address String @default("")
+  representative String @default("")
+  alternatePhone String @default("")
+  supplierType String @default("")
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -630,6 +636,9 @@ model PharmacyHeldSale {
   @@index([organizationId,branchId,createdAt])
 }
 model SystemInvoice {
+  supplierReference String?
+  receivedOn String?
+  notes String?
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -667,6 +676,7 @@ model SystemReceipt {
   @@unique([branchId,requestKey])
 }
 model PharmacyInvoiceLine {
+ netTotal Int?
  id String @id @default(uuid()) @db.Uuid
  organizationId String @db.Uuid
  branchId String @db.Uuid
@@ -2242,4 +2252,19 @@ model VetShiftCorrection {
   createdAt DateTime @default(now())
   @@unique([organizationId, branchId, shiftId, requestKey])
   @@unique([organizationId, branchId, shiftId, version])
+}
+
+model PharmacyOperationDraft {
+  id String @id @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict, map: "PharmacyOperationDraft_branch_fkey")
+  kind String
+  actorId String @db.Uuid
+  payload Json
+  version Int @default(0)
+  finalizedId String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([organizationId, branchId, kind, finalizedId, updatedAt], map: "PharmacyOperationDraft_scope_idx")
 }
