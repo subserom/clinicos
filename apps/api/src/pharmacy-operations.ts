@@ -23,6 +23,7 @@ import { SpecialistController } from './specialist-controller';
 import { ClinicService, parse, audit } from './service';
 import { digest } from './security';
 import { activeShift, bounded, checkUnits, invoiceReturns, stockMovement } from './pharmacy-core';
+import { pharmacyOverview } from './pharmacy-overview';
 import { expectedShiftCash, pharmacySummary } from './pharmacy-finance';
 import * as c from '../../../packages/contracts/src/pharmacy-operations';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
@@ -163,6 +164,19 @@ export class PharmacyOperationsController {
       },
       { isolationLevel: 'RepeatableRead', timeout: 30000 },
     );
+  }
+  @Get('overview') async overview(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Query() query: unknown,
+  ) {
+    const s = await this.actor(r, b);
+    if (!s.can('pharmacy.manage') && !s.can('finance.manage') && !s.can('pharmacy.sell'))
+      throw new ForbiddenException();
+    const { from, to } = parse(c.operationsQuery, query);
+    return this.access.db.$transaction((tx) => pharmacyOverview(tx, s, from, to), {
+      isolationLevel: 'RepeatableRead',
+    });
   }
   @Get('drafts/:kind') async draftList(
     @Req() r: Request,

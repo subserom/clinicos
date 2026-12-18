@@ -27,6 +27,7 @@ import type {
 } from '../../../../../packages/contracts/src/specialist';
 import { baghdadDay, addDays } from '../../../../../packages/config/src/clinic-time';
 import SettingsTabs from '../../components/ui/settings-tabs';
+import PharmacyOverview from './pharmacy-ops/overview';
 import { PharmacyPurchases } from './pharmacy-ops/purchases';
 import { PharmacyBatches, PharmacyMovements } from './pharmacy-ops/inventory-tables';
 import { PharmacyPagination } from './pharmacy-ops/pagination';
@@ -346,116 +347,92 @@ export default function Pharmacy({
   return (
     <>
       {view === 'overview' && (
-        <>
-          <div className="special-toolbar">
-            <p>ملخص عمل الصيدلية اليوم</p>
-            {can('pharmacy.sell') && (
-              <button className="ui-button" onClick={() => go('sales')}>
-                <ShoppingCart size={19} />
-                بدء البيع
-              </button>
-            )}
-          </div>
-          <Stats
-            items={[
-              {
-                label: 'مبيعات اليوم',
-                value: money(
-                  sales.filter((i) => i.day === today).reduce((v, i) => v + invoiceNet(i), 0),
-                ),
-              },
-              { label: 'فواتير اليوم', value: sales.filter((i) => i.day === today).length },
-              ...(canViewInventory
-                ? [
-                    {
-                      label: 'أصناف قاربت النفاد',
-                      value: lowProducts.length,
-                      warning: lowProducts.length > 0,
+        <PharmacyOverview
+          base={base}
+          revision={data}
+          allowed={canViewInventory || can('finance.manage')}
+          openStock={(stockAction) => {
+            if (stockAction === 'low') {
+              openInventory('low');
+              return;
+            }
+            setInventoryTab('batches');
+            setBatchFilter(stockAction);
+            go('inventory');
+          }}
+          openSales={
+            can('pharmacy.sell')
+              ? () => {
+                  setSaleTab('invoices');
+                  setInvoiceFilter('all');
+                  go('sales');
+                }
+              : undefined
+          }
+          openPurchases={
+            can('pharmacy.manage')
+              ? () => {
+                  setTab('invoices');
+                  go('purchases');
+                }
+              : undefined
+          }
+          actions={[
+            ...(can('pharmacy.sell')
+              ? [
+                  {
+                    label: 'فتح الكاشير',
+                    icon: ShoppingCart,
+                    primary: true,
+                    run: () => {
+                      setSaleTab('pos');
+                      go('sales');
                     },
-                    {
-                      label: 'صلاحية قريبة خلال ٩٠ يوماً',
-                      value: nearExpiryProducts.length,
-                      warning: nearExpiryProducts.length > 0,
+                  },
+                ]
+              : []),
+            ...(can('pharmacy.manage')
+              ? [
+                  {
+                    label: 'فاتورة شراء',
+                    icon: Truck,
+                    run: () => {
+                      setTab('invoices');
+                      go('purchases');
+                      setModal('purchase');
                     },
-                  ]
-                : []),
-            ]}
-          />
-          <div className="special-columns">
-            <section className="ui-card">
-              <h2>مبيعات آخر ٧ أيام</h2>
-              <div className="special-bars">
-                {Array.from({ length: 7 }, (_, n) => addDays(today, n - 6)).map((day) => {
-                  const amount = sales
-                      .filter((i) => i.day === day)
-                      .reduce((v, i) => v + invoiceNet(i), 0),
-                    max = Math.max(
-                      1,
-                      ...sales.map((i) =>
-                        sales.filter((s) => s.day === i.day).reduce((v, s) => v + invoiceNet(s), 0),
-                      ),
-                    );
-                  return (
-                    <div className="special-bar" key={day}>
-                      <span>{date(day)}</span>
-                      <div>
-                        <i style={{ width: Math.min(100, (100 * amount) / max) + '%' }} />
-                      </div>
-                      <b>{money(amount)}</b>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-            {canViewInventory && (
-              <section className="ui-card control-stack">
-                <h2>
-                  <AlertTriangle size={21} />
-                  متابعة المخزون
-                </h2>
-                <div className="actions compact">
-                  {(
-                    [
-                      ['expired', 'أصناف بتشغيلات منتهية', expiredProducts],
-                      ['expiry', 'أصناف قريبة الصلاحية', nearExpiryProducts],
-                      ['low', 'أصناف بمخزون منخفض', lowProducts],
-                    ] as const
-                  ).map(
-                    ([value, label, rows]) =>
-                      rows.length > 0 && (
-                        <button
-                          type="button"
-                          key={value}
-                          className="ui-button secondary"
-                          onClick={() => openInventory(value)}
-                        >
-                          {label} ({number(rows.length)})
-                        </button>
-                      ),
-                  )}
-                </div>
-                {lowProducts.length + nearExpiryProducts.length + expiredProducts.length === 0 && (
-                  <p>
-                    {products.length
-                      ? 'لا توجد أصناف تحتاج متابعة حالياً.'
-                      : 'أضف صنفًا لبدء متابعة المخزون.'}
-                  </p>
-                )}
-                <button
-                  type="button"
-                  className="ui-button secondary"
-                  onClick={() => openInventory('all')}
-                >
-                  عرض المخزون
-                </button>
-              </section>
-            )}
-          </div>
-          <section className="ui-card">
-            <h2>آخر عمليات البيع</h2>
-            {documentList(sales.slice(0, 5))}
-          </section>
-        </>
+                  },
+                  {
+                    label: 'إضافة دواء',
+                    icon: Plus,
+                    run: () => {
+                      openInventory('all');
+                      setModal('product');
+                    },
+                  },
+                  {
+                    label: 'جرد المخزون',
+                    icon: Package,
+                    run: () => {
+                      setInventoryTab('count');
+                      go('inventory');
+                    },
+                  },
+                  {
+                    label: 'حسابات الموردين',
+                    icon: Truck,
+                    run: () => {
+                      setTab('accounts');
+                      go('purchases');
+                    },
+                  },
+                ]
+              : []),
+            ...(can('finance.manage')
+              ? [{ label: 'التقارير', icon: ReceiptText, run: () => go('reports') }]
+              : []),
+          ]}
+        />
       )}
       {view === 'sales' && saleMessage && (
         <p className="special-notice" role="status">
