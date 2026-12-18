@@ -68,6 +68,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [selectedHeldId, setSelectedHeldId] = useState<string | null>(null),
     [holding, setHolding] = useState(false),
     [saleMessage, setSaleMessage] = useState(''),
+    [showShifts, setShowShifts] = useState(false),
     [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const holdInFlight = useRef(false);
@@ -534,6 +535,11 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 <p className="special-help">
                   البيع الآجل يتطلب اختيار عميل. المنتهي غير متاح للبيع.
                 </p>
+                <button className="ui-button secondary" type="button"
+                  onClick={() => setShowShifts((open) => !open)}
+                  aria-expanded={showShifts}>
+                  {showShifts ? 'إخفاء إدارة الوردية' : 'إدارة الوردية'}
+                </button>
               </aside>
             </div>
           )}
@@ -910,7 +916,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           )}
         </>
       )}
-      {(['inventory', 'purchases', 'reports'].includes(view) || (view === 'sales' && saleTab === 'returns')) && (
+      {(['inventory', 'purchases', 'reports'].includes(view) || (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
         <PharmacyOperations
           data={data}
           view={view}
@@ -918,6 +924,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           refresh={refresh}
           can={can}
           onPending={onPending}
+          salePane={saleTab === 'returns' ? 'returns' : 'shifts'}
         />
       )}
       {modal === 'product' && (
