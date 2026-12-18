@@ -1,17 +1,19 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import PharmacyOperations from './pharmacy-ops';
 import {
   invoiceNet,
   invoiceBalance,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
-import { Plus, Minus, Trash2, ShoppingCart, AlertTriangle, Package, Truck } from 'lucide-react';
+import { Plus, Minus, Trash2, ShoppingCart, AlertTriangle, Package, Truck, Pause, Play, ReceiptText } from 'lucide-react';
 import type {
   SpecialistData,
   SpecialistProduct,
   SpecialistInvoice,
+  PharmacyHeldSale,
 } from '../../../../../packages/contracts/src/specialist';
 import { baghdadDay, addDays } from '../../../../../packages/config/src/clinic-time';
+import { shouldAutoPrint } from './pharmacy-print-settings';
 import {
   api,
   money,
@@ -22,6 +24,7 @@ import {
   SearchBox,
   EntryDialog,
   InvoiceList,
+  InvoicePreview,
   receiptFields,
   ExportButton,
   type Field,
@@ -58,7 +61,20 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [modal, setModal] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
     [selectedContact, setSelectedContact] = useState(''),
-    [cart, setCart] = useState<{ id: string; quantity: number; unit?: string }[]>([]);
+    [cart, setCart] = useState<{ id: string; quantity: number; unit?: string }[]>([]),
+    [saleTab, setSaleTab] = useState<'pos' | 'invoices' | 'returns'>('pos'),
+    [invoiceFilter, setInvoiceFilter] = useState<'all' | 'complete' | 'held'>('all'),
+    [heldSaleId, setHeldSaleId] = useState<string | null>(null),
+    [selectedHeldId, setSelectedHeldId] = useState<string | null>(null),
+    [holding, setHolding] = useState(false),
+    [saleMessage, setSaleMessage] = useState(''),
+    [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (view === 'sales' && saleTab === 'pos' && !modal && !autoPrintInvoice) {
+      searchRef.current?.focus();
+    }
+  }, [view, saleTab, modal, autoPrintInvoice]);
   const selectedUnit = (p: SpecialistProduct, unit?: string) =>
     p.units?.find((u) => u.label === unit) || { label: p.unit, factor: 1, price: p.price };
   const contacts = data.contacts,
@@ -66,7 +82,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     customers = contacts.filter((c) => c.kind === 'customer'),
     suppliers = contacts.filter((c) => c.kind === 'supplier');
   const purchases = data.invoices.filter((i) => i.kind === 'purchase'),
-    sales = data.invoices.filter((i) => i.kind === 'sale');
+    sales = data.invoices.filter((i) => i.kind === 'sale'),
+    heldSales = data.heldSales || [],
+    selectedHeld = heldSales.find((h) => h.id === selectedHeldId) || null;
   const today = baghdadDay(),
     near = addDays(today, 90),
     total = cart.reduce(
@@ -107,6 +125,80 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           )
         : [...old, { id: p.id, quantity: 1 }],
     );
+  const basketLines = () => cart.map((line) => ({
+    productId: line.id,
+    quantity: line.quantity,
+    unit: selectedUnit(products.find((p) => p.id === line.id)!, line.unit).label,
+  }));
+  const holdInvoice = async () => {
+    if (!cart.length || holding) return;
+    setHolding(true);
+    setSaleMessage('');
+    try {
+      await api(base + '/held-sales' + (heldSaleId ? '/' + heldSaleId : ''), {
+        contactId: selectedContact || null,
+        lines: basketLines(),
+      }, heldSaleId ? 'PATCH' : 'POST');
+      setCart([]);
+      setHeldSaleId(null);
+      setSelectedContact('');
+      setSearch('');
+      setSaleMessage('تم تعليق الفاتورة. تگدر تستكملها من الفواتير المعلّقة.');
+      await refresh();
+      searchRef.current?.focus();
+    } catch (cause) {
+      setSaleMessage((cause as Error).message);
+    } finally {
+      setHolding(false);
+    }
+  };
+  const resumeHeld = (held: PharmacyHeldSale) => {
+    if (cart.length && !window.confirm('عندك فاتورة حالية. تريد تتركها وتستكمل الفاتورة المعلّقة؟')) return;
+    const next: { id: string; quantity: number; unit: string }[] = [];
+    const changed: string[] = [];
+    for (const line of held.lines) {
+      const product = products.find((p) => p.id === line.productId);
+      if (!product || product.active === false) {
+        window.alert('أحد أصناف الفاتورة لم يعد متاحاً. راجع المخزون أولاً.');
+        return;
+      }
+      const unit = [{ label: product.unit, factor: 1, price: product.price }, ...(product.units || [])]
+        .find((u) => u.label === line.unit);
+      if (!unit || stock(product) < line.quantity * unit.factor) {
+        window.alert('الكمية أو وحدة البيع لم تعد متاحة ضمن التشغيلات الصالحة. راجع المخزون أولاً.');
+        return;
+      }
+      if (unit.price !== line.price || product.version !== line.version)
+        changed.push(product.name);
+      next.push({ id: product.id, unit: unit.label, quantity: line.quantity });
+    }
+    if (changed.length && !window.confirm(
+      'تغيّر سعر أو إعداد بعض الأصناف: ' + changed.join('، ') +
+      '. سيتم احتساب الأسعار الحالية. هل تريد الاستمرار؟',
+    )) return;
+    setCart(next);
+    setSelectedContact(held.contactId || '');
+    setHeldSaleId(held.id);
+    setSelectedHeldId(held.id);
+    setSaleTab('pos');
+    setSaleMessage('تم استرجاع الفاتورة. راجع التفاصيل قبل إتمام البيع.');
+  };
+  const cancelHeld = async (id: string) => {
+    if (!window.confirm('إلغاء الفاتورة المعلّقة نهائياً؟')) return;
+    try {
+      await api(base + '/held-sales/' + id, {}, 'DELETE');
+      if (heldSaleId === id) {
+        setHeldSaleId(null);
+        setCart([]);
+        setSelectedContact('');
+      }
+      setSelectedHeldId(null);
+      await refresh();
+      setSaleMessage('تم إلغاء الفاتورة المعلّقة.');
+    } catch (cause) {
+      setSaleMessage((cause as Error).message);
+    }
+  };
   const close = () => {
     setModal('');
     setReceipt(null);
@@ -229,6 +321,21 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </>
       )}
       {view === 'sales' && (
+        <div className="tabs" role="tablist" aria-label="أقسام البيع">
+          {([
+            ['pos', 'الكاشير'],
+            ['invoices', 'الفواتير'],
+            ['returns', 'المرتجعات'],
+          ] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={saleTab === id}
+              onClick={() => { setSaleTab(id); setSaleMessage(''); }}>
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {view === 'sales' && saleMessage && <p className="special-notice" role="status">{saleMessage}</p>}
+      {view === 'sales' && saleTab === 'pos' && (
         <>
           {!can('pharmacy.sell') ? (
             <Empty>ما عندك صلاحية البيع. تواصل مع مسؤول الحساب.</Empty>
@@ -238,6 +345,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 <SearchBox
                   value={search}
                   onChange={setSearch}
+                  inputRef={searchRef}
                   label="امسح الباركود أو ابحث عن دواء"
                 />
                 <p className="special-help">
@@ -290,7 +398,14 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 )}
               </section>
               <aside className="ui-card special-cart">
-                <h2>الفاتورة الحالية</h2>
+                <div className="special-toolbar">
+                  <h2>الفاتورة الحالية</h2>
+                  <button className="ui-button secondary" type="button" onClick={() => {
+                    setInvoiceFilter('held'); setSaleTab('invoices');
+                  }}>
+                    <Pause size={16} /> المعلّقة ({heldSales.length})
+                  </button>
+                </div>
                 <label>
                   العميل
                   <select
@@ -401,10 +516,15 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                   </div>
                   <button
                     className="ui-button"
-                    disabled={!cart.length}
+                    disabled={!cart.length || holding}
                     onClick={() => setModal('sale')}
                   >
                     إتمام البيع
+                  </button>
+                  <button type="button" className="ui-button secondary"
+                    disabled={!cart.length || holding}
+                    onClick={() => void holdInvoice()}>
+                    <Pause size={17} /> {holding ? 'جارٍ الحفظ…' : 'تعليق الفاتورة'}
                   </button>
                 </div>
                 <p className="special-help">
@@ -414,6 +534,83 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
             </div>
           )}
         </>
+      )}
+      {view === 'sales' && saleTab === 'invoices' && (
+        <div className="special-pos">
+          <section className="ui-card">
+            <div className="special-toolbar">
+              <h2>الفواتير</h2>
+              <label>الحالة
+                <select aria-label="تصفية الفواتير حسب الحالة"
+                  value={invoiceFilter}
+                  onChange={(e) => setInvoiceFilter(e.target.value as typeof invoiceFilter)}>
+                  <option value="all">الكل</option>
+                  <option value="complete">المكتملة والآجلة</option>
+                  <option value="held">المعلّقة ({heldSales.length})</option>
+                </select>
+              </label>
+            </div>
+            {invoiceFilter !== 'complete' && (
+              <div className="special-held-list">
+                <h3>الفواتير المعلّقة</h3>
+                {!heldSales.length && <Empty>لا توجد فواتير معلّقة.</Empty>}
+                {heldSales.map((h) => (
+                  <article key={h.id} className="ui-card">
+                    <div className="special-toolbar">
+                      <div>
+                        <b>HLD-{h.id.slice(0, 8).toUpperCase()}</b>
+                        <small> · {contactName(h.contactId)} · {h.lines.length} أصناف</small>
+                      </div>
+                      <span className="special-badge warn">معلّقة</span>
+                    </div>
+                    <div className="actions">
+                      <button className="ui-button secondary" onClick={() => setSelectedHeldId(h.id)}>
+                        تفاصيل
+                      </button>
+                      <button className="ui-button" onClick={() => resumeHeld(h)}>
+                        <Play size={16} /> استكمال البيع
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+            {invoiceFilter !== 'held' && (
+              <div>
+                <h3>فواتير البيع المسجّلة</h3>
+                {documentList(sales)}
+              </div>
+            )}
+          </section>
+          <aside className="ui-card special-cart">
+            <h2>تفاصيل الفاتورة المعلّقة</h2>
+            {selectedHeld ? (
+              <>
+                <p dir="ltr">HLD-{selectedHeld.id.slice(0, 8).toUpperCase()}</p>
+                <p>{contactName(selectedHeld.contactId)}</p>
+                <p>حُفظت: {date(selectedHeld.createdAt)}</p>
+                {selectedHeld.lines.map((line, index) => (
+                  <div className="special-cart-line" key={index}>
+                    <b>{products.find((p) => p.id === line.productId)?.name || 'صنف غير متاح'}</b>
+                    <span>{line.quantity} × {line.unit} · {money(line.price * line.quantity)}</span>
+                  </div>
+                ))}
+                <div className="special-total">
+                  <span>الإجمالي وقت التعليق (قابل للتغيير)</span>
+                  <strong>{money(selectedHeld.lines.reduce((sum, line) => sum + line.price * line.quantity, 0))}</strong>
+                </div>
+                <button className="ui-button" onClick={() => resumeHeld(selectedHeld)}>
+                  <Play size={17} /> استكمال البيع
+                </button>
+                <button className="ui-button secondary" onClick={() => void cancelHeld(selectedHeld.id)}>
+                  <Trash2 size={17} /> إلغاء المعلّقة
+                </button>
+              </>
+            ) : (
+              <Empty>اختر فاتورة معلّقة من القائمة لعرض تفاصيلها أو استكمالها.</Empty>
+            )}
+          </aside>
+        </div>
       )}
       {view === 'inventory' && (
         <>
@@ -709,7 +906,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           )}
         </>
       )}
-      {['sales', 'inventory', 'purchases', 'reports'].includes(view) && (
+      {(['inventory', 'purchases', 'reports'].includes(view) || (view === 'sales' && saleTab === 'returns')) && (
         <PharmacyOperations
           data={data}
           view={view}
@@ -782,8 +979,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           ]}
           onClose={close}
           onSave={async (d, requestKey) => {
-            await api(base + '/sales', {
+            const sold = (await api(base + '/sales', {
               contactId: selectedContact || null,
+              heldSaleId: heldSaleId || undefined,
               requestKey,
               paid: Number(d.paid),
               method: d.method,
@@ -793,12 +991,28 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                 unit: l.unit,
                 version: products.find((p) => p.id === l.id)?.version,
               })),
-            });
+            })) as SpecialistInvoice;
             setCart([]);
+            setHeldSaleId(null);
+            setSelectedContact('');
+            setSelectedHeldId(null);
+            setSearch('');
             await done();
-            go('overview');
+            setSaleMessage('تم إتمام البيع بنجاح. الكاشير جاهز للزبون التالي.');
+            if (shouldAutoPrint(data.branch.id)) {
+              setAutoPrintInvoice({
+                ...sold,
+                receipts: Number(d.paid) > 0
+                  ? [{ id: requestKey, day: baghdadDay(), amount: Number(d.paid) }]
+                  : [],
+              });
+            }
           }}
         />
+      )}
+      {autoPrintInvoice && (
+        <InvoicePreview invoice={autoPrintInvoice} autoPrint
+          onClose={() => setAutoPrintInvoice(null)} />
       )}
       {modal === 'receipt' && receipt && (
         <EntryDialog
