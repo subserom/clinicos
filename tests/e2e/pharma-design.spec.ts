@@ -180,6 +180,7 @@ test('PharmaOS manages branch invitations and clinic links from the same setting
   await panel.getByRole('button', { name: 'إنشاء دعوة', exact: true }).click();
   const code = panel.getByLabel('رمز الدعوة', { exact: true });
   await expect(code).toHaveValue(/^[a-f0-9]{64}$/);
+  const invitationCode = await code.inputValue();
   const invite = await panel
     .getByRole('link', { name: 'فتح صفحة الدخول بدعوة' })
     .getAttribute('href');
@@ -190,7 +191,7 @@ test('PharmaOS manages branch invitations and clinic links from the same setting
     await guest.getByLabel('الاسم الكامل', { exact: true }).fill('موظف صيدلية تجريبي');
     await guest.getByLabel('اسم المستخدم', { exact: true }).fill(staff);
     await guest.getByLabel('كلمة المرور', { exact: true }).fill('testpass');
-    await guest.getByLabel('رمز الدعوة', { exact: true }).fill(await code.inputValue());
+    await guest.getByLabel('رمز الدعوة', { exact: true }).fill(invitationCode);
     await guest.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
     await expect(guest.locator('.special-shell')).toBeVisible();
     const me = await (await guest.request.get('/api/auth/me')).json();

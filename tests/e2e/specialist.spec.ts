@@ -33,21 +33,27 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await save(page);
   await nav(page, 'المشتريات والموردون');
   await page.getByRole('button', { name: 'إضافة مورد', exact: true }).click();
-  await form.getByLabel('الاسم', { exact: true }).fill('Synthetic supplier');
+  await form.getByLabel('اسم المورد', { exact: true }).fill('Synthetic supplier');
   await save(page);
   await page.getByRole('button', { name: 'فاتورة شراء جديدة', exact: true }).click();
   await form.getByLabel('رقم التشغيلة', { exact: true }).fill('DEMO-BATCH');
   await form.getByLabel('تاريخ الصلاحية', { exact: true }).fill(addDays(baghdadDay(), 90));
   await form.getByLabel('الكمية', { exact: true }).fill('3');
-  await form.getByLabel('تكلفة الوحدة (د.ع)', { exact: true }).fill('500');
-  await save(page);
+  await form.getByLabel(/تكلفة الوحدة/).fill('500');
+  await form.getByRole('button', { name: 'اعتماد الاستلام', exact: true }).click();
+  await expect(form).not.toBeVisible();
   await nav(page, 'البيع');
   await page.getByRole('button', { name: 'إضافة Synthetic medicine 500', exact: true }).click();
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
   await expect(form).toContainText('١٬٠٠٠');
   await save(page);
-  await expect(page.getByRole('heading', { name: 'نظرة عامة', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await page.getByRole('tab', { name: 'الفواتير', exact: true }).click();
   await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
+  await page.getByRole('button', { name: 'معاينة وطباعة', exact: true }).click();
   await page.emulateMedia({ media: 'print' });
   await expect(page.locator('.special-print-document')).toBeVisible();
   await expect(page.locator('.special-shell')).toBeHidden();

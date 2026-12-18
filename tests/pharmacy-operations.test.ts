@@ -107,39 +107,65 @@ it('persists held baskets without selling stock and consumes one on checkout exa
   expect((await f.call('get', '').expect(200)).body.heldSales).toEqual([
     expect.objectContaining({ id: held.id }),
   ]);
-  expect((await s.db.pharmacyBatch.findFirstOrThrow({
-    where: { branchId: f.branch.id },
-  })).quantity).toBe(100);
-  expect(await s.db.systemInvoice.count({
-    where: { branchId: f.branch.id, kind: 'sale' },
-  })).toBe(0);
-  const updated = (await f.call('patch', '/held-sales/' + held.id, {
-    ...payload, lines: [{ ...payload.lines[0], quantity: 3 }],
-  }).expect(200)).body;
+  expect(
+    (
+      await s.db.pharmacyBatch.findFirstOrThrow({
+        where: { branchId: f.branch.id },
+      })
+    ).quantity,
+  ).toBe(100);
+  expect(
+    await s.db.systemInvoice.count({
+      where: { branchId: f.branch.id, kind: 'sale' },
+    }),
+  ).toBe(0);
+  const updated = (
+    await f
+      .call('patch', '/held-sales/' + held.id, {
+        ...payload,
+        lines: [{ ...payload.lines[0], quantity: 3 }],
+      })
+      .expect(200)
+  ).body;
   expect(updated.lines[0].quantity).toBe(3);
   const saleRequest = {
-    contactId: null, heldSaleId: held.id, requestKey: randomUUID(),
-    paid: 2700, method: 'cash',
+    contactId: null,
+    heldSaleId: held.id,
+    requestKey: randomUUID(),
+    paid: 2700,
+    method: 'cash',
     lines: [{ productId: f.p.id, unit: 'شريط', quantity: 3, version: 0 }],
   };
   const sold = (await f.call('post', '/sales', saleRequest).expect(201)).body;
   expect(sold.total).toBe(2700);
-  expect((await s.db.pharmacyBatch.findFirstOrThrow({
-    where: { branchId: f.branch.id },
-  })).quantity).toBe(70);
+  expect(
+    (
+      await s.db.pharmacyBatch.findFirstOrThrow({
+        where: { branchId: f.branch.id },
+      })
+    ).quantity,
+  ).toBe(70);
   expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
   expect((await f.call('post', '/sales', saleRequest).expect(201)).body.id).toBe(sold.id);
   await f.call('post', '/sales', { ...saleRequest, requestKey: randomUUID() }).expect(409);
 });
 it('keeps a held basket after failed checkout, and cancels only within the active branch', async () => {
   const f = await fixture();
-  const held = (await f.call('post', '/held-sales', {
-    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1 }],
-  }).expect(201)).body;
-  await f.call('post', '/sales', {
-    heldSaleId: held.id, requestKey: randomUUID(), paid: 1000,
-    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1, version: 0 }],
-  }).expect(400);
+  const held = (
+    await f
+      .call('post', '/held-sales', {
+        lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1 }],
+      })
+      .expect(201)
+  ).body;
+  await f
+    .call('post', '/sales', {
+      heldSaleId: held.id,
+      requestKey: randomUUID(),
+      paid: 1000,
+      lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1, version: 0 }],
+    })
+    .expect(400);
   expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(1);
   await f.call('delete', '/held-sales/' + held.id, {}).expect(200);
   expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
@@ -443,4 +469,89 @@ it('retains every authorized open cash shift beyond the bounded closed history',
   await f
     .call('post', '/operations/shifts/' + opened.id + '/close', { countedCash: 50, note: '' })
     .expect(201);
+});
+
+it('keeps purchase and count drafts separate from stock and finalizes both exactly once', async () => {
+  const f = await fixture();
+  const initial = await s.db.pharmacyBatch.findFirstOrThrow({
+    where: { branchId: f.branch.id, productId: f.p.id },
+  });
+  const purchaseId = randomUUID();
+  const purchase = {
+    contactId: f.buying.contactId,
+    supplierReference: 'SYNTHETIC-DISCOUNT',
+    paid: 100,
+    day: today,
+    discount: 3,
+    lines: [
+      {
+        productId: f.p.id,
+        unit: 'شريط',
+        version: 0,
+        batch: 'SYNTHETIC-BONUS',
+        expiresOn: addDays(today, 20),
+        quantity: 2,
+        bonus: 1,
+        unitCost: 10,
+        discount: 2,
+      },
+    ],
+  };
+  const path = '/operations/drafts/purchase';
+  const draft = (await f.call('post', path, { id: purchaseId, payload: purchase }).expect(201))
+    .body;
+  await f.call('post', path, { id: purchaseId, payload: purchase }).expect(201);
+  expect((await f.call('get', path).expect(200)).body).toHaveLength(1);
+  expect(await s.db.pharmacyBatch.count({ where: { branchId: f.branch.id } })).toBe(1);
+
+  const approval = {
+    ...purchase,
+    requestKey: randomUUID(),
+    draft: { id: purchaseId, version: draft.version },
+  };
+  const posted = (await f.call('post', '/purchases', approval).expect(201)).body;
+  expect(posted).toMatchObject({ total: 195, supplierReference: 'SYNTHETIC-DISCOUNT' });
+  expect((await f.call('post', '/purchases', approval).expect(201)).body.id).toBe(posted.id);
+  await f.call('post', '/purchases', { ...approval, requestKey: randomUUID() }).expect(409);
+  const layers = await s.db.pharmacyBatch.findMany({
+    where: { branchId: f.branch.id, batch: 'SYNTHETIC-BONUS' },
+  });
+  expect(layers.reduce((sum, row) => sum + row.quantity, 0)).toBe(30);
+  expect(layers.reduce((sum, row) => sum + row.quantity * row.unitCost, 0)).toBe(195);
+  expect((await f.call('get', path).expect(200)).body).toEqual([]);
+
+  const countId = randomUUID();
+  const count = {
+    reason: 'Synthetic counted balance',
+    lines: [{ batchId: initial.id, expected: initial.quantity, counted: initial.quantity + 1 }],
+  };
+  const saved = (
+    await f.call('post', '/operations/drafts/count', { id: countId, payload: count }).expect(201)
+  ).body;
+  expect((await s.db.pharmacyBatch.findUniqueOrThrow({ where: { id: initial.id } })).quantity).toBe(
+    initial.quantity,
+  );
+  const reconciliation = {
+    ...count,
+    requestKey: randomUUID(),
+    draft: { id: countId, version: saved.version },
+  };
+  const result = (await f.call('post', '/operations/counts', reconciliation).expect(201)).body;
+  expect((await f.call('post', '/operations/counts', reconciliation).expect(201)).body.id).toBe(
+    result.id,
+  );
+  await f
+    .call('post', '/operations/counts', { ...reconciliation, requestKey: randomUUID() })
+    .expect(409);
+  const movement = (await f.call('get', '/operations/movements?kind=count').expect(200)).body;
+  expect(movement.rows).toMatchObject([
+    { batchId: initial.id, quantity: 1, balanceAfter: initial.quantity + 1 },
+  ]);
+  expect(movement.total).toBe(1);
+
+  const totals = (
+    await f.call('get', '/operations/overview?from=' + today + '&to=' + today).expect(200)
+  ).body;
+  expect(totals).toMatchObject({ payables: 5095, sales: 0, received: 0, saleCount: 0 });
+  expect(totals.trend).toContainEqual({ day: today, kind: 'purchase', value: 5195 });
 });

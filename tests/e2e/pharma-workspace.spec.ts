@@ -1,0 +1,228 @@
+import { expect, test } from '@playwright/test';
+import { baghdadDay, addDays } from '../../packages/config/src/clinic-time';
+import { provisionSpecialist } from './specialist-fixture';
+import { setTheme } from './theme-helper';
+
+test('PharmaOS records actual sales and purchases across the twelve workspace screens', async ({
+  page,
+  baseURL,
+}, info) => {
+  test.setTimeout(90000);
+  if (info.project.name === 'desktop') await page.setViewportSize({ width: 1440, height: 900 });
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  const {
+    workspaces: [
+      {
+        branches: [{ id }],
+      },
+    ],
+  } = await (await page.request.get('/api/auth/me')).json();
+  const base = '/api/specialist/PharmaOS/' + id;
+  async function post(path: string, data: unknown) {
+    const response = await page.request.post(base + path, {
+      data,
+      headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+    });
+    expect(response.status(), path).toBe(201);
+    return response.json();
+  }
+  const product = await post('/products', {
+    name: 'دواء اختبار ألف',
+    scientificName: 'Synthetic A',
+    unit: 'علبة',
+    barcode: 'SYN-A',
+    price: 1000,
+  });
+  const supplier = await post('/contacts', { name: 'مورد تجريبي ألف', kind: 'supplier' });
+  await post('/purchases', {
+    requestKey: crypto.randomUUID(),
+    contactId: supplier.id,
+    paid: 1000,
+    day: baghdadDay(),
+    lines: [
+      {
+        productId: product.id,
+        batch: 'LOT-SYN-A',
+        expiresOn: addDays(baghdadDay(), 45),
+        quantity: 20,
+        unitCost: 500,
+      },
+    ],
+  });
+  const sale = await post('/sales', {
+    requestKey: crypto.randomUUID(),
+    paid: 2000,
+    method: 'cash',
+    lines: [{ productId: product.id, quantity: 2 }],
+  });
+  const operations = await (
+    await page.request.get(base + '/operations?from=' + baghdadDay() + '&to=' + baghdadDay())
+  ).json();
+  const line = operations.lines.find((row: { invoiceId: string }) => row.invoiceId === sale.id);
+  await post('/operations/returns', {
+    requestKey: crypto.randomUUID(),
+    invoiceId: sale.id,
+    day: baghdadDay(),
+    refunded: 1000,
+    method: 'cash',
+    disposition: 'restock',
+    reason: 'مرتجع تجريبي موثق',
+    lines: [{ lineId: line.id, quantity: 1 }],
+  });
+  await page.goto('/systems/PharmaOS');
+  await setTheme(page, 'glass-dark');
+
+  const snapshot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      await page.evaluate(() => window.innerWidth),
+    );
+    await page.screenshot({
+      path: info.outputPath(name + '.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
+  };
+  const nav = async (name: string) => {
+    const menu = page.getByRole('button', { name: 'فتح قائمة النظام', exact: true });
+    if (await menu.isVisible()) await menu.click();
+    await page
+      .getByRole('navigation', { name: 'تنقل PharmaOS' })
+      .getByRole('button', { name, exact: true })
+      .click();
+  };
+  const tab = async (name: string) => page.getByRole('tab', { name, exact: true }).click();
+  await expect(page.getByText('آخر عمليات البيع', { exact: true })).toBeVisible();
+  await snapshot('12-overview');
+
+  await nav('البيع');
+  await page.getByRole('button', { name: 'إضافة دواء اختبار ألف', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'إتمام البيع' })).toBeEnabled();
+  await snapshot('01-cashier');
+  await page.getByRole('button', { name: 'تعليق الفاتورة', exact: true }).click();
+  await expect(page.getByRole('status').getByText(/تم تعليق الفاتورة/)).toBeVisible();
+  await tab('الفواتير');
+  await page.getByRole('combobox', { name: 'تصفية الفواتير حسب الحالة' }).selectOption('held');
+  await expect(page.getByRole('button', { name: 'استكمال البيع' })).toBeVisible();
+  await page.getByRole('combobox', { name: 'تصفية الفواتير حسب الحالة' }).selectOption('complete');
+  await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'تفاصيل الفاتورة', exact: true })).toBeVisible();
+  await snapshot('02-sales-invoices');
+  await tab('المرتجعات');
+  await page.getByRole('button', { name: /^RTN-/ }).click();
+  await expect(page.getByText('السبب مرتجع تجريبي موثق')).toBeVisible();
+  await snapshot('03-sales-returns');
+
+  await nav('الأدوية والمخزون');
+  await expect(page.getByRole('row', { name: /دواء اختبار ألف/ })).toBeVisible();
+  await snapshot('04-products');
+  await tab('التشغيلات والصلاحيات');
+  await page.getByRole('button', { name: 'دواء اختبار ألف', exact: true }).click();
+  await snapshot('05-batches');
+  await tab('الجرد');
+  await page.getByLabel('تشغيلة الجرد').selectOption({ label: 'دواء اختبار ألف — LOT-SYN-A' });
+  await page.getByRole('button', { name: 'إضافة تشغيلة للجرد' }).click();
+  await page.getByLabel('سبب تسوية المخزون').fill('جرد تجريبي');
+  await page.getByRole('button', { name: 'حفظ المسودة', exact: true }).click();
+  await expect(page.getByText('تم حفظ مسودة الجرد.', { exact: true })).toBeVisible();
+  await snapshot('06-stock-count');
+  await tab('حركة المخزون');
+  await expect(page.getByRole('table').getByText('شراء', { exact: true })).toBeVisible();
+  await snapshot('07-stock-movements');
+
+  await nav('المشتريات والموردون');
+  await expect(page.getByRole('heading', { name: 'الفواتير المعتمدة والمستلمة' })).toBeVisible();
+  await snapshot('08-purchase-invoices');
+  await tab('الموردون');
+  await page.getByRole('button', { name: 'مورد تجريبي ألف', exact: true }).click();
+  await snapshot('09-suppliers');
+  await tab('مرتجعات الشراء');
+  await expect(page.getByLabel('فاتورة المرتجع')).toBeVisible();
+  await snapshot('10-purchase-returns');
+  await tab('حسابات الموردين');
+  await page.getByRole('button', { name: 'مورد تجريبي ألف', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'طباعة كشف المورد' })).toBeVisible();
+  await snapshot('11-supplier-accounts');
+});
+
+test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt once', async ({
+  page,
+  baseURL,
+}) => {
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  await page.addInitScript(() => {
+    window.print = () => {
+      document.body.dataset.prints = String(Number(document.body.dataset.prints || 0) + 1);
+    };
+  });
+  const {
+    workspaces: [
+      {
+        branches: [{ id }],
+      },
+    ],
+  } = await (await page.request.get('/api/auth/me')).json();
+  const base = '/api/specialist/PharmaOS/' + id;
+  const headers = { Origin: baseURL!, 'X-Clinicos-CSRF': '1' };
+  const item = await (
+    await page.request.post(base + '/products', {
+      headers,
+      data: { name: 'دواء اختبار الطباعة', unit: 'علبة', barcode: 'PRINT-CODE', price: 600 },
+    })
+  ).json();
+  const supplier = await (
+    await page.request.post(base + '/contacts', {
+      headers,
+      data: { name: 'مورد اختبار الطباعة', kind: 'supplier' },
+    })
+  ).json();
+  expect(
+    (
+      await page.request.post(base + '/purchases', {
+        headers,
+        data: {
+          requestKey: crypto.randomUUID(),
+          contactId: supplier.id,
+          paid: 0,
+          day: baghdadDay(),
+          lines: [
+            {
+              productId: item.id,
+              batch: 'PRINT-LOT',
+              expiresOn: addDays(baghdadDay(), 90),
+              quantity: 5,
+              unitCost: 300,
+            },
+          ],
+        },
+      })
+    ).status(),
+  ).toBe(201);
+  await page.goto('/systems/PharmaOS?view=settings');
+  await page.getByRole('tab', { name: 'البيع والطباعة', exact: true }).click();
+  const toggle = page.getByRole('checkbox', {
+    name: 'طباعة الفاتورة تلقائياً بعد إتمام البيع',
+    exact: true,
+  });
+  await expect(toggle).not.toBeChecked();
+  await toggle.check();
+
+  await page.goto('/systems/PharmaOS?view=sales');
+  const scan = page.getByRole('textbox', { name: 'امسح الباركود أو ابحث عن دواء' });
+  await expect(scan).toBeFocused();
+  await scan.fill('PRINT-CODE');
+  await scan.press('Enter');
+  await expect(page.getByRole('button', { name: 'حذف دواء اختبار الطباعة' })).toBeVisible();
+  await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
+  const receipt = page.getByRole('dialog').filter({ hasText: 'دواء اختبار الطباعة' });
+  await expect(receipt).toBeVisible();
+  await expect(page.locator('body')).toHaveAttribute('data-prints', '1');
+  await receipt.getByRole('button', { name: 'إغلاق', exact: true }).click();
+  await expect(scan).toBeFocused();
+  await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'حذف دواء اختبار الطباعة' })).toHaveCount(0);
+  await expect(page.locator('body')).toHaveAttribute('data-prints', '1');
+});

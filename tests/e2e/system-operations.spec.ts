@@ -103,6 +103,7 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
     ],
   });
   await page.goto('/systems/PharmaOS?view=sales');
+  await page.getByRole('button', { name: 'إدارة الوردية', exact: true }).click();
   await page.getByLabel('رصيد افتتاح الوردية', { exact: true }).fill('1000');
   await page.getByRole('button', { name: 'فتح وردية', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
@@ -118,6 +119,7 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
       await page.request.get(base + '/operations?from=' + baghdadDay() + '&to=' + baghdadDay())
     ).json(),
     line = ops.lines.find((l: any) => l.unitPrice === 900);
+  await page.getByRole('tab', { name: 'المرتجعات', exact: true }).click();
   await page.getByLabel('فاتورة المرتجع', { exact: true }).selectOption(line.invoiceId);
   await page.getByLabel('كمية مرتجع ' + line.id, { exact: true }).fill('1');
   await page.getByLabel('سبب المرتجع', { exact: true }).fill('مرتجع صناعي كامل');
@@ -134,10 +136,13 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
   await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
   await specialistNav(page, 'الأدوية والمخزون');
   const batch = (await (await page.request.get(base)).json()).products[0].batches[0];
+  await page.getByRole('tab', { name: 'الجرد', exact: true }).click();
   await page.getByLabel('تشغيلة الجرد', { exact: true }).selectOption(batch.id);
-  await page.getByLabel('الكمية الفعلية بالجرد', { exact: true }).fill('99');
+  await page.getByRole('button', { name: 'إضافة تشغيلة للجرد', exact: true }).click();
+  await page.getByLabel('الكمية الفعلية بالجرد ' + batch.batch, { exact: true }).fill('99');
   await page.getByLabel('سبب تسوية المخزون', { exact: true }).fill('جرد صناعي بفارق واحد');
-  await page.getByRole('button', { name: 'تسجيل تسوية الجرد', exact: true }).click();
+  page.once('dialog', (dialog) => dialog.accept());
+  await page.getByRole('button', { name: 'اعتماد التسوية', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
   await shot(page, info, 'pharmacy-inventory');
   await specialistNav(page, 'الحسابات والتقارير');
@@ -377,7 +382,7 @@ test('PharmaOS owner reviews historical evidence, survives a lost confirmation r
         branchId: branch,
         productId: p.id,
         batch: 'SYNTHETIC-HISTORICAL',
-        expiresOn: '2020-01-01',
+        expiresOn: addDays(baghdadDay(), 30),
         quantity: 18,
         unitCost: 30,
       },
@@ -463,6 +468,7 @@ test('PharmaOS owner reviews historical evidence, survives a lost confirmation r
     await expect(form).toContainText('SYNTHETIC DOCUMENT 42');
     await shot(page, info, 'pharmacy-reconciliation-history');
     await specialistNav(page, 'البيع');
+    await page.getByRole('tab', { name: 'المرتجعات', exact: true }).click();
     await page.getByLabel('فاتورة المرتجع', { exact: true }).selectOption(invoice.id);
     const line = await db.pharmacyInvoiceLine.findFirstOrThrow({
       where: { invoiceId: invoice.id },
