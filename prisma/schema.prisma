@@ -101,6 +101,7 @@ model Branch {
   followUps FollowUp[]
   systemContacts SystemContact[]
   pharmacyProducts PharmacyProduct[]
+  pharmacyHeldSales PharmacyHeldSale[]
   systemInvoices SystemInvoice[]
   labRequests LabRequest[]
   inventory InventoryItem[]
@@ -613,6 +614,20 @@ model PharmacyBatch {
   quantity Int
   unitCost Int
   @@index([branchId,productId,expiresOn])
+}
+/// A held POS basket is not an invoice and does not reserve stock or recognize revenue.
+model PharmacyHeldSale {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId,branchId], references: [organizationId,id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  actorId String @db.Uuid
+  lines Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId,branchId,id])
+  @@index([organizationId,branchId,createdAt])
 }
 model SystemInvoice {
   id String @id @default(uuid()) @db.Uuid

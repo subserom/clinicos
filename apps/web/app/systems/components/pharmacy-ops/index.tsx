@@ -18,6 +18,7 @@ export default function PharmacyOperations({
   refresh,
   can,
   onPending,
+  salePane = 'shifts',
 }: {
   data: SpecialistData;
   view: string;
@@ -25,6 +26,7 @@ export default function PharmacyOperations({
   refresh: () => Promise<void>;
   can: (p: string) => boolean;
   onPending?: (pending: boolean) => void;
+  salePane?: 'shifts' | 'returns';
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -179,9 +181,9 @@ export default function PharmacyOperations({
               <StockCount a={a} />
             </>
           )}
-          {(view === 'sales' || view === 'reports') &&
+          {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
-          {(view === 'sales' || view === 'purchases') && can('pharmacy.manage') && (
+          {((view === 'sales' && salePane === 'returns') || view === 'purchases') && can('pharmacy.manage') && (
             <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} />
           )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}

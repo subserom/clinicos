@@ -34,6 +34,7 @@ import PharmacySettings from './components/pharmacy-ops/settings';
 import PharmacyTeam from './components/pharmacy-ops/team';
 import PharmacyAlerts from './components/pharmacy-ops/alerts';
 import { NotificationBell } from '../clinic/notifications';
+import PharmacyPrintSettings from './components/pharmacy-print-settings';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
 import ConnectionSettings from '../components/connections/settings';
@@ -601,6 +602,15 @@ function WorkspaceSettings({
             </div>
           ),
         },
+        ...(system === 'PharmaOS'
+          ? [
+              {
+                id: 'sale-printing',
+                label: 'البيع والطباعة',
+                content: <PharmacyPrintSettings branchId={data.branch.id} />,
+              },
+            ]
+          : []),
         {
           id: 'permissions',
           label: pharmacy ? 'الفريق والدعوات' : 'الفريق والصلاحيات',

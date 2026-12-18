@@ -172,6 +172,19 @@ export class PharmacyTrading {
           throw new ConflictException();
         return old;
       }
+      // Consume the held basket within the same transaction as the sale.
+      // On stock, price or payment failure the deletion rolls back.
+      if (input.heldSaleId) {
+        const consumed = await tx.pharmacyHeldSale.deleteMany({
+          where: {
+            id: input.heldSaleId,
+            organizationId: s.organizationId,
+            branchId: s.branchId,
+          },
+        });
+        if (consumed.count !== 1)
+          throw new ConflictException('الفاتورة المعلّقة لم تعد متاحة؛ حدّث القائمة.');
+      }
       if (
         input.contactId &&
         !(await tx.systemContact.findFirst({

@@ -3,7 +3,7 @@ import { lockBranchScopes } from './branch-locks';
 import { PharmacyTrading } from './pharmacy-trading';
 import { activePharmacyAlerts } from './pharmacy-alerts';
 import { prescriptionTemplateUpload, validatePrescriptionTemplate } from './prescription-template';
-import { checkUnits, invoiceReturns, activeShift } from './pharmacy-core';
+import { checkUnits, invoiceReturns, activeShift, unitFor } from './pharmacy-core';
 import {
   Controller,
   Get,
@@ -36,6 +36,7 @@ import {
   pharmacyBranchSettingsPatch,
   pharmacySettingsDefaults,
   saleSchema,
+  heldSaleSchema,
   receiptSchema,
   labRequestSchema,
   labDetailsSchema,
@@ -183,6 +184,11 @@ export class SpecialistController {
               orderBy: { createdAt: 'desc' },
             })
           : [];
+        const heldSales = pharma && sell
+          ? await tx.pharmacyHeldSale.findMany({
+              where, orderBy: { updatedAt: 'desc' },
+            })
+          : [];
         const requests =
           !pharma && (lab || s.can('lab.results') || s.can('lab.approve'))
             ? await tx.labRequest.findMany({
@@ -272,6 +278,14 @@ export class SpecialistController {
           invoices: invoices.map(({ requestHash, requestKey, ...row }) => ({
             ...row,
             ...(returnTotals.get(row.id) || {}),
+          })),
+          heldSales: heldSales.map((h) => ({
+            id: h.id,
+            contactId: h.contactId,
+            actorId: h.actorId,
+            createdAt: h.createdAt,
+            updatedAt: h.updatedAt,
+            lines: h.lines,
           })),
           requests: requests.map((r) => redactLabReport(s, r)),
         };
@@ -468,6 +482,87 @@ export class SpecialistController {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'pharmacy.sell');
     return new PharmacyTrading(this).sale(s, body);
+  }
+  private async saveHeldSale(
+    s: Awaited<ReturnType<SpecialistController['scope']>>,
+    body: unknown,
+    id?: string,
+  ) {
+    this.require(s, 'pharmacy.sell');
+    const input = parse(heldSaleSchema, body);
+    return this.locked(s.branchId, async (tx) => {
+      const where = { organizationId: s.organizationId, branchId: s.branchId };
+      if (input.contactId && !(await tx.systemContact.findFirst({
+        where: { ...where, id: input.contactId, kind: 'customer' },
+      }))) throw new ForbiddenException();
+      const lines: { productId: string; unit: string; quantity: number; version: number; price: number }[] = [];
+      for (const line of input.lines) {
+        const product = await tx.pharmacyProduct.findFirst({
+          where: { ...where, id: line.productId },
+        });
+        if (!product || !product.active) throw new ConflictException('الصنف غير متاح؛ حدّث الأدوية.');
+        const unit = unitFor(product, line.unit);
+        lines.push({
+          productId: product.id,
+          quantity: line.quantity,
+          unit: unit.label,
+          version: product.version,
+          price: unit.price,
+        });
+      }
+      if (id) {
+        const updated = await tx.pharmacyHeldSale.updateMany({
+          where: { ...where, id },
+          data: { contactId: input.contactId, lines: lines as Prisma.InputJsonValue },
+        });
+        if (!updated.count) throw new NotFoundException();
+        await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.updated', id, { branchId: s.branchId });
+        return tx.pharmacyHeldSale.findFirstOrThrow({ where: { ...where, id } });
+      }
+      const saved = await tx.pharmacyHeldSale.create({
+        data: {
+          ...where, contactId: input.contactId, actorId: s.user.id,
+          lines: lines as Prisma.InputJsonValue,
+        },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.created', saved.id, { branchId: s.branchId });
+      return saved;
+    });
+  }
+  @Post('PharmaOS/:branch/held-sales') async holdSale(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    return this.saveHeldSale(s, body);
+  }
+  @Patch('PharmaOS/:branch/held-sales/:id') async updateHeldSale(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    parse(z.uuid(), id);
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    return this.saveHeldSale(s, body, id);
+  }
+  @Delete('PharmaOS/:branch/held-sales/:id') async deleteHeldSale(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Param('id') id: string,
+  ) {
+    parse(z.uuid(), id);
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'pharmacy.sell');
+    return this.locked(branch, async (tx) => {
+      const result = await tx.pharmacyHeldSale.deleteMany({
+        where: { organizationId: s.organizationId, branchId: branch, id },
+      });
+      if (!result.count) throw new NotFoundException();
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.cancelled', id, { branchId: branch });
+      return { cancelled: true };
+    });
   }
   @Post('LabOS/:branch/requests') async lab(
     @Req() req: Request,

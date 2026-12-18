@@ -5,7 +5,14 @@ import {
   invoiceBalance,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
 import { csvCell } from '../../../../../packages/contracts/src/csv';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type KeyboardEventHandler,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, FileText, Printer, Download } from 'lucide-react';
 import type { SpecialistInvoice } from '../../../../../packages/contracts/src/specialist';
@@ -32,7 +39,12 @@ export async function api(path: string, body?: unknown, method = 'POST', signal?
     } catch {}
     if (r.status === 401) throw Error('انتهت الجلسة. سجّل الدخول مجدداً.');
     if (r.status === 403) throw Error('ما عندك صلاحية لهذا الإجراء أو الوصول موقوف.');
-    if ((r.status === 400 || r.status === 409) && typeof code === 'string' && /[\u0600-\u06ff]/u.test(code)) throw Error(code);
+    if (
+      (r.status === 400 || r.status === 409) &&
+      typeof code === 'string' &&
+      /[\u0600-\u06ff]/u.test(code)
+    )
+      throw Error(code);
     if (r.status === 409)
       throw Error(
         code === 'INSUFFICIENT_STOCK'
@@ -79,15 +91,21 @@ export function SearchBox({
   value,
   onChange,
   label = 'ابحث بالاسم أو رقم السجل',
+  inputRef,
+  onKeyDown,
 }: {
   value: string;
   onChange: (v: string) => void;
   label?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   return (
     <label className="special-search">
       <Search size={20} aria-hidden="true" />
       <input
+        ref={inputRef}
+        onKeyDown={onKeyDown}
         dir="auto"
         aria-label={label}
         placeholder={label}
@@ -241,12 +259,14 @@ export function InvoiceList({
   onReceipt,
   contactName,
   receiptAllowed,
+  onSelect,
 }: {
   invoices: SpecialistInvoice[];
   logo?: string;
   onReceipt?: (i: SpecialistInvoice) => void;
   contactName?: (id: string | null) => string;
   receiptAllowed?: (i: SpecialistInvoice) => boolean;
+  onSelect?: (i: SpecialistInvoice) => void;
 }) {
   const [selected, setSelected] = useState<SpecialistInvoice | null>(null);
   return (
@@ -289,7 +309,10 @@ export function InvoiceList({
                     </td>
                     <td>
                       <div className="actions">
-                        <button className="ui-button secondary" onClick={() => setSelected(i)}>
+                        <button
+                          className="ui-button secondary"
+                          onClick={() => (onSelect || setSelected)(i)}
+                        >
                           تفاصيل
                         </button>
                         {onReceipt &&
@@ -323,19 +346,28 @@ export function PrintDocument({ children }: { children: ReactNode }) {
     ? null
     : createPortal(<article className="special-print-document">{children}</article>, document.body);
 }
-function InvoicePreview({
+export function InvoicePreview({
   invoice: i,
   logo,
   onClose,
+  autoPrint = false,
 }: {
   invoice: SpecialistInvoice;
   logo?: string;
   onClose: () => void;
+  autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const printRequested = useRef(false);
   useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+    if (!ref.current?.open) ref.current?.showModal();
+    if (!autoPrint || printRequested.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      printRequested.current = true;
+      window.print();
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoPrint]);
   return (
     <dialog className="ui-dialog special-invoice" ref={ref} onCancel={onClose}>
       <header>
@@ -372,7 +404,9 @@ function InvoicePreview({
             ))}
           </tbody>
         </table>
-        <h2>{i.returnedTotal?'الإجمالي بعد المرتجعات':'الإجمالي'}: {money(invoiceNet(i))}</h2>
+        <h2>
+          {i.returnedTotal ? 'الإجمالي بعد المرتجعات' : 'الإجمالي'}: {money(invoiceNet(i))}
+        </h2>
         {!!i.returnedTotal && (
           <p>
             الإجمالي الأصلي {money(i.total)} · المرتجع {money(i.returnedTotal)} · المسترد{' '}
