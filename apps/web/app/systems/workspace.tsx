@@ -40,6 +40,7 @@ import ConnectionSettings from '../components/connections/settings';
 import IncomingTransfers from './components/incoming-transfers';
 import { api, Empty, number } from './components/shared';
 import './workspace.css';
+import './pharmacy-workspace.css';
 const pharmaNav = [
   ['overview', 'نظرة عامة', Home],
   ['sales', 'البيع', ShoppingCart],
