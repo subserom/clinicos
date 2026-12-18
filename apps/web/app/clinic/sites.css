@@ -116,15 +116,3 @@
     font-size: var(--type-h2);
   }
 }
-.clinic-site-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: var(--type-body);
-  min-width: 0;
-}
-.clinic-site-heading small {
-  color: var(--muted);
-  font-size: var(--type-small);
-  overflow-wrap: anywhere;
-}

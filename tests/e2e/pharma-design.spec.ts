@@ -1,6 +1,49 @@
 import { expect, test } from '@playwright/test';
 import { provisionSpecialist } from './specialist-fixture';
 import { addDays, baghdadDay } from '../../packages/config/src/clinic-time';
+import { setTheme } from './theme-helper';
+
+test('PharmaOS shares the compact workspace heading and refreshes stock without resetting filters', async ({
+  page,
+  baseURL,
+}) => {
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  const {
+    workspaces: [
+      {
+        branches: [{ id: branch }],
+      },
+    ],
+  } = await (await page.request.get('/api/auth/me')).json();
+  await page.goto('/systems/PharmaOS?view=inventory');
+  const top = page.locator('.workspace-site-heading');
+  const title = page.getByRole('heading', { name: 'الأدوية والمخزون', exact: true, level: 1 });
+  const header = page.locator('header.workspace-section-heading');
+  await expect(top.getByText('Synthetic PharmaOS')).toBeVisible();
+  for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
+    await setTheme(page, theme);
+    await expect(title).toHaveCSS('font-size', '18px');
+    await expect(header).toHaveCSS('margin-bottom', '4px');
+    await expect(top.locator('small')).toHaveCSS('font-size', '12px');
+    if (theme.startsWith('glass'))
+      await expect(page.locator('.special-shell')).toHaveCSS(
+        'background-color',
+        'rgba(0, 0, 0, 0)',
+      );
+  }
+  await expect(header.getByRole('button', { name: 'تحديث', exact: true })).toHaveCount(0);
+  const search = page.getByRole('textbox', { name: 'ابحث عن صنف بالاسم أو الباركود' });
+  await search.fill('AUTO-REFRESH');
+  const row = page.getByRole('row', { name: /صنف التحديث التلقائي/ });
+  await expect(row).toHaveCount(0);
+  const created = await page.request.post('/api/specialist/PharmaOS/' + branch + '/products', {
+    headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+    data: { name: 'صنف التحديث التلقائي', barcode: 'AUTO-REFRESH', unit: 'علبة', price: 1000 },
+  });
+  expect(created.status()).toBe(201);
+  await expect(row).toBeVisible({ timeout: 20000 });
+  await expect(search).toHaveValue('AUTO-REFRESH');
+});
 
 test('PharmaOS shows sale actions on narrow screens and isolates inventory filters', async ({
   page,
@@ -53,6 +96,7 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   });
 
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.clock.install();
   await page.goto('/systems/PharmaOS');
   await page.getByRole('button', { name: /أصناف بمخزون منخفض/ }).click();
   await expect(page.getByRole('combobox', { name: 'حالة المخزون', exact: true })).toHaveValue(
@@ -87,6 +131,24 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   await page.getByRole('button', { name: 'استعادة', exact: true }).click();
   await page.getByRole('button', { name: 'النشطة', exact: true }).click();
   await expect(page.getByText(/مخزون منخفض · دواء غير متوفر للاختبار/)).toBeVisible();
+
+  await page.getByRole('button', { name: 'فتح قائمة النظام', exact: true }).click();
+  await page.getByRole('navigation').getByRole('button', { name: 'البيع', exact: true }).click();
+  await add.click();
+  const remove = page.getByRole('button', { name: 'حذف دواء متاح للاختبار', exact: true });
+  await expect(remove).toBeVisible();
+  let refreshes = 0;
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === root && request.method() === 'GET') refreshes++;
+  });
+  await page.clock.fastForward(16000);
+  expect(refreshes).toBe(0);
+  await expect(remove).toBeVisible();
+  await remove.click();
+  await expect(remove).toHaveCount(0);
+  const resumed = page.waitForResponse((response) => new URL(response.url()).pathname === root);
+  await page.clock.fastForward(16000);
+  expect((await resumed).ok()).toBe(true);
 });
 
 test('PharmaOS manages branch invitations and clinic links from the same settings tab', async ({

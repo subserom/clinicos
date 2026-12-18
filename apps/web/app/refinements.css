@@ -190,8 +190,15 @@ body .clinic-back {
   color: var(--muted);
   font-size: 12px;
 }
-.workspace-heading .clinic-site-heading {
+.workspace-site-heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  font-size: var(--type-body);
   min-width: 0;
+}
+.workspace-site-heading small {
+  overflow-wrap: anywhere;
 }
 body :is(.clinic-sidebar, .special-sidebar, .cx-sidebar, .sidebar) {
   top: 10px;

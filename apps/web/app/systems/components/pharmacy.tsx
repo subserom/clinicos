@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import PharmacyOperations from './pharmacy-ops';
 import {
   invoiceNet,
@@ -34,6 +34,7 @@ type Props = {
   can: (p: string) => boolean;
   go: (v: string) => void;
   onPending?: (v: boolean) => void;
+  onDraftChange: (hasDraft: boolean) => void;
 };
 const stock = (p: SpecialistProduct) =>
   p.batches.filter((b) => b.expiresOn >= baghdadDay()).reduce((v, b) => v + b.quantity, 0);
@@ -58,7 +59,16 @@ const productFields: Field[] = [
   { name: 'price', label: 'سعر وحدة البيع (د.ع)', type: 'number' },
   { name: 'lowThreshold', label: 'حد تنبيه انخفاض المخزون', type: 'number', value: 5 },
 ];
-export default function Pharmacy({ data, view, base, refresh, can, go, onPending }: Props) {
+export default function Pharmacy({
+  data,
+  view,
+  base,
+  refresh,
+  can,
+  go,
+  onPending,
+  onDraftChange,
+}: Props) {
   const [salesSearch, setSalesSearch] = useState(''),
     [stockSearch, setStockSearch] = useState(''),
     [customerSearch, setCustomerSearch] = useState(''),
@@ -68,6 +78,11 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
     [selectedContact, setSelectedContact] = useState(''),
     [cart, setCart] = useState<{ id: string; quantity: number; unit?: string }[]>([]);
+  const hasDraft = cart.length > 0 || modal !== '';
+  useEffect(() => {
+    onDraftChange(hasDraft);
+    return () => onDraftChange(false);
+  }, [hasDraft, onDraftChange]);
   const selectedUnit = (p: SpecialistProduct, unit?: string) =>
     p.units?.find((u) => u.label === unit) || { label: p.unit, factor: 1, price: p.price };
   const contacts = data.contacts,

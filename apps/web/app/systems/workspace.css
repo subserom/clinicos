@@ -38,8 +38,21 @@
 .special-header h1 {
   font-size: var(--type-h1);
 }
-body .special-main[data-system='PharmaOS'] > .workspace-section-heading {
+.workspace-site-heading .special-branch select {
+  min-block-size: 24px;
+  max-inline-size: min(45vw, 260px);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background-color: var(--panel);
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+}
+.special-main[data-system='PharmaOS'] > .special-toolbar {
+  gap: var(--space-12);
   margin-block-end: var(--space-12);
+  font-size: var(--type-small);
 }
 .special-header p {
   color: var(--muted);
@@ -77,6 +90,14 @@ body .special-main[data-system='PharmaOS'] > .workspace-section-heading {
 .special-stats strong {
   font-size: clamp(19px, 2vw, 28px);
   overflow-wrap: anywhere;
+}
+.special-main[data-system='PharmaOS'] .special-stats {
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.special-main[data-system='PharmaOS'] .special-stats strong {
+  font-size: var(--type-h2);
+  line-height: 1.2;
 }
 .special-warning {
   background: var(--warning-bg);
@@ -353,6 +374,9 @@ body .special-main[data-system='PharmaOS'] > .workspace-section-heading {
   }
 }
 @media (max-width: 500px) {
+  .special-main[data-system='PharmaOS'] .special-stats strong {
+    font-size: var(--type-h3);
+  }
   .pharmacy-sale-results {
     max-block-size: min(38dvh, 340px);
   }

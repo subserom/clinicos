@@ -4,7 +4,7 @@ import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
 import ClinicDataManagement from '../clinic/data-management';
 import PrescriptionTemplateSettings from '../clinic/prescription-template-settings';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Home,
   ArrowRight,
@@ -83,9 +83,11 @@ export default function SpecialistWorkspace({
     [ready, setReady] = useState(false),
     [operationBusy, setOperationPending] = useState(false),
     [incomingPending, setIncomingPending] = useState(false),
+    [pharmacyDraftOpen, setPharmacyDraftOpen] = useState(false),
     [alerts, setAlerts] = useState<PharmacyAlert[]>([]),
     [alertError, setAlertError] = useState('');
   const operationPending = operationBusy || incomingPending;
+  const refreshVersion = useRef(0);
   useEffect(() => {
     setReady(true);
   }, []);
@@ -139,10 +141,45 @@ export default function SpecialistWorkspace({
     '&view=' +
     v +
     (scope ? '&specialty=' + scope : '');
-  const refresh = async () => {
-    const v = await api(base + (specialty ? '?specialty=' + specialty : ''));
-    setData(v);
-  };
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const version = ++refreshVersion.current;
+      const next: SpecialistData = await api(
+        base + (specialty ? '?specialty=' + specialty : ''),
+        undefined,
+        'GET',
+        signal,
+      );
+      if (!signal?.aborted && version === refreshVersion.current) setData(next);
+    },
+    [base, specialty],
+  );
+  useEffect(() => {
+    if (system !== 'PharmaOS' || operationPending || pharmacyDraftOpen) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    const poll = async () => {
+      if (refreshing || document.visibilityState !== 'visible') return;
+      refreshing = true;
+      try {
+        await refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
+        if (!controller.signal.aborted) setError('');
+      } catch {
+        if (!controller.signal.aborted)
+          setError('تعذّر تحديث بيانات الصيدلية. ستتم إعادة المحاولة تلقائيًا.');
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = window.setInterval(() => void poll(), 15000);
+    const onVisible = () => void poll();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [system, operationPending, pharmacyDraftOpen, refresh]);
   const go = (v: string) => {
     if (operationPending) return;
     setView(v);
@@ -159,7 +196,7 @@ export default function SpecialistWorkspace({
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
   const branchPicker = (
     <label className="special-branch">
-      الجهة / الموقع
+      {system === 'LabOS' && 'الجهة / الموقع'}
       <select
         aria-label="موقع العمل"
         disabled={operationPending}
@@ -175,7 +212,7 @@ export default function SpecialistWorkspace({
     </label>
   );
   return (
-    <div className="special-shell unified-workspace" dir="rtl" inert={!ready}>
+    <div className="special-shell unified-workspace" data-system={system} dir="rtl" inert={!ready}>
       {mobile && (
         <button
           className="workspace-drawer-scrim"
@@ -233,20 +270,24 @@ export default function SpecialistWorkspace({
           aria-expanded={mobile}
           onClick={() => setMobile(!mobile)}
         >
-          <Menu />
+          {mobile ? <X /> : <Menu />}
         </button>
-        <SystemIcon system={system} />
-        <div>
-          <strong>{data.organization.name}</strong>
-          <small>
-            {system === 'PharmaOS'
-              ? data.branch.name
-              : [data.branch.address, data.organization.governorate].filter(Boolean).join(' · ') ||
-                data.branch.name}
-          </small>
-        </div>
-        {system === 'PharmaOS' && branches.length > 1 && (
-          <div className="clinic-selectors">{branchPicker}</div>
+        {system === 'PharmaOS' ? (
+          <div className="workspace-site-heading">
+            <strong>{data.organization.name}</strong>
+            {branches.length > 1 ? branchPicker : <small>{data.branch.name}</small>}
+          </div>
+        ) : (
+          <>
+            <SystemIcon system={system} />
+            <div>
+              <strong>{data.organization.name}</strong>
+              <small>
+                {[data.branch.address, data.organization.governorate].filter(Boolean).join(' · ') ||
+                  data.branch.name}
+              </small>
+            </div>
+          </>
         )}
       </WorkspaceHeading>
       {canSeeAlerts && (
@@ -283,28 +324,36 @@ export default function SpecialistWorkspace({
             </label>
           </div>
         )}
-        <header className="special-header workspace-section-heading">
+        <header
+          className={
+            system === 'PharmaOS'
+              ? 'workspace-section-heading'
+              : 'special-header workspace-section-heading'
+          }
+        >
           <div>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
           </div>
-          <button
-            className="ui-button secondary"
-            disabled={busy || operationPending}
-            onClick={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                await refresh();
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <RefreshCw size={18} />
-            تحديث
-          </button>
+          {system === 'LabOS' && (
+            <button
+              className="ui-button secondary"
+              disabled={busy || operationPending}
+              onClick={async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await refresh();
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <RefreshCw size={18} />
+              تحديث
+            </button>
+          )}
         </header>
         {!viewingAlerts &&
           !!data.departmentQueue?.length &&
@@ -366,6 +415,7 @@ export default function SpecialistWorkspace({
         ) : system === 'PharmaOS' ? (
           <Pharmacy
             onPending={setOperationPending}
+            onDraftChange={setPharmacyDraftOpen}
             data={data}
             view={active}
             base={base}
