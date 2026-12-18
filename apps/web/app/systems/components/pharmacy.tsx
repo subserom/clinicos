@@ -70,6 +70,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [saleMessage, setSaleMessage] = useState(''),
     [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const holdInFlight = useRef(false);
   useEffect(() => {
     if (view === 'sales' && saleTab === 'pos' && !modal && !autoPrintInvoice) {
       searchRef.current?.focus();
@@ -131,7 +132,8 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     unit: selectedUnit(products.find((p) => p.id === line.id)!, line.unit).label,
   }));
   const holdInvoice = async () => {
-    if (!cart.length || holding) return;
+    if (!cart.length || holdInFlight.current) return;
+    holdInFlight.current = true;
     setHolding(true);
     setSaleMessage('');
     try {
@@ -149,6 +151,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     } catch (cause) {
       setSaleMessage((cause as Error).message);
     } finally {
+      holdInFlight.current = false;
       setHolding(false);
     }
   };
@@ -177,6 +180,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       '. سيتم احتساب الأسعار الحالية. هل تريد الاستمرار؟',
     )) return;
     setCart(next);
+    setSearch('');
     setSelectedContact(held.contactId || '');
     setHeldSaleId(held.id);
     setSelectedHeldId(held.id);
