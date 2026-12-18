@@ -96,6 +96,54 @@ async function fixture() {
     ).body;
   return { user, org, branch, call, p, buying, purchased, sale, ops };
 }
+it('persists held baskets without selling stock and consumes one on checkout exactly once', async () => {
+  const f = await fixture();
+  const payload = {
+    contactId: null,
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 2 }],
+  };
+  const held = (await f.call('post', '/held-sales', payload).expect(201)).body;
+  expect(held.lines[0]).toMatchObject({ price: 900, quantity: 2, version: 0 });
+  expect((await f.call('get', '').expect(200)).body.heldSales).toEqual([
+    expect.objectContaining({ id: held.id }),
+  ]);
+  expect((await s.db.pharmacyBatch.findFirstOrThrow({
+    where: { branchId: f.branch.id },
+  })).quantity).toBe(100);
+  expect(await s.db.systemInvoice.count({
+    where: { branchId: f.branch.id, kind: 'sale' },
+  })).toBe(0);
+  const updated = (await f.call('patch', '/held-sales/' + held.id, {
+    ...payload, lines: [{ ...payload.lines[0], quantity: 3 }],
+  }).expect(200)).body;
+  expect(updated.lines[0].quantity).toBe(3);
+  const saleRequest = {
+    contactId: null, heldSaleId: held.id, requestKey: randomUUID(),
+    paid: 2700, method: 'cash',
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 3, version: 0 }],
+  };
+  const sold = (await f.call('post', '/sales', saleRequest).expect(201)).body;
+  expect(sold.total).toBe(2700);
+  expect((await s.db.pharmacyBatch.findFirstOrThrow({
+    where: { branchId: f.branch.id },
+  })).quantity).toBe(70);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
+  expect((await f.call('post', '/sales', saleRequest).expect(201)).body.id).toBe(sold.id);
+  await f.call('post', '/sales', { ...saleRequest, requestKey: randomUUID() }).expect(409);
+});
+it('keeps a held basket after failed checkout, and cancels only within the active branch', async () => {
+  const f = await fixture();
+  const held = (await f.call('post', '/held-sales', {
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1 }],
+  }).expect(201)).body;
+  await f.call('post', '/sales', {
+    heldSaleId: held.id, requestKey: randomUUID(), paid: 1000,
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1, version: 0 }],
+  }).expect(400);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(1);
+  await f.call('delete', '/held-sales/' + held.id, {}).expect(200);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
+});
 it('converts explicit units, snapshots actual FEFO cost, and refuses changed configurations', async () => {
   const f = await fixture();
   const sold = await f.sale();
