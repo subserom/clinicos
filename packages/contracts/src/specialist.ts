@@ -163,6 +163,32 @@ export type SpecialistRequest = {
   approvedAt: string | null;
   invoiceId: string;
 };
+export const pharmacyDocumentTypes = ['receipt', 'prescription'] as const;
+export const pharmacySettingsDefaults = {
+  logo: '',
+  shareDocuments: [] as (typeof pharmacyDocumentTypes)[number][],
+  lowStockAlerts: true,
+  expiryAlertDays: 90,
+};
+export const pharmacyBranchSettingsPatch = z.strictObject({
+  logo: z.string().max(18000).regex(/^(?:data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+={0,2})?$/).optional(),
+  shareDocuments: z.array(z.enum(pharmacyDocumentTypes)).max(pharmacyDocumentTypes.length)
+    .refine((values) => new Set(values).size === values.length).optional(),
+  lowStockAlerts: z.boolean().optional(),
+  expiryAlertDays: z.number().int().min(0).max(365).optional(),
+}).refine((values) => Object.values(values).some((value) => value !== undefined));
+export type PharmacyAlert = {
+  key: string;
+  kind: 'stock' | 'expiry';
+  product: string;
+  remaining: number;
+  unit: string;
+  batch?: string;
+  expiresOn?: string;
+  read: boolean;
+  archived: boolean;
+};
+
 export type SpecialistData = {
   actorId?: string;
   departmentQueue?: { id: string; personId: string; number: number; status: string }[];
@@ -175,6 +201,7 @@ export type SpecialistData = {
   }[];
   organization: { id: string; name: string; phone: string; governorate: string };
   branch: { id: string; name: string; address?: string };
+  pharmacyBranding?: { logo: string; prescriptionTemplateName: string | null };
   permissions: string[];
   owner: boolean;
   specialties: string[];

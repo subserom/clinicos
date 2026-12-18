@@ -126,7 +126,7 @@ html[data-theme^='glass']
     0 8px 16px -9px rgb(7 45 71 / 42%),
     inset 0 1px 0 var(--glass-edge);
 }
-html[data-theme^='glass'] .clinic-shell {
+html[data-theme^='glass'] :is(.clinic-shell, .special-shell[data-system='PharmaOS']) {
   background: transparent;
 }
 html[data-theme^='glass']

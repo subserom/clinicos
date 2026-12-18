@@ -111,6 +111,7 @@ export default function IncomingTransfers({
           <IncomingRow
             key={row.id}
             row={row}
+            base={base}
             data={data}
             catalog={catalog}
             can={can}

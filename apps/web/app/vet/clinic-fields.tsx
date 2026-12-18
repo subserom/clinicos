@@ -1,9 +1,12 @@
 import {
   vetClinicTypes,
+  vetBookingModes,
   vetThemes,
   type VetClinicSettings,
 } from '../../../../packages/contracts/src/vet';
 import { vetText, type VetLanguage } from '../../../../packages/localization/src/vet';
+import { vetFarmText } from '../../../../packages/localization/src/vet-farms';
+import { vetQueueWords } from '../../../../packages/localization/src/vet-appointments';
 
 const fields = [
   ['name', 'clinic', 120],
@@ -75,6 +78,20 @@ export function VetClinicFields({
       </label>
       {settings && (
         <>
+          <label className="field">
+            <span>{vetFarmText(locale,'farmSettings')}</span>
+            <select name="farmsEnabled" defaultValue={settings.farmsEnabled===true?'enabled':settings.farmsEnabled===false?'disabled':'automatic'}>
+              {['automatic','enabled','disabled'].map((mode)=><option value={mode} key={mode}>{vetFarmText(locale,mode)}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span>{vetQueueWords.bookingMode[locale === 'ar' ? 0 : 1]}</span>
+            <select name="bookingMode" defaultValue={settings.bookingMode ?? 'both'}>
+              {vetBookingModes.map((mode) => (
+                <option value={mode} key={mode}>{vetQueueWords[mode][locale === 'ar' ? 0 : 1]}</option>
+              ))}
+            </select>
+          </label>
           <label className="field">
             <span>{t.timezone}</span>
             <input

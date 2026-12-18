@@ -183,6 +183,10 @@ export default function SignIn({
         </>
       }
     >
+      <div className={styles.intro}>
+        <h1>{invited ? t.invitationTitle : t.title}</h1>
+        {invited && <p>{t.invitationDescription}</p>}
+      </div>
       {onModeChange && (
         <div
           className={styles.entryModes}
@@ -215,10 +219,6 @@ export default function SignIn({
           </button>
         </div>
       )}
-      <div className={styles.intro}>
-        <h1>{invited ? t.invitationTitle : t.title}</h1>
-        {invited && <p>{t.invitationDescription}</p>}
-      </div>
       <form
         className={styles.form}
         data-invited={invited}

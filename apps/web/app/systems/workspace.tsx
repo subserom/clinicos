@@ -2,7 +2,9 @@
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
-import { useEffect, useState } from 'react';
+import ClinicDataManagement from '../clinic/data-management';
+import PrescriptionTemplateSettings from '../clinic/prescription-template-settings';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Home,
   ArrowRight,
@@ -23,15 +25,20 @@ import {
 import type { Identity } from '../../../../packages/contracts/src';
 import { labLabels, type labSpecialties } from '../../../../packages/contracts/src/platform';
 import type { SpecialistData } from '../../../../packages/contracts/src/specialist';
+import type { PharmacyAlert } from '../../../../packages/contracts/src/specialist';
 import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
 import SettingsTabs from '../components/ui/settings-tabs';
 import Pharmacy from './components/pharmacy';
+import PharmacySettings from './components/pharmacy-ops/settings';
+import PharmacyTeam from './components/pharmacy-ops/team';
+import PharmacyAlerts from './components/pharmacy-ops/alerts';
+import { NotificationBell } from '../clinic/notifications';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
 import ConnectionSettings from '../components/connections/settings';
 import IncomingTransfers from './components/incoming-transfers';
-import { api, Empty } from './components/shared';
+import { api, Empty, number } from './components/shared';
 import './workspace.css';
 const pharmaNav = [
   ['overview', 'نظرة عامة', Home],
@@ -75,8 +82,12 @@ export default function SpecialistWorkspace({
     [busy, setBusy] = useState(false),
     [ready, setReady] = useState(false),
     [operationBusy, setOperationPending] = useState(false),
-    [incomingPending, setIncomingPending] = useState(false);
+    [incomingPending, setIncomingPending] = useState(false),
+    [pharmacyDraftOpen, setPharmacyDraftOpen] = useState(false),
+    [alerts, setAlerts] = useState<PharmacyAlert[]>([]),
+    [alertError, setAlertError] = useState('');
   const operationPending = operationBusy || incomingPending;
+  const refreshVersion = useRef(0);
   useEffect(() => {
     setReady(true);
   }, []);
@@ -102,9 +113,27 @@ export default function SpecialistWorkspace({
               ? can('lab.requests') || can('finance.manage')
               : can('lab.results') || can('lab.approve')),
   );
-  const active = available.find(([v]) => v === view)?.[0] || 'overview',
-    title = nav.find(([v]) => v === active)![1];
   const base = '/api/specialist/' + system + '/' + data.branch.id;
+  const canSeeAlerts = system === 'PharmaOS' && (can('pharmacy.manage') || can('pharmacy.sell'));
+  const viewingAlerts = view === 'notifications' && canSeeAlerts;
+  const active = available.find(([v]) => v === view)?.[0] || 'overview',
+    title = viewingAlerts ? 'الإشعارات' : nav.find(([v]) => v === active)![1];
+  const unread = alerts.filter((alert) => !alert.read && !alert.archived).length;
+  useEffect(() => {
+    if (!canSeeAlerts) return;
+    let activeRequest = true;
+    setAlertError('');
+    void api(base + '/alerts')
+      .then((rows: PharmacyAlert[]) => {
+        if (activeRequest) setAlerts(rows);
+      })
+      .catch((failure: Error) => {
+        if (activeRequest) setAlertError(failure.message);
+      });
+    return () => {
+      activeRequest = false;
+    };
+  }, [base, canSeeAlerts, data, viewingAlerts]);
   const link = (v: string, branch = data.branch.id, scope = specialty) =>
     (routeBase || '/systems/' + system) +
     '?branch=' +
@@ -112,10 +141,45 @@ export default function SpecialistWorkspace({
     '&view=' +
     v +
     (scope ? '&specialty=' + scope : '');
-  const refresh = async () => {
-    const v = await api(base + (specialty ? '?specialty=' + specialty : ''));
-    setData(v);
-  };
+  const refresh = useCallback(
+    async (signal?: AbortSignal) => {
+      const version = ++refreshVersion.current;
+      const next: SpecialistData = await api(
+        base + (specialty ? '?specialty=' + specialty : ''),
+        undefined,
+        'GET',
+        signal,
+      );
+      if (!signal?.aborted && version === refreshVersion.current) setData(next);
+    },
+    [base, specialty],
+  );
+  useEffect(() => {
+    if (system !== 'PharmaOS' || operationPending || pharmacyDraftOpen) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    const poll = async () => {
+      if (refreshing || document.visibilityState !== 'visible') return;
+      refreshing = true;
+      try {
+        await refresh(AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]));
+        if (!controller.signal.aborted) setError('');
+      } catch {
+        if (!controller.signal.aborted)
+          setError('تعذّر تحديث بيانات الصيدلية. ستتم إعادة المحاولة تلقائيًا.');
+      } finally {
+        refreshing = false;
+      }
+    };
+    const interval = window.setInterval(() => void poll(), 15000);
+    const onVisible = () => void poll();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      controller.abort();
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [system, operationPending, pharmacyDraftOpen, refresh]);
   const go = (v: string) => {
     if (operationPending) return;
     setView(v);
@@ -130,8 +194,25 @@ export default function SpecialistWorkspace({
   const branches = identity.workspaces
     .filter((w) => w.system === system)
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
+  const branchPicker = (
+    <label className="special-branch">
+      {system === 'LabOS' && 'الجهة / الموقع'}
+      <select
+        aria-label="موقع العمل"
+        disabled={operationPending}
+        value={data.branch.id}
+        onChange={(e) => location.assign(link('overview', e.target.value))}
+      >
+        {branches.map((b) => (
+          <option value={b.id} key={b.id}>
+            {b.organizationName} — {b.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   return (
-    <div className="special-shell unified-workspace" dir="rtl" inert={!ready}>
+    <div className="special-shell unified-workspace" data-system={system} dir="rtl" inert={!ready}>
       {mobile && (
         <button
           className="workspace-drawer-scrim"
@@ -167,7 +248,7 @@ export default function SpecialistWorkspace({
           <button
             key={key}
             disabled={operationPending}
-            aria-current={active === key ? 'page' : undefined}
+            aria-current={!viewingAlerts && active === key ? 'page' : undefined}
             title={label}
             onClick={() => go(key)}
           >
@@ -189,35 +270,39 @@ export default function SpecialistWorkspace({
           aria-expanded={mobile}
           onClick={() => setMobile(!mobile)}
         >
-          <Menu />
+          {mobile ? <X /> : <Menu />}
         </button>
-        <SystemIcon system={system} />
-        <div>
-          <strong>{data.organization.name}</strong>
-          <small>
-            {[data.branch.address, data.organization.governorate].filter(Boolean).join(' · ') ||
-              data.branch.name}
-          </small>
-        </div>
+        {system === 'PharmaOS' ? (
+          <div className="workspace-site-heading">
+            <strong>{data.organization.name}</strong>
+            {branches.length > 1 ? branchPicker : <small>{data.branch.name}</small>}
+          </div>
+        ) : (
+          <>
+            <SystemIcon system={system} />
+            <div>
+              <strong>{data.organization.name}</strong>
+              <small>
+                {[data.branch.address, data.organization.governorate].filter(Boolean).join(' · ') ||
+                  data.branch.name}
+              </small>
+            </div>
+          </>
+        )}
       </WorkspaceHeading>
-      <main className="special-main workspace-content">
-        <div className="special-context" aria-label="سياق مساحة العمل">
-          <label className="special-branch">
-            الجهة / الموقع
-            <select
-              aria-label="موقع العمل"
-              disabled={operationPending}
-              value={data.branch.id}
-              onChange={(e) => location.assign(link('overview', e.target.value))}
-            >
-              {branches.map((b) => (
-                <option value={b.id} key={b.id}>
-                  {b.organizationName} — {b.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {system === 'LabOS' && (
+      {canSeeAlerts && (
+        <WorkspaceHeading bell>
+          <NotificationBell
+            label={`الإشعارات · ${number(unread)} غير مقروء`}
+            unread={unread}
+            onClick={() => go('notifications')}
+          />
+        </WorkspaceHeading>
+      )}
+      <main className="special-main workspace-content" data-system={system}>
+        {system === 'LabOS' && (
+          <div className="special-context" aria-label="سياق مساحة العمل">
+            {branchPicker}
             <label className="special-branch">
               الاختصاص
               <select
@@ -237,42 +322,54 @@ export default function SpecialistWorkspace({
                 ))}
               </select>
             </label>
-          )}
-        </div>
-        <header className="special-header workspace-section-heading">
+          </div>
+        )}
+        <header
+          className={
+            system === 'PharmaOS'
+              ? 'workspace-section-heading'
+              : 'special-header workspace-section-heading'
+          }
+        >
           <div>
             <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
           </div>
-          <button
-            className="ui-button secondary"
-            disabled={busy || operationPending}
-            onClick={async () => {
-              setBusy(true);
-              setError('');
-              try {
-                await refresh();
-              } catch (e) {
-                setError((e as Error).message);
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            <RefreshCw size={18} />
-            تحديث
-          </button>
+          {system === 'LabOS' && (
+            <button
+              className="ui-button secondary"
+              disabled={busy || operationPending}
+              onClick={async () => {
+                setBusy(true);
+                setError('');
+                try {
+                  await refresh();
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              <RefreshCw size={18} />
+              تحديث
+            </button>
+          )}
         </header>
-        {!!data.departmentQueue?.length && ['overview', 'requests', 'sales'].includes(active) && (
-          <section className="ui-card">
-            <h2>دور الاستقبال المشترك</h2>
-            {data.departmentQueue.map((q) => (
-              <p key={q.id}>
-                الدور {q.number} — رمز الملف {q.personId.slice(0, 8)}
-              </p>
-            ))}
-          </section>
-        )}
-        {data.incoming?.length && ['overview', 'requests', 'sales'].includes(active) ? (
+        {!viewingAlerts &&
+          !!data.departmentQueue?.length &&
+          ['overview', 'requests', 'sales'].includes(active) && (
+            <section className="ui-card">
+              <h2>دور الاستقبال المشترك</h2>
+              {data.departmentQueue.map((q) => (
+                <p key={q.id}>
+                  الدور {q.number} — رمز الملف {q.personId.slice(0, 8)}
+                </p>
+              ))}
+            </section>
+          )}
+        {!viewingAlerts &&
+        data.incoming?.length &&
+        ['overview', 'requests', 'sales'].includes(active) ? (
           <section className="ui-card">
             <h2>الطلبات الداخلية الواردة</h2>
             {data.incoming.map((r) => (
@@ -288,7 +385,22 @@ export default function SpecialistWorkspace({
             {error}
           </p>
         )}
-        {active === 'settings' ? (
+        {viewingAlerts ? (
+          <>
+            {alertError && (
+              <p role="alert" className="ui-error">
+                {alertError}
+              </p>
+            )}
+            <PharmacyAlerts
+              alerts={alerts}
+              onChange={async (key, action) => {
+                await api(base + '/alerts', { key, action }, 'PATCH');
+                setAlerts(await api(base + '/alerts'));
+              }}
+            />
+          </>
+        ) : active === 'settings' ? (
           <WorkspaceSettings
             key={base + ':' + (specialty ?? '')}
             data={data}
@@ -298,10 +410,12 @@ export default function SpecialistWorkspace({
             system={system}
             specialty={specialty}
             base={base}
+            openAlerts={canSeeAlerts ? () => go('notifications') : undefined}
           />
         ) : system === 'PharmaOS' ? (
           <Pharmacy
             onPending={setOperationPending}
+            onDraftChange={setPharmacyDraftOpen}
             data={data}
             view={active}
             base={base}
@@ -321,7 +435,8 @@ export default function SpecialistWorkspace({
             specialtyLink={(s) => link('overview', data.branch.id, s as typeof specialty)}
           />
         )}
-        {['overview', 'requests', 'sales', 'specialty'].includes(active) &&
+        {!viewingAlerts &&
+          ['overview', 'requests', 'sales', 'specialty'].includes(active) &&
           (system === 'PharmaOS'
             ? can('pharmacy.sell')
             : can('lab.requests') || can('lab.results') || can('lab.approve')) && (
@@ -348,6 +463,7 @@ function WorkspaceSettings({
   system,
   specialty,
   base,
+  openAlerts,
 }: {
   data: SpecialistData;
   identity: Identity;
@@ -356,146 +472,196 @@ function WorkspaceSettings({
   system: 'PharmaOS' | 'LabOS';
   specialty?: (typeof labSpecialties)[number];
   base: string;
+  openAlerts?: () => void;
 }) {
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [success, setSuccess] = useState('');
   const workspace = identity.workspaces.find((w) => w.id === data.organization.id);
+  const pharmacy = workspace?.system === 'PharmaOS';
+  const detailsLabel = pharmacy ? 'بيانات الصيدلية' : 'بيانات الجهة';
+  const canManageOrganization = can('settings.manage') && (!pharmacy || workspace.organizationWide);
+  const branchApi = useCallback(
+    <T,>(path: string, body?: unknown, method?: string): Promise<T> =>
+      api(base + '/' + path, body, method),
+    [base],
+  );
   return (
     <SettingsTabs
       label={system === 'PharmaOS' ? 'تبويبات إعدادات الصيدلية' : 'تبويبات إعدادات المختبر'}
       tabs={[
         {
           id: 'organization',
-          label: 'بيانات الجهة',
+          label: detailsLabel,
           content: (
-            <section className="ui-card">
-              <h2>بيانات الجهة</h2>
-              <form
-                className="ui-form"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setBusy(true);
-                  setError('');
-                  setSuccess('');
-                  const form = new FormData(e.currentTarget);
-                  try {
-                    await api(
-                      '/api/organizations/' + data.organization.id + '/settings',
-                      {
-                        name: form.get('name'),
-                        timezone: workspace?.timezone || 'Asia/Baghdad',
-                        currency: workspace?.currency || 'IQD',
-                        locale: workspace?.locale || 'ar',
-                      },
-                      'PATCH',
-                    );
-                    await refresh();
-                    setSuccess('تم حفظ بيانات الجهة.');
-                  } catch (e) {
-                    setError((e as Error).message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-              >
-                <label>
-                  اسم الجهة
-                  <input
-                    dir="auto"
-                    name="name"
-                    defaultValue={data.organization.name}
-                    minLength={2}
-                    maxLength={120}
-                    required
-                    disabled={!can('settings.manage') || busy}
-                  />
-                </label>
-                <label>
-                  الموقع
-                  <input value={data.branch.name} readOnly />
-                </label>
-                <label>
-                  المحافظة
-                  <input value={data.organization.governorate || 'غير محددة'} readOnly />
-                </label>
-                <label>
-                  رقم التواصل
-                  <input value={data.organization.phone || 'غير محدد'} readOnly />
-                </label>
-                <label>
-                  العملة
-                  <input value="الدينار العراقي (د.ع)" readOnly />
-                </label>
-                <label>
-                  التوقيت
-                  <input value="بغداد — Asia/Baghdad" readOnly />
-                </label>
-                {can('settings.manage') && (
-                  <button className="ui-button" disabled={busy}>
-                    حفظ التغييرات
-                  </button>
+            <div className="control-stack">
+              <section className="ui-card">
+                <h2>{detailsLabel}</h2>
+                <form
+                  className="ui-form"
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    setBusy(true);
+                    setError('');
+                    setSuccess('');
+                    const form = new FormData(e.currentTarget);
+                    try {
+                      await api(
+                        '/api/organizations/' + data.organization.id + '/settings',
+                        {
+                          name: form.get('name'),
+                          timezone: workspace?.timezone || 'Asia/Baghdad',
+                          currency: workspace?.currency || 'IQD',
+                          locale: workspace?.locale || 'ar',
+                        },
+                        'PATCH',
+                      );
+                      await refresh();
+                      setSuccess(pharmacy ? 'تم حفظ بيانات الصيدلية.' : 'تم حفظ بيانات الجهة.');
+                    } catch (e) {
+                      setError((e as Error).message);
+                    } finally {
+                      setBusy(false);
+                    }
+                  }}
+                >
+                  <label>
+                    {pharmacy ? 'اسم الصيدلية' : 'اسم الجهة'}
+                    <input
+                      dir="auto"
+                      name="name"
+                      defaultValue={data.organization.name}
+                      minLength={2}
+                      maxLength={120}
+                      required
+                      disabled={!canManageOrganization || busy}
+                    />
+                  </label>
+                  <label>
+                    الموقع
+                    <input value={data.branch.name} readOnly />
+                  </label>
+                  {pharmacy && data.branch.address && (
+                    <label>
+                      عنوان الموقع
+                      <input dir="auto" value={data.branch.address} readOnly />
+                    </label>
+                  )}
+                  <label>
+                    المحافظة
+                    <input value={data.organization.governorate || 'غير محددة'} readOnly />
+                  </label>
+                  <label>
+                    رقم التواصل
+                    <input value={data.organization.phone || 'غير محدد'} readOnly />
+                  </label>
+                  <label>
+                    العملة
+                    <input value="الدينار العراقي (د.ع)" readOnly />
+                  </label>
+                  <label>
+                    التوقيت
+                    <input value="بغداد — Asia/Baghdad" readOnly />
+                  </label>
+                  {canManageOrganization && (
+                    <button className="ui-button" disabled={busy}>
+                      حفظ التغييرات
+                    </button>
+                  )}
+                </form>
+                <p className="special-help">
+                  تعديل بيانات الاشتراك والمحافظة ورقم التواصل متاح لمالك المنصّة. اختيار المظهر
+                  محفوظ من المبدّل أعلى الواجهة.
+                </p>
+                {error && (
+                  <p className="ui-error" role="alert">
+                    {error}
+                  </p>
                 )}
-              </form>
-              <p className="special-help">
-                تعديل بيانات الاشتراك والمحافظة ورقم التواصل متاح لمالك المنصّة. اختيار المظهر محفوظ
-                من المبدّل أعلى الواجهة.
-              </p>
-              {error && (
-                <p className="ui-error" role="alert">
-                  {error}
-                </p>
+                {success && (
+                  <p className="ui-success" role="status">
+                    {success}
+                  </p>
+                )}
+              </section>
+              {system === 'PharmaOS' && can('settings.manage') && (
+                <>
+                  <PharmacySettings base={base} section="logo" refresh={refresh} />
+                  <section className="ui-card">
+                    <PrescriptionTemplateSettings
+                      api={branchApi}
+                      disabled={busy}
+                      incoming
+                      onSaved={refresh}
+                    />
+                  </section>
+                </>
               )}
-              {success && (
-                <p className="ui-success" role="status">
-                  {success}
-                </p>
-              )}
-            </section>
+            </div>
           ),
         },
         {
           id: 'permissions',
-          label: 'الفريق والصلاحيات',
+          label: pharmacy ? 'الفريق والدعوات' : 'الفريق والصلاحيات',
           content: (
-            <section className="ui-card">
-              <h2>صلاحيات حسابك</h2>
-              <p>
-                {identity.user.name} · {identity.user.username}
-              </p>
-              <div className="special-permissions">
-                {data.owner ? (
-                  <span className="special-badge">مالك الجهة — جميع صلاحيات مساحته</span>
-                ) : (
-                  data.permissions.map((p) => (
-                    <span className="special-badge" key={p}>
-                      {permissionLabels[p] || p}
+            <div className="control-stack">
+              {pharmacy && workspace.organizationWide && can('staff.manage') && (
+                <PharmacyTeam
+                  workspace={workspace}
+                  branch={data.branch.id}
+                  username={identity.user.username}
+                />
+              )}
+              <section className="ui-card">
+                <h2>صلاحيات حسابك</h2>
+                <p>
+                  {identity.user.name} · {identity.user.username}
+                </p>
+                <div className="special-permissions">
+                  {data.owner ? (
+                    <span className="special-badge">
+                      {pharmacy ? 'مالك الصيدلية' : 'مالك الجهة — جميع صلاحيات مساحته'}
                     </span>
-                  ))
-                )}
-              </div>
-              {!!data.specialties.length && (
-                <>
-                  <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
-                  <div className="special-permissions">
-                    {data.specialties.map((s) => (
-                      <span className="special-badge" key={s}>
-                        {labLabels[s as keyof typeof labLabels]}
+                  ) : (
+                    data.permissions.map((p) => (
+                      <span className="special-badge" key={p}>
+                        {permissionLabels[p] || p}
                       </span>
-                    ))}
-                  </div>
-                </>
+                    ))
+                  )}
+                </div>
+                {!!data.specialties.length && (
+                  <>
+                    <h3>اختصاصات LabOS المصرّح بها لحسابك</h3>
+                    <div className="special-permissions">
+                      {data.specialties.map((s) => (
+                        <span className="special-badge" key={s}>
+                          {labLabels[s as keyof typeof labLabels]}
+                        </span>
+                      ))}
+                    </div>
+                  </>
+                )}
+                {!pharmacy && can('staff.manage') && (
+                  <a className="ui-button secondary" href="/workspace">
+                    إدارة الفريق والدعوات
+                  </a>
+                )}
+                {system === 'LabOS' && (
+                  <p className="special-notice">
+                    تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية
+                    مستقلة عن إدخال النتائج.
+                  </p>
+                )}
+              </section>
+              {pharmacy && data.owner && (
+                <ConnectionSettings
+                  org={data.organization.id}
+                  branch={data.branch.id}
+                  mode="pharmacy"
+                />
               )}
-              {can('staff.manage') && (
-                <a className="ui-button secondary" href="/workspace">
-                  إدارة الفريق والدعوات
-                </a>
-              )}
-              <p className="special-notice">
-                تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية مستقلة
-                عن إدخال النتائج.
-              </p>
-            </section>
+            </div>
           ),
         },
         ...(system === 'LabOS' && specialty && can('settings.manage')
@@ -507,7 +673,7 @@ function WorkspaceSettings({
               },
             ]
           : []),
-        ...(data.owner
+        ...(data.owner && !pharmacy
           ? [
               {
                 id: 'connections',
@@ -521,25 +687,65 @@ function WorkspaceSettings({
                   />
                 ),
               },
+            ]
+          : []),
+        ...(data.owner
+          ? [
               {
                 id: 'export',
-                label: 'تصدير البيانات',
-                content: <DataExport organizationId={data.organization.id} />,
+                label: system === 'PharmaOS' ? 'إدارة البيانات' : 'تصدير البيانات',
+                content:
+                  system === 'PharmaOS' ? (
+                    <ClinicDataManagement organizationId={data.organization.id} system="PharmaOS" />
+                  ) : (
+                    <DataExport organizationId={data.organization.id} />
+                  ),
               },
             ]
           : []),
         {
           id: 'notifications',
           label: 'الإشعارات',
-          content: (
-            <section className="ui-card">
-              <h2>إعدادات الإشعارات</h2>
-              <p>لا توجد إعدادات إشعارات لهذا النظام حالياً.</p>
-            </section>
-          ),
+          content:
+            system === 'PharmaOS' && can('settings.manage') ? (
+              <PharmacySettings
+                base={base}
+                section="alerts"
+                refresh={refresh}
+                openAlerts={openAlerts}
+              />
+            ) : (
+              <section className="ui-card">
+                <h2>إعدادات الإشعارات</h2>
+                {openAlerts ? (
+                  <button type="button" className="ui-button secondary" onClick={openAlerts}>
+                    عرض الإشعارات
+                  </button>
+                ) : (
+                  <p>لا توجد إعدادات إشعارات متاحة لهذا الحساب.</p>
+                )}
+              </section>
+            ),
         },
-        { id: 'contact', label: 'التواصل', content: null },
-        { id: 'security', label: 'حسابي والأمان', content: <PasswordChange /> },
+        {
+          id: 'contact',
+          label: 'التواصل',
+          content:
+            system === 'PharmaOS' ? (
+              can('settings.manage') ? (
+                <PharmacySettings base={base} section="communication" />
+              ) : (
+                <section className="ui-card">
+                  <p>إعدادات التواصل متاحة للحساب المخوّل بإدارة إعدادات الصيدلية.</p>
+                </section>
+              )
+            ) : null,
+        },
+        {
+          id: 'security',
+          label: pharmacy ? 'الحساب والأمان' : 'حسابي والأمان',
+          content: <PasswordChange />,
+        },
       ]}
     />
   );

@@ -320,7 +320,7 @@ export default function ClinicWorkspace({
             {mobile ? <X /> : <Menu />}
           </button>
           {selectedSite ? (
-            <div className="clinic-site-heading">
+            <div className="workspace-site-heading">
               <strong>{selectedSite.name}</strong>
               <small>
                 {selectedSite.address || workspace.branches.find((b) => b.id === branch)?.address}

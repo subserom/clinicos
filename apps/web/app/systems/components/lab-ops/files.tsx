@@ -72,7 +72,7 @@ export default function LabFiles({
         </p>
       ))}
       {editable && (
-        <form
+        <form className="control-stack"
           onSubmit={async (e) => {
             e.preventDefault();
             if (flight.current) return;

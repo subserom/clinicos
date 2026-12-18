@@ -235,7 +235,7 @@ export default function TemplateManager(a: Actions) {
           </div>
           {definition && (
             <>
-              <fieldset disabled={!edit || busy}>
+              <fieldset className="control-stack" disabled={!edit || busy}>
                 <Field
                   label="عنوان النموذج"
                   value={definition.title}
@@ -420,99 +420,101 @@ export default function TemplateManager(a: Actions) {
                   إضافة حقل
                 </button>
               </fieldset>
-              {edit && (
-                <button
-                  className="button secondary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await save();
-                    })
-                  }
-                >
-                  حفظ مسودة القالب
-                </button>
-              )}
-              {a.can('forms.publish') && !restricted && version?.status === 'draft' && (
-                <button
-                  className="button primary"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      const v = dirty ? await save() : version;
-                      const published = await a.api<Version>(
-                        `medical-forms/versions/${v.id}/publish`,
-                        { revision: v.revision },
-                      );
-                      chooseVersion(published);
-                      setVersions((vs) => vs.map((x) => (x.id === published.id ? published : x)));
-                      setMessage('تم نشر إصدار جديد؛ الزيارات القديمة باقية بنسختها');
-                    })
-                  }
-                >
-                  نشر إصدار جديد
-                </button>
-              )}
-              {version?.status === 'published' &&
-                !restricted &&
-                a.can('forms.publish') &&
-                a.can('forms.use') && (
+              <div className="actions compact">
+                {edit && (
                   <button
                     className="button secondary"
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
-                        const me = await fetch('/api/auth/me').then((r) => r.json());
-                        const assignments = await a.api<
-                          {
-                            id: string;
-                            templateId: string;
-                            doctorId: string | null;
-                            active: boolean;
-                            revision: number;
-                          }[]
-                        >('medical-forms/assignments');
-                        const existing = assignments.find(
-                          (x) =>
-                            x.templateId === selected.id && x.doctorId === me.user.id && x.active,
-                        );
-                        const assignment = existing
-                          ? await a.api<{ id: string }>(
-                              'medical-forms/assignments/' + existing.id,
-                              { revision: existing.revision, versionId: version.id },
-                              'PATCH',
-                            )
-                          : await a.api<{ id: string }>('medical-forms/assignments', {
-                              versionId: version.id,
-                              doctorId: me.user.id,
-                            });
-                        await a.api(
-                          'medical-forms/preference',
-                          { assignmentId: assignment.id },
-                          'PATCH',
-                        );
-                        setMessage('تم حفظ القالب المفضل لحسابك في هذه العيادة');
+                        await save();
                       })
                     }
                   >
-                    حفظ قالب مفضل وتفعيله لي
+                    حفظ مسودة القالب
                   </button>
                 )}
-              {version?.status === 'published' && !restricted && a.can('forms.publish') && (
-                <button className="button secondary" disabled={busy} onClick={() =>
-                  void run(async () => {
-                    const assignments = await a.api<{ doctorId: string | null; versionId: string; active: boolean }[]>(
-                      'medical-forms/assignments?available=1',
-                    );
-                    const current = assignments.find((assignment) => assignment.active && !assignment.doctorId);
-                    if (current?.versionId !== version.id)
-                      await a.api('medical-forms/assignments', { versionId: version.id, doctorId: null });
-                    setMessage('تم تعيين القالب للزيارات الجديدة في هذه العيادة');
-                  })
-                }>
-                  اعتماد القالب للعيادة
-                </button>
-              )}
+                {a.can('forms.publish') && !restricted && version?.status === 'draft' && (
+                  <button
+                    className="button primary"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(async () => {
+                        const v = dirty ? await save() : version;
+                        const published = await a.api<Version>(
+                          `medical-forms/versions/${v.id}/publish`,
+                          { revision: v.revision },
+                        );
+                        chooseVersion(published);
+                        setVersions((vs) => vs.map((x) => (x.id === published.id ? published : x)));
+                        setMessage('تم نشر إصدار جديد؛ الزيارات القديمة باقية بنسختها');
+                      })
+                    }
+                  >
+                    نشر إصدار جديد
+                  </button>
+                )}
+                {version?.status === 'published' &&
+                  !restricted &&
+                  a.can('forms.publish') &&
+                  a.can('forms.use') && (
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void run(async () => {
+                          const me = await fetch('/api/auth/me').then((r) => r.json());
+                          const assignments = await a.api<
+                            {
+                              id: string;
+                              templateId: string;
+                              doctorId: string | null;
+                              active: boolean;
+                              revision: number;
+                            }[]
+                          >('medical-forms/assignments');
+                          const existing = assignments.find(
+                            (x) =>
+                              x.templateId === selected.id && x.doctorId === me.user.id && x.active,
+                          );
+                          const assignment = existing
+                            ? await a.api<{ id: string }>(
+                                'medical-forms/assignments/' + existing.id,
+                                { revision: existing.revision, versionId: version.id },
+                                'PATCH',
+                              )
+                            : await a.api<{ id: string }>('medical-forms/assignments', {
+                                versionId: version.id,
+                                doctorId: me.user.id,
+                              });
+                          await a.api(
+                            'medical-forms/preference',
+                            { assignmentId: assignment.id },
+                            'PATCH',
+                          );
+                          setMessage('تم حفظ القالب المفضل لحسابك في هذه العيادة');
+                        })
+                      }
+                    >
+                      حفظ قالب مفضل وتفعيله لي
+                    </button>
+                  )}
+                {version?.status === 'published' && !restricted && a.can('forms.publish') && (
+                  <button className="button secondary" disabled={busy} onClick={() =>
+                    void run(async () => {
+                      const assignments = await a.api<{ doctorId: string | null; versionId: string; active: boolean }[]>(
+                        'medical-forms/assignments?available=1',
+                      );
+                      const current = assignments.find((assignment) => assignment.active && !assignment.doctorId);
+                      if (current?.versionId !== version.id)
+                        await a.api('medical-forms/assignments', { versionId: version.id, doctorId: null });
+                      setMessage('تم تعيين القالب للزيارات الجديدة في هذه العيادة');
+                    })
+                  }>
+                    اعتماد القالب للعيادة
+                  </button>
+                )}
+              </div>
               {preview && (
                 <div role="region" aria-label="معاينة القالب">
                   <MedicalFormRenderer

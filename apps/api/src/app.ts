@@ -17,6 +17,14 @@ import { SystemTransferTargetController } from './system-transfer-target';
 import { ClinicSitesController } from './clinic-sites';
 import { ClinicSurgeryController } from './clinic-surgery';
 import { VetController } from './vet-controller';
+import { VetAnimalsController } from './vet-animals';
+import { VetVisitsController } from './vet-visits';
+import { VetPreventionController } from './vet-prevention';
+import { VetDiagnosticsController } from './vet-diagnostics';
+import { VetStockController } from './vet-stock';
+import { VetSurgeryController } from './vet-surgery';
+import { VetFarmsController } from './vet-farms';
+import { VetFinanceController, VetReportsController } from './vet-finance';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
 import { authenticate } from './security';
@@ -299,6 +307,15 @@ export class ApiController {
     ClinicSitesController,
     ClinicSurgeryController,
     VetController,
+    VetAnimalsController,
+    VetVisitsController,
+    VetPreventionController,
+    VetDiagnosticsController,
+    VetStockController,
+    VetSurgeryController,
+    VetFarmsController,
+    VetFinanceController,
+    VetReportsController,
   ],
   providers: [
     ClinicService,
@@ -330,9 +347,11 @@ export async function createApp() {
   app.use(cookieParser());
   // Only file-upload POST routes accept larger JSON bodies.
   for (const [path, limit] of [
+    ['/api/vet/:org/branches/:branch/records/animals/:id/attachments', 7 * 1024 * 1024],
     ['/api/organizations/:org/clinic/:branch/patients/:id/attachments', 7 * 1024 * 1024],
     ['/api/specialist/LabOS/:branch/requests/:requestId/files', 7 * 1024 * 1024],
     ['/api/organizations/:org/clinic/:branch/prescription-template', 720 * 1024],
+    ['/api/specialist/PharmaOS/:branch/prescription-template', 720 * 1024],
   ] as const) {
     app.use(path, (req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'POST') return next();

@@ -1,12 +1,15 @@
 import { LabReporting, redactLabReport } from './lab-reporting';
 import { lockBranchScopes } from './branch-locks';
 import { PharmacyTrading } from './pharmacy-trading';
+import { activePharmacyAlerts } from './pharmacy-alerts';
+import { prescriptionTemplateUpload, validatePrescriptionTemplate } from './prescription-template';
 import { checkUnits, invoiceReturns, activeShift } from './pharmacy-core';
 import {
   Controller,
   Get,
   Post,
   Patch,
+  Delete,
   Req,
   Param,
   Query,
@@ -30,6 +33,8 @@ import {
   contactSchema,
   productSchema,
   purchaseSchema,
+  pharmacyBranchSettingsPatch,
+  pharmacySettingsDefaults,
   saleSchema,
   receiptSchema,
   labRequestSchema,
@@ -37,6 +42,9 @@ import {
   labFields,
 } from '../../../packages/contracts/src/specialist';
 const systemSchema = z.enum(['PharmaOS', 'LabOS']);
+const pharmacySettingsSelect = {
+  logo: true, shareDocuments: true, lowStockAlerts: true, expiryAlertDays: true,
+} as const;
 @Controller('api/specialist')
 export class SpecialistController {
   constructor(@Inject(ClinicService) readonly foundation: ClinicService) {}
@@ -204,6 +212,12 @@ export class SpecialistController {
             governorate: s.member.organization.governorate,
           },
           branch: { id: s.branchId, name: s.branch.name, address: s.branch.address },
+          ...(pharma ? {
+            pharmacyBranding: (await tx.pharmacyBranchSettings.findUnique({
+              where: { organizationId_branchId: where },
+              select: { logo: true, prescriptionTemplateName: true },
+            })) ?? { logo: '', prescriptionTemplateName: null },
+          } : {}),
           permissions: s.member.role.permissions,
           owner: s.member.role.systemKey === 'owner',
           specialties:
@@ -264,6 +278,143 @@ export class SpecialistController {
       },
       { isolationLevel: 'RepeatableRead', timeout: 30000 },
     );
+  }
+  @Get('PharmaOS/:branch/settings') async pharmacySettings(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'settings.manage');
+    return (await this.db.pharmacyBranchSettings.findUnique({
+      where: { organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId } },
+      select: pharmacySettingsSelect,
+    })) ?? pharmacySettingsDefaults;
+  }
+  @Patch('PharmaOS/:branch/settings') async updatePharmacySettings(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'settings.manage');
+    const input = parse(pharmacyBranchSettingsPatch, body);
+    if (input.logo) {
+      const [prefix, encoded] = input.logo.split(',');
+      const bytes = Buffer.from(encoded, 'base64');
+      const png = prefix === 'data:image/png;base64';
+      const signature = png ? '89504e470d0a1a0a' : 'ffd8ff';
+      if (bytes.length > 13000 || !bytes.toString('hex', 0, signature.length / 2).startsWith(signature))
+        throw new BadRequestException('اختر صورة شعار بصيغة PNG أو JPEG لا تتجاوز ١٣ كيلوبايت.');
+    }
+    const key = { organizationId: s.organizationId, branchId: s.branchId };
+    return this.locked(s.branchId, async (tx) => {
+      const settings = await tx.pharmacyBranchSettings.upsert({
+        where: { organizationId_branchId: key },
+        create: { ...key, ...input },
+        update: input,
+        select: pharmacySettingsSelect,
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.settings.updated', s.branchId, {
+        branchId: s.branchId,
+      });
+      return settings;
+    });
+  }
+  @Get('PharmaOS/:branch/prescription-template') async pharmacyPrescriptionTemplate(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'settings.manage');
+    const template = await this.db.pharmacyBranchSettings.findUnique({
+      where: { organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId } },
+      select: { prescriptionTemplateName: true },
+    });
+    return { name: template?.prescriptionTemplateName ?? null };
+  }
+  @Post('PharmaOS/:branch/prescription-template') async uploadPharmacyPrescriptionTemplate(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'settings.manage');
+    const input = parse(prescriptionTemplateUpload, body);
+    const file = await validatePrescriptionTemplate(input.file);
+    return this.savePharmacyPrescriptionTemplate(s, input.name, file);
+  }
+  @Delete('PharmaOS/:branch/prescription-template') async removePharmacyPrescriptionTemplate(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'settings.manage');
+    return this.savePharmacyPrescriptionTemplate(s, null, null);
+  }
+  private async savePharmacyPrescriptionTemplate(
+    s: Awaited<ReturnType<SpecialistController['scope']>>,
+    name: string | null,
+    file: Uint8Array<ArrayBuffer> | null,
+  ) {
+    const key = { organizationId: s.organizationId, branchId: s.branchId };
+    const update = { prescriptionTemplateName: name, prescriptionTemplateFile: file };
+    return this.locked(s.branchId, async (tx) => {
+      await tx.pharmacyBranchSettings.upsert({
+        where: { organizationId_branchId: key },
+        create: { ...key, ...update },
+        update,
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.prescription_template.updated', s.branchId, {
+        branchId: s.branchId,
+      });
+      return { name };
+    });
+  }
+  @Get('PharmaOS/:branch/alerts') async pharmacyAlerts(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    if (!s.can('pharmacy.manage') && !s.can('pharmacy.sell')) throw new ForbiddenException();
+    const where = { organizationId: s.organizationId, branchId: s.branchId };
+    const alerts = await activePharmacyAlerts(this.db, where);
+    const states = alerts.length
+      ? await this.db.pharmacyAlertState.findMany({
+          where: { ...where, userId: s.user.id },
+          select: { key: true, readAt: true, archivedAt: true },
+        })
+      : [];
+    const byKey = new Map(states.map((state) => [state.key, state]));
+    return alerts.map((alert) => ({
+      ...alert,
+      read: !!byKey.get(alert.key)?.readAt,
+      archived: !!byKey.get(alert.key)?.archivedAt,
+    }));
+  }
+  @Patch('PharmaOS/:branch/alerts') async updatePharmacyAlert(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    if (!s.can('pharmacy.manage') && !s.can('pharmacy.sell')) throw new ForbiddenException();
+    const { key, action } = parse(z.strictObject({
+      key: z.string().min(1).max(120),
+      action: z.enum(['read', 'archive', 'restore']),
+    }), body);
+    const where = { organizationId: s.organizationId, branchId: s.branchId };
+    if (!(await activePharmacyAlerts(this.db, where)).some((alert) => alert.key === key))
+      throw new NotFoundException();
+    const id = { ...where, userId: s.user.id, key };
+    const update = action === 'read'
+      ? { readAt: new Date() }
+      : { archivedAt: action === 'archive' ? new Date() : null };
+    await this.db.pharmacyAlertState.upsert({
+      where: { organizationId_branchId_userId_key: id },
+      create: { ...id, ...update },
+      update,
+    });
+    return { ok: true };
   }
   @Post(':system/:branch/contacts') async contact(
     @Req() req: Request,

@@ -38,6 +38,22 @@
 .special-header h1 {
   font-size: var(--type-h1);
 }
+.workspace-site-heading .special-branch select {
+  min-block-size: 24px;
+  max-inline-size: min(45vw, 260px);
+  padding: 0 var(--space-8);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  background-color: var(--panel);
+  font-size: var(--type-caption);
+  text-overflow: ellipsis;
+}
+.special-main[data-system='PharmaOS'] > .special-toolbar {
+  gap: var(--space-12);
+  margin-block-end: var(--space-12);
+  font-size: var(--type-small);
+}
 .special-header p {
   color: var(--muted);
   font-size: var(--type-small);
@@ -74,6 +90,14 @@
 .special-stats strong {
   font-size: clamp(19px, 2vw, 28px);
   overflow-wrap: anywhere;
+}
+.special-main[data-system='PharmaOS'] .special-stats {
+  gap: var(--space-12);
+  margin-block-end: var(--space-16);
+}
+.special-main[data-system='PharmaOS'] .special-stats strong {
+  font-size: var(--type-h2);
+  line-height: 1.2;
 }
 .special-warning {
   background: var(--warning-bg);
@@ -197,6 +221,40 @@
   grid-template-columns: 1.6fr 1fr;
   gap: 22px;
 }
+.pharmacy-sale-results {
+  max-block-size: min(53dvh, 520px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.pharmacy-sale-results .ui-table {
+  min-width: 0;
+  table-layout: fixed;
+}
+.pharmacy-sale-results th {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+.pharmacy-sale-results :is(th, td) {
+  padding-inline: var(--space-8);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pharmacy-sale-results th:nth-child(2) {
+  width: 19%;
+}
+.pharmacy-sale-results th:nth-child(3) {
+  width: 25%;
+}
+.pharmacy-sale-results :is(th, td):last-child {
+  width: 54px;
+  padding-inline: var(--space-4);
+  text-align: center;
+}
+.pharmacy-sale-results .icon-button {
+  width: 44px;
+  height: 44px;
+}
 .special-pos > *,
 .special-columns > *,
 .special-workbench > * {
@@ -316,6 +374,15 @@
   }
 }
 @media (max-width: 500px) {
+  .special-main[data-system='PharmaOS'] .special-stats strong {
+    font-size: var(--type-h3);
+  }
+  .pharmacy-sale-results {
+    max-block-size: min(38dvh, 340px);
+  }
+  .pharmacy-sale-results :is(th, td) {
+    font-size: var(--type-caption);
+  }
   .special-header h1 {
     font-size: var(--type-h2);
   }
@@ -447,6 +514,24 @@
 }
 .special-context select {
   min-height: 40px;
+}
+.pharmacy-invoice-logo {
+  display: block;
+  max-inline-size: min(128px, 100%);
+  max-block-size: 72px;
+  object-fit: contain;
+}
+.pharmacy-product-dialog .ui-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12) var(--space-16);
+}
+.pharmacy-product-dialog .ui-form .actions {
+  margin-block-end: 0;
+}
+@media (max-width: 640px) {
+  .pharmacy-product-dialog .ui-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 .transfers-empty .transfers-description {
   display: none;

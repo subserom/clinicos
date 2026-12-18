@@ -1352,9 +1352,6 @@ body .clinic-content > .clinic-title.clinic-title-compact {
   color: var(--muted);
   line-height: 1.9;
 }
-.clinic-notification-entry {
-  white-space: nowrap;
-}
 .clinic-notification {
   min-width: 0;
   overflow-wrap: anywhere;
@@ -1392,24 +1389,6 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 }
 .work-queue-patient .clinic-actions {
   margin-block-start: var(--space-4);
-}
-.clinic-notification-entry {
-  position: relative;
-}
-.clinic-notification-count {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  display: grid;
-  place-items: center;
-  min-width: 17px;
-  min-height: 17px;
-  padding-inline: 3px;
-  border-radius: 999px;
-  background: #a33f3f;
-  color: #fff;
-  font-size: 11px;
-  line-height: 1;
 }
 .queue-status.status-called {
   color: var(--ink);

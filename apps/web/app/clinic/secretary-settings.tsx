@@ -121,7 +121,7 @@ export default function SecretarySettings({
           }
         }}
       >
-        <fieldset disabled={loading || busy || !roleId || !branches.length}>
+        <fieldset className="control-stack" disabled={loading || busy || !roleId || !branches.length}>
           <Field
             label="اسم مستخدم السكرتير"
             name="secretaryUsername"
@@ -165,7 +165,7 @@ export default function SecretarySettings({
       </form>
       {message && <p role="status">{message}</p>}
       {issued && (
-        <section className="clinic-correction" aria-label="دعوة السكرتير المنشأة">
+        <section className="clinic-correction control-stack" aria-label="دعوة السكرتير المنشأة">
           <h3>
             دعوة السكرتير: <span dir="ltr">{issued.username}</span>
           </h3>

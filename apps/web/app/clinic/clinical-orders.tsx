@@ -74,7 +74,7 @@ export default function ClinicalOrders({
         تحديث الطلبات
       </button>
       {writable && (
-        <fieldset disabled={busy}>
+        <fieldset className="control-stack" disabled={busy}>
           <legend>طلب فحص جديد</legend>
           <label className="field">
             نوع الفحص
@@ -246,7 +246,7 @@ function OrderCard({
         </button>
       )}
       {edit && (
-        <fieldset disabled={busy}>
+        <fieldset className="control-stack" disabled={busy}>
           <Field
             label={'تعديل اسم الفحص ' + row.title}
             value={editTitle}
@@ -320,7 +320,7 @@ function OrderCard({
           </article>
         ))}
       {writable && row.status !== 'cancelled' && (
-        <fieldset disabled={busy}>
+        <fieldset className="control-stack" disabled={busy}>
           <legend>إجراءات الطلب والنتيجة</legend>
           {['requested', 'sent', 'result_received', 'reviewed'].includes(row.status) && (
             <>

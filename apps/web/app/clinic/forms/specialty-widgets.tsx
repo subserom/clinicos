@@ -19,6 +19,7 @@ type Props = {
   onChange: (v: unknown) => void;
   attachments: PrivateImage[];
   history?: GrowthValue;
+  language?: 'ar' | 'en';
 };
 /** Mirror the posterior view so patient right stays anatomically right, not viewer right. */
 export function bodyRegionX(x: number, width: number, view: 'front' | 'back') {
@@ -448,6 +449,7 @@ export default function SpecialtyWidget(p: Props) {
     );
   }
   if (p.type === 'image_pair') {
+    const en = p.language === 'en';
     const v = (p.value || { beforeId: null, afterId: null, note: '' }) as {
       beforeId: string | null;
       afterId: string | null;
@@ -459,16 +461,17 @@ export default function SpecialtyWidget(p: Props) {
         <div className="clinic-form-grid">
           {(['beforeId', 'afterId'] as const).map((k) => {
             const file = p.attachments.find((a) => a.id === v[k]);
+            const phase = k === 'beforeId' ? (en ? 'Before' : 'قبل') : (en ? 'After' : 'بعد');
             return (
               <div key={k}>
                 <label className="field">
-                  {k === 'beforeId' ? 'قبل' : 'بعد'}
+                  {phase}
                   <select
-                    aria-label={p.label + (k === 'beforeId' ? ' — قبل' : ' — بعد')}
+                    aria-label={p.label + ' — ' + phase}
                     value={v[k] || ''}
                     onChange={(e) => p.onChange({ ...v, [k]: e.target.value || null })}
                   >
-                    <option value="">بدون صورة</option>
+                    <option value="">{en ? 'No image' : 'بدون صورة'}</option>
                     {p.attachments
                       .filter((a) => a.mime?.startsWith('image/'))
                       .map((a) => (
@@ -480,7 +483,7 @@ export default function SpecialtyWidget(p: Props) {
                 </label>
                 {file?.url && (
                   <img
-                    alt={k === 'beforeId' ? 'الصورة قبل' : 'الصورة بعد'}
+                    alt={en ? phase + ' image' : 'الصورة ' + phase}
                     src={file.url}
                     style={{ maxWidth: '100%', maxHeight: 240 }}
                   />
@@ -490,7 +493,7 @@ export default function SpecialtyWidget(p: Props) {
           })}
         </div>
         <label className="field">
-          ملاحظات الصور
+          {en ? 'Image notes' : 'ملاحظات الصور'}
           <input
             dir="auto"
             value={v.note}

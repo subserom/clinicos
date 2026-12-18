@@ -59,6 +59,14 @@ test('each system has its own branded login route, keeps selection on submit and
     ).toBeVisible();
     const heading = page.getByRole('heading', { name: 'تسجيل الدخول', exact: true });
     await expect(heading).toBeVisible();
+    const entryModes = page.getByRole('tablist', { name: 'طريقة الدخول', exact: true });
+    await expect(entryModes).toBeVisible();
+    await expect
+      .poll(async () => {
+        const [title, tabs] = await Promise.all([heading.boundingBox(), entryModes.boundingBox()]);
+        return title && tabs ? tabs.y - title.y - title.height : 0;
+      })
+      .toBeGreaterThanOrEqual(8);
     await expect(heading.locator('..').locator('svg, h2, p')).toHaveCount(0);
     const lab = page.getByLabel('اختصاص LabOS');
     if (system === 'LabOS') await lab.selectOption('radiology');
