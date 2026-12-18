@@ -132,6 +132,8 @@ export function EntryDialog({
   className,
   onClose,
   onSave,
+  onDraft,
+  saveLabel = 'حفظ',
   notice,
 }: {
   title: string;
@@ -140,6 +142,8 @@ export function EntryDialog({
   className?: string;
   onClose: () => void;
   onSave: (data: Record<string, string>, key: string) => Promise<void>;
+  onDraft?: (data: Record<string, string>) => Promise<void>;
+  saveLabel?: string;
   notice?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
@@ -183,7 +187,9 @@ export function EntryDialog({
           setError('');
           const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
           try {
-            await onSave(data, requestKey.current);
+            const submitter = (e.nativeEvent as SubmitEvent).submitter;
+            if (submitter?.getAttribute('value') === 'draft' && onDraft) await onDraft(data);
+            else await onSave(data, requestKey.current);
           } catch (err) {
             setError((err as Error).message);
           } finally {
@@ -243,8 +249,13 @@ export function EntryDialog({
         )}
         <div className="actions full">
           <button className="ui-button" disabled={busy}>
-            {busy ? 'جارٍ الحفظ…' : 'حفظ'}
+            {busy ? 'جارٍ الحفظ…' : saveLabel}
           </button>
+          {onDraft && (
+            <button className="ui-button secondary" type="submit" value="draft" disabled={busy}>
+              حفظ المسودة
+            </button>
+          )}
           <button className="ui-button secondary" type="button" disabled={busy} onClick={onClose}>
             إلغاء
           </button>
@@ -399,7 +410,7 @@ export function InvoicePreview({
                 <td>{l.name}</td>
                 <td>{number(l.quantity)}</td>
                 <td>{money(l.price)}</td>
-                <td>{money(l.price * l.quantity)}</td>
+                <td>{money(l.total ?? l.price * l.quantity)}</td>
               </tr>
             ))}
           </tbody>

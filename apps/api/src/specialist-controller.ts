@@ -44,7 +44,10 @@ import {
 } from '../../../packages/contracts/src/specialist';
 const systemSchema = z.enum(['PharmaOS', 'LabOS']);
 const pharmacySettingsSelect = {
-  logo: true, shareDocuments: true, lowStockAlerts: true, expiryAlertDays: true,
+  logo: true,
+  shareDocuments: true,
+  lowStockAlerts: true,
+  expiryAlertDays: true,
 } as const;
 @Controller('api/specialist')
 export class SpecialistController {
@@ -184,11 +187,13 @@ export class SpecialistController {
               orderBy: { createdAt: 'desc' },
             })
           : [];
-        const heldSales = pharma && sell
-          ? await tx.pharmacyHeldSale.findMany({
-              where, orderBy: { updatedAt: 'desc' },
-            })
-          : [];
+        const heldSales =
+          pharma && sell
+            ? await tx.pharmacyHeldSale.findMany({
+                where,
+                orderBy: { updatedAt: 'desc' },
+              })
+            : [];
         const requests =
           !pharma && (lab || s.can('lab.results') || s.can('lab.approve'))
             ? await tx.labRequest.findMany({
@@ -218,12 +223,14 @@ export class SpecialistController {
             governorate: s.member.organization.governorate,
           },
           branch: { id: s.branchId, name: s.branch.name, address: s.branch.address },
-          ...(pharma ? {
-            pharmacyBranding: (await tx.pharmacyBranchSettings.findUnique({
-              where: { organizationId_branchId: where },
-              select: { logo: true, prescriptionTemplateName: true },
-            })) ?? { logo: '', prescriptionTemplateName: null },
-          } : {}),
+          ...(pharma
+            ? {
+                pharmacyBranding: (await tx.pharmacyBranchSettings.findUnique({
+                  where: { organizationId_branchId: where },
+                  select: { logo: true, prescriptionTemplateName: true },
+                })) ?? { logo: '', prescriptionTemplateName: null },
+              }
+            : {}),
           permissions: s.member.role.permissions,
           owner: s.member.role.systemKey === 'owner',
           specialties:
@@ -299,10 +306,14 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'settings.manage');
-    return (await this.db.pharmacyBranchSettings.findUnique({
-      where: { organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId } },
-      select: pharmacySettingsSelect,
-    })) ?? pharmacySettingsDefaults;
+    return (
+      (await this.db.pharmacyBranchSettings.findUnique({
+        where: {
+          organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId },
+        },
+        select: pharmacySettingsSelect,
+      })) ?? pharmacySettingsDefaults
+    );
   }
   @Patch('PharmaOS/:branch/settings') async updatePharmacySettings(
     @Req() req: Request,
@@ -317,7 +328,10 @@ export class SpecialistController {
       const bytes = Buffer.from(encoded, 'base64');
       const png = prefix === 'data:image/png;base64';
       const signature = png ? '89504e470d0a1a0a' : 'ffd8ff';
-      if (bytes.length > 13000 || !bytes.toString('hex', 0, signature.length / 2).startsWith(signature))
+      if (
+        bytes.length > 13000 ||
+        !bytes.toString('hex', 0, signature.length / 2).startsWith(signature)
+      )
         throw new BadRequestException('اختر صورة شعار بصيغة PNG أو JPEG لا تتجاوز ١٣ كيلوبايت.');
     }
     const key = { organizationId: s.organizationId, branchId: s.branchId };
@@ -341,7 +355,9 @@ export class SpecialistController {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'settings.manage');
     const template = await this.db.pharmacyBranchSettings.findUnique({
-      where: { organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId } },
+      where: {
+        organizationId_branchId: { organizationId: s.organizationId, branchId: s.branchId },
+      },
       select: { prescriptionTemplateName: true },
     });
     return { name: template?.prescriptionTemplateName ?? null };
@@ -378,9 +394,16 @@ export class SpecialistController {
         create: { ...key, ...update },
         update,
       });
-      await audit(tx, s.organizationId, s.user.id, 'pharmacy.prescription_template.updated', s.branchId, {
-        branchId: s.branchId,
-      });
+      await audit(
+        tx,
+        s.organizationId,
+        s.user.id,
+        'pharmacy.prescription_template.updated',
+        s.branchId,
+        {
+          branchId: s.branchId,
+        },
+      );
       return { name };
     });
   }
@@ -412,17 +435,21 @@ export class SpecialistController {
   ) {
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     if (!s.can('pharmacy.manage') && !s.can('pharmacy.sell')) throw new ForbiddenException();
-    const { key, action } = parse(z.strictObject({
-      key: z.string().min(1).max(120),
-      action: z.enum(['read', 'archive', 'restore']),
-    }), body);
+    const { key, action } = parse(
+      z.strictObject({
+        key: z.string().min(1).max(120),
+        action: z.enum(['read', 'archive', 'restore']),
+      }),
+      body,
+    );
     const where = { organizationId: s.organizationId, branchId: s.branchId };
     if (!(await activePharmacyAlerts(this.db, where)).some((alert) => alert.key === key))
       throw new NotFoundException();
     const id = { ...where, userId: s.user.id, key };
-    const update = action === 'read'
-      ? { readAt: new Date() }
-      : { archivedAt: action === 'archive' ? new Date() : null };
+    const update =
+      action === 'read'
+        ? { readAt: new Date() }
+        : { archivedAt: action === 'archive' ? new Date() : null };
     await this.db.pharmacyAlertState.upsert({
       where: { organizationId_branchId_userId_key: id },
       create: { ...id, ...update },
@@ -446,6 +473,117 @@ export class SpecialistController {
       });
       await audit(tx, s.organizationId, s.user.id, 'pharmacy.contact.created', row.id);
       return row;
+    });
+  }
+  @Get('PharmaOS/:branch/suppliers/:id/statement') async supplierStatement(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Param('id') id: string,
+  ) {
+    parse(z.uuid(), id);
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'pharmacy.manage');
+    const scope = { organizationId: s.organizationId, branchId: branch };
+    return this.db.$transaction(
+      async (tx) => {
+        const supplier = await tx.systemContact.findFirst({
+          where: { ...scope, id, kind: 'supplier' },
+        });
+        if (!supplier) throw new NotFoundException();
+        const invoices = await tx.systemInvoice.findMany({
+          where: { ...scope, contactId: id, kind: 'purchase' },
+          select: {
+            id: true,
+            reference: true,
+            total: true,
+            day: true,
+            createdAt: true,
+            receipts: { select: { id: true, day: true, amount: true, createdAt: true } },
+          },
+        });
+        const returns = await tx.pharmacyReturn.findMany({
+          where: {
+            ...scope,
+            kind: 'purchase',
+            invoiceId: { in: invoices.map((invoice) => invoice.id) },
+          },
+          select: {
+            id: true,
+            invoiceId: true,
+            day: true,
+            createdAt: true,
+            total: true,
+            refunded: true,
+          },
+        });
+        const references = new Map(invoices.map((invoice) => [invoice.id, invoice.reference]));
+        const rows = invoices.flatMap((invoice) => [
+          {
+            id: invoice.id,
+            type: 'purchase',
+            reference: invoice.reference,
+            day: invoice.day,
+            time: invoice.createdAt,
+            delta: invoice.total,
+          },
+          ...invoice.receipts.map((receipt) => ({
+            id: receipt.id,
+            type: 'payment',
+            reference: invoice.reference,
+            day: receipt.day,
+            time: receipt.createdAt,
+            delta: -receipt.amount,
+          })),
+        ]);
+        for (const row of returns) {
+          const reference = references.get(row.invoiceId)!;
+          rows.push({
+            id: row.id,
+            type: 'return',
+            reference,
+            day: row.day,
+            time: row.createdAt,
+            delta: -row.total,
+          });
+          if (row.refunded)
+            rows.push({
+              id: row.id + '-refund',
+              type: 'refund',
+              reference,
+              day: row.day,
+              time: row.createdAt,
+              delta: row.refunded,
+            });
+        }
+        rows.sort(
+          (a, b) => a.day.localeCompare(b.day) || +a.time - +b.time || a.id.localeCompare(b.id),
+        );
+        let balance = 0;
+        return rows.map(({ time, ...row }) => ({ ...row, balance: (balance += row.delta) }));
+      },
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+  @Patch('PharmaOS/:branch/suppliers/:id') async editSupplier(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    parse(z.uuid(), id);
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'pharmacy.manage');
+    const input = parse(contactSchema.omit({ kind: true }), body);
+    return this.locked(branch, async (tx) => {
+      const updated = await tx.systemContact.updateMany({
+        where: { organizationId: s.organizationId, branchId: branch, id, kind: 'supplier' },
+        data: input,
+      });
+      if (updated.count !== 1) throw new NotFoundException();
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.supplier.updated', id, {
+        branchId: branch,
+      });
+      return { id };
     });
   }
   @Post('PharmaOS/:branch/products') async product(
@@ -492,15 +630,26 @@ export class SpecialistController {
     const input = parse(heldSaleSchema, body);
     return this.locked(s.branchId, async (tx) => {
       const where = { organizationId: s.organizationId, branchId: s.branchId };
-      if (input.contactId && !(await tx.systemContact.findFirst({
-        where: { ...where, id: input.contactId, kind: 'customer' },
-      }))) throw new ForbiddenException();
-      const lines: { productId: string; unit: string; quantity: number; version: number; price: number }[] = [];
+      if (
+        input.contactId &&
+        !(await tx.systemContact.findFirst({
+          where: { ...where, id: input.contactId, kind: 'customer' },
+        }))
+      )
+        throw new ForbiddenException();
+      const lines: {
+        productId: string;
+        unit: string;
+        quantity: number;
+        version: number;
+        price: number;
+      }[] = [];
       for (const line of input.lines) {
         const product = await tx.pharmacyProduct.findFirst({
           where: { ...where, id: line.productId },
         });
-        if (!product || !product.active) throw new ConflictException('الصنف غير متاح؛ حدّث الأدوية.');
+        if (!product || !product.active)
+          throw new ConflictException('الصنف غير متاح؛ حدّث الأدوية.');
         const unit = unitFor(product, line.unit);
         lines.push({
           productId: product.id,
@@ -516,16 +665,22 @@ export class SpecialistController {
           data: { contactId: input.contactId, lines: lines as Prisma.InputJsonValue },
         });
         if (!updated.count) throw new NotFoundException();
-        await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.updated', id, { branchId: s.branchId });
+        await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.updated', id, {
+          branchId: s.branchId,
+        });
         return tx.pharmacyHeldSale.findFirstOrThrow({ where: { ...where, id } });
       }
       const saved = await tx.pharmacyHeldSale.create({
         data: {
-          ...where, contactId: input.contactId, actorId: s.user.id,
+          ...where,
+          contactId: input.contactId,
+          actorId: s.user.id,
           lines: lines as Prisma.InputJsonValue,
         },
       });
-      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.created', saved.id, { branchId: s.branchId });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.created', saved.id, {
+        branchId: s.branchId,
+      });
       return saved;
     });
   }
@@ -560,7 +715,9 @@ export class SpecialistController {
         where: { organizationId: s.organizationId, branchId: branch, id },
       });
       if (!result.count) throw new NotFoundException();
-      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.cancelled', id, { branchId: branch });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.cancelled', id, {
+        branchId: branch,
+      });
       return { cancelled: true };
     });
   }

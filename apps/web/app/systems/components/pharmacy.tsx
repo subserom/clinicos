@@ -27,6 +27,7 @@ import type {
 } from '../../../../../packages/contracts/src/specialist';
 import { baghdadDay, addDays } from '../../../../../packages/config/src/clinic-time';
 import SettingsTabs from '../../components/ui/settings-tabs';
+import { PharmacyPurchases } from './pharmacy-ops/purchases';
 import { PharmacyBatches, PharmacyMovements } from './pharmacy-ops/inventory-tables';
 import { PharmacyPagination } from './pharmacy-ops/pagination';
 import { shouldAutoPrint } from './pharmacy-print-settings';
@@ -1199,74 +1200,30 @@ export default function Pharmacy({
         </div>
       )}
       {view === 'purchases' && (
-        <>
-          <div className="special-toolbar">
-            <div className="tabs">
-              <button aria-pressed={tab === 'invoices'} onClick={() => setTab('invoices')}>
-                فواتير الشراء
-              </button>
-              <button aria-pressed={tab === 'suppliers'} onClick={() => setTab('suppliers')}>
-                الموردون
-              </button>
-            </div>
-            {can('pharmacy.manage') && (
-              <div className="actions">
-                <button className="ui-button secondary" onClick={() => setModal('supplier')}>
-                  إضافة مورد
-                </button>
-                <button
-                  className="ui-button"
-                  disabled={!products.length || !suppliers.length}
-                  onClick={() => setModal('purchase')}
-                >
-                  <Plus size={18} />
-                  فاتورة شراء جديدة
-                </button>
-              </div>
-            )}
-          </div>
-          <Stats
-            items={[
-              {
-                label: 'إجمالي المشتريات',
-                value: money(purchases.reduce((v, i) => v + invoiceNet(i), 0)),
-              },
-              {
-                label: 'مستحقات الموردين',
-                value: money(purchases.reduce((v, i) => v + invoiceBalance(i), 0)),
-              },
-              { label: 'الموردون', value: suppliers.length },
-            ]}
-          />
-          {!suppliers.length && (
-            <p className="special-notice">
-              أضف مورّداً وصنفاً أولاً، وبعدها تگدر تسجّل فاتورة شراء وتشغيلاتها.
-            </p>
-          )}
-          <section className="ui-card">
-            {tab === 'invoices' ? (
-              documentList(purchases)
-            ) : suppliers.length ? (
-              suppliers.map((c) => (
-                <div className="special-list-row" key={c.id}>
-                  <Truck size={22} />
-                  <b>{c.name}</b>
-                  <span>{c.phone || 'بدون هاتف'}</span>
-                  <span>
-                    {money(
-                      purchases
-                        .filter((i) => i.contactId === c.id)
-                        .reduce((v, i) => v + invoiceBalance(i), 0),
-                    )}{' '}
-                    مستحق
-                  </span>
-                </div>
-              ))
-            ) : (
-              <Empty />
-            )}
-          </section>
-        </>
+        <PharmacyPurchases
+          data={data}
+          base={base}
+          refresh={refresh}
+          onReceipt={openReceipt}
+          pane={tab}
+          onPane={(id) => {
+            if (id === 'new') setModal('purchase');
+            else setTab(id);
+          }}
+          newPurchase={modal === 'purchase'}
+          onPurchaseClosed={close}
+          returns={
+            <PharmacyOperations
+              data={data}
+              view="purchases"
+              base={base}
+              refresh={refresh}
+              can={can}
+              onPending={onPending}
+              salePane="returns"
+            />
+          }
+        />
       )}
       {view === 'customers' && (
         <>
@@ -1383,7 +1340,7 @@ export default function Pharmacy({
         </>
       )}
       {((view === 'inventory' && inventoryTab === 'products' && can('pharmacy.manage')) ||
-        ['purchases', 'reports'].includes(view) ||
+        view === 'reports' ||
         (view === 'sales' && saleTab === 'pos' && showShifts)) && (
         <PharmacyOperations
           data={data}
@@ -1424,15 +1381,6 @@ export default function Pharmacy({
             if (modal === 'customer' && view === 'sales') setSelectedContact(contact.id);
             await done();
           }}
-        />
-      )}
-      {modal === 'purchase' && (
-        <PurchaseDialog
-          products={products.filter((p) => p.active !== false)}
-          suppliers={suppliers}
-          base={base}
-          onClose={close}
-          onDone={done}
         />
       )}
       {modal === 'sale' && (
@@ -1520,146 +1468,5 @@ export default function Pharmacy({
         />
       )}
     </>
-  );
-}
-
-function PurchaseDialog({
-  products,
-  suppliers,
-  base,
-  onClose,
-  onDone,
-}: {
-  products: SpecialistProduct[];
-  suppliers: SpecialistData['contacts'];
-  base: string;
-  onClose: () => void;
-  onDone: () => Promise<void>;
-}) {
-  const [lines, setLines] = useState([0]),
-    [selected, setSelected] = useState<Record<number, string>>({});
-  return (
-    <EntryDialog
-      title="فاتورة شراء جديدة"
-      notice="الكمية بالوحدة المختارة والتكلفة للوحدة الأساسية؛ كل سطر تشغيلة بصلاحية واضحة. راجع معامل التحويل قبل الحفظ."
-      fields={[
-        {
-          name: 'contactId',
-          label: 'المورد',
-          value: suppliers[0]?.id,
-          options: suppliers.map((c) => ({ value: c.id, label: c.name })),
-        },
-        { name: 'day', label: 'تاريخ الشراء', type: 'date', value: baghdadDay() },
-        { name: 'paid', label: 'المدفوع (د.ع)', type: 'number', value: 0 },
-        {
-          name: 'method',
-          label: 'طريقة الدفع',
-          value: 'cash',
-          options: [
-            { value: 'cash', label: 'نقداً' },
-            { value: 'card', label: 'بطاقة' },
-            { value: 'transfer', label: 'تحويل' },
-          ],
-        },
-      ]}
-      onClose={onClose}
-      onSave={async (d, requestKey) => {
-        await api(base + '/purchases', {
-          contactId: d.contactId,
-          day: d.day,
-          paid: Number(d.paid),
-          method: d.method,
-          requestKey,
-          lines: lines.map((i) => ({
-            productId: d['product' + i],
-            version: products.find((p) => p.id === d['product' + i])?.version,
-            unit: d['unit' + i],
-            batch: d['batch' + i],
-            expiresOn: d['expires' + i],
-            quantity: Number(d['quantity' + i]),
-            unitCost: Number(d['cost' + i]),
-          })),
-        });
-        await onDone();
-      }}
-    >
-      <div className="full special-purchase-lines">
-        {lines.map((i, n) => (
-          <fieldset key={i}>
-            <legend>تشغيلة {number(n + 1)}</legend>
-            <label>
-              الصنف
-              <select
-                name={'product' + i}
-                required
-                value={selected[i] || products[0]?.id}
-                onChange={(e) => setSelected((v) => ({ ...v, [i]: e.target.value }))}
-              >
-                {products.map((p) => (
-                  <option value={p.id} key={p.id}>
-                    {p.name} — {p.unit}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              وحدة الشراء
-              <select key={selected[i]} name={'unit' + i}>
-                {(() => {
-                  const p = products.find((p) => p.id === (selected[i] || products[0]?.id));
-                  return p
-                    ? [{ label: p.unit, factor: 1 }, ...(p.units || [])].map((u) => (
-                        <option key={u.label} value={u.label}>
-                          {u.label} = {u.factor} {p.unit}
-                        </option>
-                      ))
-                    : null;
-                })()}
-              </select>
-            </label>
-            <label>
-              رقم التشغيلة
-              <input dir="auto" name={'batch' + i} minLength={2} maxLength={160} required />
-            </label>
-            <label>
-              تاريخ الصلاحية
-              <input name={'expires' + i} type="date" min={baghdadDay()} required />
-            </label>
-            <label>
-              الكمية
-              <input
-                name={'quantity' + i}
-                type="number"
-                min={1}
-                max={100000}
-                defaultValue={1}
-                required
-              />
-            </label>
-            <label>
-              تكلفة الوحدة (د.ع)
-              <input name={'cost' + i} type="number" min={0} max={1000000000} required />
-            </label>
-            {lines.length > 1 && (
-              <button
-                type="button"
-                className="ui-button secondary"
-                onClick={() => setLines((v) => v.filter((x) => x !== i))}
-              >
-                حذف السطر
-              </button>
-            )}
-          </fieldset>
-        ))}
-        <button
-          type="button"
-          className="ui-button secondary"
-          disabled={lines.length >= 100}
-          onClick={() => setLines((v) => [...v, Math.max(...v) + 1])}
-        >
-          إضافة تشغيلة
-        </button>
-      </div>
-    </EntryDialog>
   );
 }
