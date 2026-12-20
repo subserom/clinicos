@@ -4,6 +4,7 @@ import PharmacyOperations from './pharmacy-ops';
 import {
   invoiceNet,
   invoiceBalance,
+  invoicePaid,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
 import {
   Plus,
@@ -22,6 +23,10 @@ import {
   CalendarClock,
   UserPlus,
   Clock3,
+  FileText,
+  Printer,
+  RotateCcw,
+  CircleDollarSign,
 } from 'lucide-react';
 import type {
   SpecialistData,
@@ -80,12 +85,18 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [selectedContact, setSelectedContact] = useState(''),
     [cart, setCart] = useState<{ id: string; quantity: number; unit?: string }[]>([]),
     [saleTab, setSaleTab] = useState<'pos' | 'invoices' | 'returns'>('pos'),
-    [invoiceFilter, setInvoiceFilter] = useState<'all' | 'complete' | 'held'>('all'),
     [heldSaleId, setHeldSaleId] = useState<string | null>(null),
     [selectedHeldId, setSelectedHeldId] = useState<string | null>(null),
     [holding, setHolding] = useState(false),
     [saleMessage, setSaleMessage] = useState(''),
     [checkoutMethod, setCheckoutMethod] = useState<'cash' | 'card' | 'credit'>('cash'),
+    [invoiceSearch, setInvoiceSearch] = useState(''),
+    [invoiceStatus, setInvoiceStatus] = useState<'all' | 'paid' | 'credit' | 'held'>('all'),
+    [invoiceFrom, setInvoiceFrom] = useState(addDays(baghdadDay(), -30)),
+    [invoiceTo, setInvoiceTo] = useState(baghdadDay()),
+    [selectedInvoiceId, setSelectedInvoiceId] = useState<string | null>(null),
+    [previewInvoice, setPreviewInvoice] = useState<SpecialistInvoice | null>(null),
+    [returnInvoiceId, setReturnInvoiceId] = useState<string | null>(null),
     [showShifts, setShowShifts] = useState(false),
     [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -117,6 +128,21 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           l.quantity,
       0,
     );
+  const filteredSales = sales.filter((invoice) => {
+      const query = invoiceSearch.trim().toLowerCase(),
+        customer = (contacts.find((contact) => contact.id === invoice.contactId)?.name || 'زبون نقدي').toLowerCase(),
+        balance = invoiceBalance(invoice);
+      return (
+        invoice.day >= invoiceFrom &&
+        invoice.day <= invoiceTo &&
+        (!query || invoice.reference.toLowerCase().includes(query) || customer.includes(query)) &&
+        (invoiceStatus === 'all' ||
+          (invoiceStatus === 'paid' && balance <= 0) ||
+          (invoiceStatus === 'credit' && balance > 0))
+      );
+    }),
+    selectedInvoice =
+      filteredSales.find((invoice) => invoice.id === selectedInvoiceId) || filteredSales[0] || null;
   const filtered = products.filter(
     (p) =>
       (view !== 'sales' || p.active !== false) &&
@@ -488,7 +514,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                   </h2>
                   <span className="pharmacy-item-count">{number(cart.length)} أصناف</span>
                   <button className="ui-button secondary" type="button" onClick={() => {
-                    setInvoiceFilter('held'); setSaleTab('invoices');
+                    setInvoiceStatus('held'); setSaleTab('invoices');
                   }}>
                     <Pause size={16} /> المعلّقة ({heldSales.length})
                   </button>
@@ -656,80 +682,216 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </>
       )}
       {view === 'sales' && saleTab === 'invoices' && (
-        <div className="special-pos">
-          <section className="ui-card">
-            <div className="special-toolbar">
-              <h2>الفواتير</h2>
-              <label>الحالة
-                <select aria-label="تصفية الفواتير حسب الحالة"
-                  value={invoiceFilter}
-                  onChange={(e) => setInvoiceFilter(e.target.value as typeof invoiceFilter)}>
-                  <option value="all">الكل</option>
-                  <option value="complete">المكتملة والآجلة</option>
-                  <option value="held">المعلّقة ({heldSales.length})</option>
-                </select>
-              </label>
+        <div className="pharmacy-invoices-workspace">
+          <div className="special-stats pharmacy-invoice-stats">
+            <section className="ui-card">
+              <ShoppingCart size={22} />
+              <span>مبيعات اليوم</span>
+              <strong>{money(sales.filter((invoice) => invoice.day === today).reduce((sum, invoice) => sum + invoiceNet(invoice), 0))}</strong>
+            </section>
+            <section className="ui-card">
+              <FileText size={22} />
+              <span>عدد الفواتير</span>
+              <strong>{number(sales.filter((invoice) => invoice.day === today).length)}</strong>
+            </section>
+            <section className="ui-card">
+              <CircleDollarSign size={22} />
+              <span>المقبوض اليوم</span>
+              <strong>{money(sales.flatMap((invoice) => invoice.receipts).filter((receipt) => receipt.day === today).reduce((sum, receipt) => sum + receipt.amount, 0))}</strong>
+            </section>
+            <section className="ui-card">
+              <Clock3 size={22} />
+              <span>الآجل اليوم</span>
+              <strong>{money(sales.filter((invoice) => invoice.day === today).reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</strong>
+            </section>
+          </div>
+
+          <section className="ui-card pharmacy-invoice-filters">
+            <div className="pharmacy-card-heading">
+              <h2>تصفية الفواتير</h2>
+              <ExportButton rows={filteredSales} />
             </div>
-            {invoiceFilter !== 'complete' && (
-              <div className="special-held-list">
-                <h3>الفواتير المعلّقة</h3>
-                {!heldSales.length && <Empty>لا توجد فواتير معلّقة.</Empty>}
-                {heldSales.map((h) => (
-                  <article key={h.id} className="ui-card">
-                    <div className="special-toolbar">
-                      <div>
-                        <b>HLD-{h.id.slice(0, 8).toUpperCase()}</b>
-                        <small> · {contactName(h.contactId)} · {h.lines.length} أصناف</small>
-                      </div>
-                      <span className="special-badge warn">معلّقة</span>
-                    </div>
-                    <div className="actions">
-                      <button className="ui-button secondary" onClick={() => setSelectedHeldId(h.id)}>
-                        تفاصيل
-                      </button>
-                      <button className="ui-button" onClick={() => resumeHeld(h)}>
-                        <Play size={16} /> استكمال البيع
-                      </button>
-                    </div>
-                  </article>
+            <div className="pharmacy-invoice-filter-grid">
+              <SearchBox value={invoiceSearch} onChange={setInvoiceSearch} label="ابحث برقم الفاتورة أو اسم العميل" />
+              <label>
+                من تاريخ
+                <input type="date" value={invoiceFrom} max={invoiceTo} onChange={(event) => setInvoiceFrom(event.target.value)} />
+              </label>
+              <label>
+                إلى تاريخ
+                <input type="date" value={invoiceTo} min={invoiceFrom} max={today} onChange={(event) => setInvoiceTo(event.target.value)} />
+              </label>
+              <div className="pharmacy-invoice-status" role="group" aria-label="حالة الفاتورة">
+                {([
+                  ['all', 'الكل'],
+                  ['paid', 'مكتملة'],
+                  ['credit', 'آجلة'],
+                  ['held', 'معلّقة'],
+                ] as const).map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={invoiceStatus === id}
+                    onClick={() => setInvoiceStatus(id)}>
+                    {label}{id === 'held' ? ` (${number(heldSales.length)})` : ''}
+                  </button>
                 ))}
               </div>
-            )}
-            {invoiceFilter !== 'held' && (
-              <div>
-                <h3>فواتير البيع المسجّلة</h3>
-                {documentList(sales)}
-              </div>
-            )}
+            </div>
           </section>
-          <aside className="ui-card special-cart">
-            <h2>تفاصيل الفاتورة المعلّقة</h2>
-            {selectedHeld ? (
-              <>
-                <p dir="ltr">HLD-{selectedHeld.id.slice(0, 8).toUpperCase()}</p>
-                <p>{contactName(selectedHeld.contactId)}</p>
-                <p>حُفظت: {date(selectedHeld.createdAt)}</p>
-                {selectedHeld.lines.map((line, index) => (
-                  <div className="special-cart-line" key={index}>
-                    <b>{products.find((p) => p.id === line.productId)?.name || 'صنف غير متاح'}</b>
-                    <span>{line.quantity} × {line.unit} · {money(line.price * line.quantity)}</span>
-                  </div>
+
+          {!!heldSales.length && (
+            <section className="pharmacy-held-strip">
+              <div>
+                <b>الفواتير المعلّقة ({number(heldSales.length)})</b>
+                <span>فواتير محفوظة بانتظار استكمال البيع.</span>
+              </div>
+              <button className="ui-button secondary" type="button"
+                onClick={() => setInvoiceStatus(invoiceStatus === 'held' ? 'all' : 'held')}>
+                {invoiceStatus === 'held' ? 'عرض الفواتير المكتملة' : 'عرض المعلّقة'}
+              </button>
+            </section>
+          )}
+
+          {invoiceStatus === 'held' ? (
+            <div className="pharmacy-invoice-layout">
+              <section className="ui-card pharmacy-held-cards">
+                <h2>الفواتير المعلّقة</h2>
+                {heldSales.map((held) => (
+                  <button key={held.id} type="button"
+                    className={selectedHeldId === held.id ? 'pharmacy-held-card selected' : 'pharmacy-held-card'}
+                    onClick={() => setSelectedHeldId(held.id)}>
+                    <span dir="ltr">HLD-{held.id.slice(0, 8).toUpperCase()}</span>
+                    <b>{contactName(held.contactId)}</b>
+                    <small>{number(held.lines.length)} أصناف · {date(held.createdAt)}</small>
+                    <strong>{money(held.lines.reduce((sum, line) => sum + line.price * line.quantity, 0))}</strong>
+                  </button>
                 ))}
-                <div className="special-total">
-                  <span>الإجمالي وقت التعليق (قابل للتغيير)</span>
-                  <strong>{money(selectedHeld.lines.reduce((sum, line) => sum + line.price * line.quantity, 0))}</strong>
+              </section>
+              <aside className="ui-card pharmacy-invoice-detail">
+                <h2>تفاصيل الفاتورة المعلّقة</h2>
+                {selectedHeld ? (
+                  <>
+                    <div className="pharmacy-detail-meta">
+                      <span>الرقم <b dir="ltr">HLD-{selectedHeld.id.slice(0, 8).toUpperCase()}</b></span>
+                      <span>العميل <b>{contactName(selectedHeld.contactId)}</b></span>
+                      <span>حُفظت <b>{date(selectedHeld.createdAt)}</b></span>
+                    </div>
+                    <div className="pharmacy-detail-lines">
+                      {selectedHeld.lines.map((line, index) => (
+                        <div key={index}>
+                          <b>{products.find((product) => product.id === line.productId)?.name || 'صنف غير متاح'}</b>
+                          <span>{number(line.quantity)} × {line.unit}</span>
+                          <strong>{money(line.price * line.quantity)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="special-total">
+                      <span>الإجمالي وقت التعليق</span>
+                      <strong>{money(selectedHeld.lines.reduce((sum, line) => sum + line.price * line.quantity, 0))}</strong>
+                    </div>
+                    <div className="pharmacy-detail-actions">
+                      <button className="ui-button" onClick={() => resumeHeld(selectedHeld)}>
+                        <Play size={17} /> استكمال البيع
+                      </button>
+                      <button className="ui-button secondary" onClick={() => void cancelHeld(selectedHeld.id)}>
+                        <Trash2 size={17} /> إلغاء المعلّقة
+                      </button>
+                    </div>
+                  </>
+                ) : <Empty>اختر فاتورة معلّقة لعرض تفاصيلها.</Empty>}
+              </aside>
+            </div>
+          ) : (
+            <div className="pharmacy-invoice-layout">
+              <section className="ui-card pharmacy-invoice-list">
+                <div className="special-table-wrap">
+                  <table className="ui-table">
+                    <thead>
+                      <tr>
+                        <th>رقم الفاتورة</th>
+                        <th>العميل</th>
+                        <th>التاريخ</th>
+                        <th>الإجمالي</th>
+                        <th>المدفوع</th>
+                        <th>الحالة</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {filteredSales.map((invoice) => {
+                        const balance = invoiceBalance(invoice),
+                          paid = invoicePaid(invoice);
+                        return (
+                          <tr key={invoice.id} className={selectedInvoice?.id === invoice.id ? 'selected' : ''}
+                            onClick={() => setSelectedInvoiceId(invoice.id)}>
+                            <td><b dir="ltr">{invoice.reference}</b></td>
+                            <td>{contactName(invoice.contactId)}</td>
+                            <td>{date(invoice.day)}</td>
+                            <td>{money(invoiceNet(invoice))}</td>
+                            <td>{money(paid)}</td>
+                            <td>
+                              <span className={balance > 0 ? 'special-badge warn' : 'special-badge'}>
+                                {balance > 0 ? 'آجلة' : 'مكتملة'}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
                 </div>
-                <button className="ui-button" onClick={() => resumeHeld(selectedHeld)}>
-                  <Play size={17} /> استكمال البيع
-                </button>
-                <button className="ui-button secondary" onClick={() => void cancelHeld(selectedHeld.id)}>
-                  <Trash2 size={17} /> إلغاء المعلّقة
-                </button>
-              </>
-            ) : (
-              <Empty>اختر فاتورة معلّقة من القائمة لعرض تفاصيلها أو استكمالها.</Empty>
-            )}
-          </aside>
+                {!filteredSales.length && <Empty>لا توجد فواتير ضمن الفلاتر المحددة.</Empty>}
+              </section>
+              <aside className="ui-card pharmacy-invoice-detail">
+                {selectedInvoice ? (
+                  <>
+                    <div className="pharmacy-card-heading">
+                      <h2>تفاصيل الفاتورة <span dir="ltr">{selectedInvoice.reference}</span></h2>
+                      <span className={invoiceBalance(selectedInvoice) > 0 ? 'special-badge warn' : 'special-badge'}>
+                        {invoiceBalance(selectedInvoice) > 0 ? 'آجلة' : 'مكتملة'}
+                      </span>
+                    </div>
+                    <div className="pharmacy-detail-meta">
+                      <span>العميل <b>{contactName(selectedInvoice.contactId)}</b></span>
+                      <span>التاريخ <b>{date(selectedInvoice.day)}</b></span>
+                    </div>
+                    <div className="pharmacy-detail-lines">
+                      {selectedInvoice.lines.map((line, index) => (
+                        <div key={index}>
+                          <b>{line.name}</b>
+                          <span>{number(line.quantity)} × {money(line.price)}</span>
+                          <strong>{money(line.price * line.quantity)}</strong>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="pharmacy-detail-totals">
+                      <span>المجموع <b>{money(invoiceNet(selectedInvoice))}</b></span>
+                      <span>المدفوع <b>{money(invoicePaid(selectedInvoice))}</b></span>
+                      <span className={invoiceBalance(selectedInvoice) > 0 ? 'due' : ''}>
+                        المتبقي <b>{money(invoiceBalance(selectedInvoice))}</b>
+                      </span>
+                    </div>
+                    {invoiceBalance(selectedInvoice) > 0 && (
+                      <p className="pharmacy-due-notice">توجد مبالغ مستحقة على هذه الفاتورة.</p>
+                    )}
+                    <div className="pharmacy-detail-actions">
+                      <button className="ui-button" onClick={() => setPreviewInvoice(selectedInvoice)}>
+                        <Printer size={17} /> طباعة الفاتورة
+                      </button>
+                      {invoiceBalance(selectedInvoice) > 0 && (
+                        <button className="ui-button secondary" onClick={() => openReceipt(selectedInvoice)}>
+                          <CircleDollarSign size={17} /> تسجيل دفعة
+                        </button>
+                      )}
+                      <button className="ui-button secondary" onClick={() => {
+                        setReturnInvoiceId(selectedInvoice.id);
+                        setSaleTab('returns');
+                      }}>
+                        <RotateCcw size={17} /> فتح المرتجع
+                      </button>
+                    </div>
+                  </>
+                ) : <Empty>اختر فاتورة من القائمة لعرض تفاصيلها.</Empty>}
+              </aside>
+            </div>
+          )}
         </div>
       )}
       {view === 'inventory' && (
@@ -1035,6 +1197,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           can={can}
           onPending={onPending}
           salePane={saleTab === 'returns' ? 'returns' : 'shifts'}
+          returnInvoiceId={returnInvoiceId}
         />
       )}
       {modal === 'product' && (
@@ -1134,6 +1297,9 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       {autoPrintInvoice && (
         <InvoicePreview invoice={autoPrintInvoice} autoPrint
           onClose={() => setAutoPrintInvoice(null)} />
+      )}
+      {previewInvoice && (
+        <InvoicePreview invoice={previewInvoice} onClose={() => setPreviewInvoice(null)} />
       )}
       {modal === 'receipt' && receipt && (
         <EntryDialog

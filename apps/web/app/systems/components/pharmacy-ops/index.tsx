@@ -19,6 +19,7 @@ export default function PharmacyOperations({
   can,
   onPending,
   salePane = 'shifts',
+  returnInvoiceId,
 }: {
   data: SpecialistData;
   view: string;
@@ -27,6 +28,7 @@ export default function PharmacyOperations({
   can: (p: string) => boolean;
   onPending?: (pending: boolean) => void;
   salePane?: 'shifts' | 'returns';
+  returnInvoiceId?: string | null;
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -119,19 +121,21 @@ export default function PharmacyOperations({
     : null;
   return (
     <section className="special-operations" aria-label="عمليات الصيدلية" aria-busy={busy}>
-      <header className="card-heading">
-        <h2>العمليات والسجلات الموثقة</h2>
-        <button
-          type="button"
-          className="ui-button secondary"
-          disabled={busy}
-          onClick={() => {
-            void reload().catch((e) => setError(e.message));
-          }}
-        >
-          تحديث العمليات
-        </button>
-      </header>
+      {!(view === 'sales' && salePane === 'returns') && (
+        <header className="card-heading">
+          <h2>العمليات والسجلات الموثقة</h2>
+          <button
+            type="button"
+            className="ui-button secondary"
+            disabled={busy}
+            onClick={() => {
+              void reload().catch((e) => setError(e.message));
+            }}
+          >
+            تحديث العمليات
+          </button>
+        </header>
+      )}
       {view === 'reports' && (
         <form
           className="ui-form"
@@ -184,7 +188,7 @@ export default function PharmacyOperations({
           {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
           {((view === 'sales' && salePane === 'returns') || view === 'purchases') && can('pharmacy.manage') && (
-            <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} />
+            <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} initialInvoiceId={returnInvoiceId} />
           )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}
           {view === 'reports' && data.owner && <Reconciliation a={a} />}
@@ -193,3 +197,4 @@ export default function PharmacyOperations({
     </section>
   );
 }
+
