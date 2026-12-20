@@ -103,7 +103,7 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
     ],
   });
   await page.goto('/systems/PharmaOS?view=sales');
-  await page.getByRole('button', { name: 'إدارة الوردية', exact: true }).click();
+  await page.getByRole('button', { name: 'إدارة الدخل', exact: true }).click();
   await page.getByLabel('رصيد افتتاح الوردية', { exact: true }).fill('1000');
   await page.getByRole('button', { name: 'فتح وردية', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();

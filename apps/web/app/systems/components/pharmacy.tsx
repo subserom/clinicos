@@ -760,7 +760,7 @@ export default function Pharmacy({
                             onClick={() => setShowShifts((open) => !open)}
                             aria-expanded={showShifts}
                           >
-                            {showShifts ? 'إخفاء إدارة الوردية' : 'إدارة الوردية'}
+                            {showShifts ? 'إخفاء إدارة الدخل' : 'إدارة الدخل'}
                           </button>
                         </aside>
                       </div>
