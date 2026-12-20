@@ -290,6 +290,7 @@ export class SpecialistController {
             id: h.id,
             contactId: h.contactId,
             actorId: h.actorId,
+            version: h.version,
             createdAt: h.createdAt,
             updatedAt: h.updatedAt,
             lines: h.lines,
@@ -628,6 +629,8 @@ export class SpecialistController {
   ) {
     this.require(s, 'pharmacy.sell');
     const input = parse(heldSaleSchema, body);
+    if (id && input.version === undefined)
+      throw new ConflictException('حدّث قائمة الفواتير المعلّقة وحاول مجددًا.');
     return this.locked(s.branchId, async (tx) => {
       const where = { organizationId: s.organizationId, branchId: s.branchId };
       if (
@@ -661,10 +664,17 @@ export class SpecialistController {
       }
       if (id) {
         const updated = await tx.pharmacyHeldSale.updateMany({
-          where: { ...where, id },
-          data: { contactId: input.contactId, lines: lines as Prisma.InputJsonValue },
+          where: { ...where, id, version: input.version },
+          data: {
+            contactId: input.contactId,
+            lines: lines as Prisma.InputJsonValue,
+            version: { increment: 1 },
+          },
         });
-        if (!updated.count) throw new NotFoundException();
+        if (!updated.count)
+          throw new ConflictException(
+            'تغيّرت الفاتورة المعلّقة. افتح النسخة الحالية من قائمة الفواتير.',
+          );
         await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.updated', id, {
           branchId: s.branchId,
         });
@@ -706,15 +716,20 @@ export class SpecialistController {
     @Req() req: Request,
     @Param('branch') branch: string,
     @Param('id') id: string,
+    @Body() body: unknown,
   ) {
     parse(z.uuid(), id);
     const s = await this.scope(req, 'PharmaOS', branch, undefined);
     this.require(s, 'pharmacy.sell');
+    const { version } = parse(z.strictObject({ version: z.number().int().nonnegative() }), body);
     return this.locked(branch, async (tx) => {
       const result = await tx.pharmacyHeldSale.deleteMany({
-        where: { organizationId: s.organizationId, branchId: branch, id },
+        where: { organizationId: s.organizationId, branchId: branch, id, version },
       });
-      if (!result.count) throw new NotFoundException();
+      if (!result.count)
+        throw new ConflictException(
+          'تغيّرت الفاتورة المعلّقة أو أُغلقت. افتح النسخة الحالية من قائمة الفواتير.',
+        );
       await audit(tx, s.organizationId, s.user.id, 'pharmacy.held.cancelled', id, {
         branchId: branch,
       });

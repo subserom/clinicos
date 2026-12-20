@@ -62,25 +62,32 @@ export const purchaseSchema = z.strictObject({
     .min(1)
     .max(100),
 });
-export const saleSchema = z.strictObject({
-  contactId: z.uuid().nullable().default(null),
-  requestKey: z.uuid(),
-  paid: money,
-  method: z.enum(['cash', 'card', 'transfer']).default('cash'),
-  heldSaleId: z.uuid().optional(),
-  lines: z
-    .array(
-      z.strictObject({
-        productId: z.uuid(),
-        version: z.number().int().min(0).optional(),
-        quantity: z.number().int().min(1).max(100000),
-        unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).optional(),
-      }),
-    )
-    .min(1)
-    .max(100),
-});
+export const saleSchema = z
+  .strictObject({
+    contactId: z.uuid().nullable().default(null),
+    requestKey: z.uuid(),
+    paid: money,
+    method: z.enum(['cash', 'card', 'transfer']).default('cash'),
+    heldSaleId: z.uuid().optional(),
+    heldSaleVersion: z.number().int().nonnegative().optional(),
+    discount: money.optional(),
+    lines: z
+      .array(
+        z.strictObject({
+          productId: z.uuid(),
+          version: z.number().int().min(0).optional(),
+          quantity: z.number().int().min(1).max(100000),
+          unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']).optional(),
+        }),
+      )
+      .min(1)
+      .max(100),
+  })
+  .refine((sale) => (sale.heldSaleId === undefined) === (sale.heldSaleVersion === undefined), {
+    message: 'حدّث الفاتورة المعلّقة قبل إتمام البيع.',
+  });
 export const heldSaleSchema = z.strictObject({
+  version: z.number().int().nonnegative().optional(),
   contactId: z.uuid().nullable().default(null),
   lines: z
     .array(
@@ -178,6 +185,7 @@ export type SpecialistProduct = {
 };
 export type PharmacyHeldSale = {
   id: string;
+  version: number;
   contactId: string | null;
   actorId: string;
   createdAt: string;

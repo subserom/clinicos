@@ -82,6 +82,7 @@ export function PurchaseEditor({
   );
   const [discount, setDiscount] = useState(initial?.payload.discount || 0);
   const [message, setMessage] = useState('');
+  const [productSearches, setProductSearches] = useState<Record<number, string>>({});
   const activeProducts = products.filter((product) => product.active !== false);
   const gross = (line: Line) => {
     const product = products.find((row) => row.id === line.productId);
@@ -169,9 +170,23 @@ export function PurchaseEditor({
           const units = product
             ? [{ label: product.unit, factor: 1 }, ...(product.units || [])]
             : [];
+          const search = (productSearches[id] || '').trim().toLowerCase();
+          const matches = activeProducts.filter(
+            (row) =>
+              row.id === line.productId ||
+              [row.name, row.scientificName, row.barcode].some((value) =>
+                value.toLowerCase().includes(search),
+              ),
+          );
+          const factor = units.find((unit) => unit.label === line.unit)?.factor || 1;
           return (
             <fieldset key={id}>
               <legend>تشغيلة {number(index + 1)}</legend>
+              <SearchBox
+                value={productSearches[id] || ''}
+                onChange={(value) => setProductSearches((old) => ({ ...old, [id]: value }))}
+                label={`ابحث عن دواء أو باركود — تشغيلة ${number(index + 1)}`}
+              />
               <label>
                 الصنف
                 <select
@@ -189,7 +204,7 @@ export function PurchaseEditor({
                   {!activeProducts.some((row) => row.id === line.productId) && (
                     <option value={line.productId}>اختر صنفًا متاحًا</option>
                   )}
-                  {activeProducts.map((row) => (
+                  {matches.map((row) => (
                     <option key={row.id} value={row.id}>
                       {row.name} — {row.barcode}
                     </option>
@@ -242,7 +257,7 @@ export function PurchaseEditor({
                 />
               </label>
               <label>
-                تكلفة الوحدة (د.ع)
+                تكلفة {product?.unit || 'الوحدة الأساسية'} الواحدة (د.ع)
                 <input
                   type="number"
                   value={line.unitCost}
@@ -251,7 +266,12 @@ export function PurchaseEditor({
                   required
                   onChange={(e) => update(id, { unitCost: Number(e.target.value) })}
                 />
-                <small>للوحدة الأساسية {product?.unit}</small>
+                {factor > 1 && (
+                  <small>
+                    تكلفة {line.unit} بـ{number(factor)} {product?.unit} ={' '}
+                    {money(line.unitCost * factor)}
+                  </small>
+                )}
               </label>
               <label>
                 الكمية المجانية

@@ -5,7 +5,7 @@ import type { SpecialistController } from './specialist-controller';
 import { parse, audit } from './service';
 import { digest } from './security';
 import { purchaseSchema, saleSchema } from '../../../packages/contracts/src/specialist';
-import { distributePurchaseDiscount } from '../../../packages/contracts/src/pharmacy-operations';
+import { distributeInvoiceDiscount } from '../../../packages/contracts/src/pharmacy-operations';
 import { finalizePharmacyDraft } from './pharmacy-drafts';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import {
@@ -101,7 +101,7 @@ export class PharmacyTrading {
       if (discount > subtotal) throw new BadRequestException('خصم الفاتورة يتجاوز مجموعها.');
       const total = subtotal - discount;
       if (input.paid > total) throw new BadRequestException('المبلغ المدفوع يتجاوز الصافي.');
-      const distribution = distributePurchaseDiscount(
+      const distribution = distributeInvoiceDiscount(
         prepared.map((row) => row.net),
         discount,
       );
@@ -202,7 +202,9 @@ export class PharmacyTrading {
   }
   async sale(s: SpecialistActor, body: unknown) {
     const input = parse(saleSchema, body),
+      discount = input.discount || 0,
       hash = digest(JSON.stringify(input));
+    if (discount && !s.can('pharmacy.manage')) throw new ForbiddenException();
     return this.controller.locked(s.branchId, async (tx) => {
       const old = await tx.systemInvoice.findUnique({
           where: { branchId_requestKey: { branchId: s.branchId, requestKey: input.requestKey } },
@@ -218,6 +220,8 @@ export class PharmacyTrading {
           old.kind !== 'sale' ||
           (old.requestHash !== hash &&
             !(
+              !discount &&
+              !input.heldSaleId &&
               input.method === 'cash' &&
               input.lines.every((v) => !v.unit && v.version === undefined) &&
               old.requestHash === digest(JSON.stringify(legacy))
@@ -232,12 +236,15 @@ export class PharmacyTrading {
         const consumed = await tx.pharmacyHeldSale.deleteMany({
           where: {
             id: input.heldSaleId,
+            version: input.heldSaleVersion,
             organizationId: s.organizationId,
             branchId: s.branchId,
           },
         });
         if (consumed.count !== 1)
-          throw new ConflictException('الفاتورة المعلّقة لم تعد متاحة؛ حدّث القائمة.');
+          throw new ConflictException(
+            'تغيّرت الفاتورة المعلّقة أو أُغلقت. افتح النسخة الحالية من قائمة الفواتير.',
+          );
       }
       if (
         input.contactId &&
@@ -312,8 +319,21 @@ export class PharmacyTrading {
           allocations,
         });
       }
+      if (discount > total) throw new BadRequestException('الخصم أكبر من إجمالي الفاتورة.');
+      if (discount) {
+        const gross = costs.map((line) => line.unitPrice * line.quantity);
+        const distribution = distributeInvoiceDiscount(gross, discount);
+        costs.forEach((line, index) => {
+          line.netTotal = gross[index] - distribution[index];
+          lines[index].total = line.netTotal;
+          lines[index].invoiceDiscount = distribution[index];
+        });
+        total -= discount;
+      }
       if (input.paid > total || (input.paid < total && !input.contactId))
-        throw new BadRequestException('Credit sale requires customer');
+        throw new BadRequestException(
+          'البيع الآجل يتطلب اختيار عميل، والمقبوض لا يتجاوز الإجمالي.',
+        );
       const row = await tx.systemInvoice.create({
         data: {
           id: invoiceId,
@@ -346,6 +366,7 @@ export class PharmacyTrading {
         });
       await audit(tx, s.organizationId, s.user.id, 'pharmacy.sale.created', invoiceId, {
         branchId: s.branchId,
+        ...(discount ? { discount } : {}),
       });
       return row;
     });

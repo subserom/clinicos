@@ -20,6 +20,7 @@ export default function PharmacyOperations({
   onPending,
   salePane = 'shifts',
   inventoryPane = 'products',
+  initialReturnInvoice,
 }: {
   data: SpecialistData;
   view: string;
@@ -29,6 +30,7 @@ export default function PharmacyOperations({
   onPending?: (pending: boolean) => void;
   salePane?: 'shifts' | 'returns';
   inventoryPane?: 'products' | 'count';
+  initialReturnInvoice?: string;
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -190,7 +192,11 @@ export default function PharmacyOperations({
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
           {((view === 'sales' && salePane === 'returns') || view === 'purchases') &&
             can('pharmacy.manage') && (
-              <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} />
+              <Returns
+                a={a}
+                kind={view === 'purchases' ? 'purchase' : 'sale'}
+                initialInvoice={initialReturnInvoice}
+              />
             )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}
           {view === 'reports' && data.owner && <Reconciliation a={a} />}

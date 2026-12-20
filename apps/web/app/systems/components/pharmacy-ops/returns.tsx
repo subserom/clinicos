@@ -9,8 +9,17 @@ import { baghdadDay } from '../../../../../../packages/config/src/clinic-time';
 import { money, date, Empty, number, PrintDocument, SearchBox } from '../shared';
 import { PharmacyPagination } from './pagination';
 import type { OpsProps } from './context';
-export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purchase' }) {
-  const [id, setId] = useState(''),
+export default function Returns({
+  a,
+  kind,
+  initialInvoice = '',
+}: {
+  a: OpsProps;
+  kind: 'sale' | 'purchase';
+  initialInvoice?: string;
+}) {
+  const [id, setId] = useState(initialInvoice),
+    [invoiceSearch, setInvoiceSearch] = useState(''),
     [quantities, setQuantities] = useState<Record<string, number>>({}),
     [reason, setReason] = useState(''),
     [day, setDay] = useState(baghdadDay()),
@@ -34,6 +43,7 @@ export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purc
       setPrint(false);
     }
   }, [print]);
+  const contacts = new Map(a.data.contacts.map((contact) => [contact.id, contact.name]));
   const references = new Map(a.data.invoices.map((i) => [i.id, i]));
   const rows = a.ops.returns.filter(
     (row) =>
@@ -187,6 +197,11 @@ export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purc
                 }
               }}
             >
+              <SearchBox
+                value={invoiceSearch}
+                onChange={setInvoiceSearch}
+                label="ابحث عن الفاتورة الأصلية برقمها أو باسم الطرف"
+              />
               <label>
                 فاتورة المرتجع
                 <select
@@ -200,7 +215,18 @@ export default function Returns({ a, kind }: { a: OpsProps; kind: 'sale' | 'purc
                 >
                   <option value="">اختر فاتورة</option>
                   {a.data.invoices
-                    .filter((i) => i.kind === kind)
+                    .filter(
+                      (i) =>
+                        i.kind === kind &&
+                        (i.id === id ||
+                          [
+                            i.reference,
+                            i.supplierReference || '',
+                            contacts.get(i.contactId || '') || '',
+                          ].some((value) =>
+                            value.toLowerCase().includes(invoiceSearch.trim().toLowerCase()),
+                          )),
+                    )
                     .map((i) => (
                       <option key={i.id} value={i.id}>
                         {i.reference} — {money(invoiceNet(i))}

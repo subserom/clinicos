@@ -415,6 +415,12 @@ export function InvoicePreview({
             ))}
           </tbody>
         </table>
+        {i.kind === 'sale' && i.lines.some((line) => line.invoiceDiscount) && (
+          <p>
+            خصم الفاتورة{' '}
+            {money(i.lines.reduce((sum, line) => sum + (line.invoiceDiscount || 0), 0))}
+          </p>
+        )}
         <h2>
           {i.returnedTotal ? 'الإجمالي بعد المرتجعات' : 'الإجمالي'}: {money(invoiceNet(i))}
         </h2>

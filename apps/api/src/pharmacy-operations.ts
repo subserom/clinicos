@@ -104,6 +104,12 @@ export class PharmacyOperationsController {
                 where: { ...scope, expenseId: { in: expenses.map((e) => e.id) } },
               })
             : [];
+        const returnedByLine = new Map<string, number>();
+        for (const row of returns) {
+          for (const line of row.lines as { lineId: string; quantity: number }[]) {
+            returnedByLine.set(line.lineId, (returnedByLine.get(line.lineId) || 0) + line.quantity);
+          }
+        }
         return {
           lines: lines.map((l) => ({
             id: l.id,
@@ -114,11 +120,7 @@ export class PharmacyOperationsController {
             factor: l.factor,
             unitPrice: l.unitPrice,
             netTotal: l.netTotal,
-            returned: returns
-              .filter((v) => v.invoiceId === l.invoiceId)
-              .flatMap((v) => v.lines as { lineId: string; quantity: number }[])
-              .filter((v) => v.lineId === l.id)
-              .reduce((n, v) => n + v.quantity, 0),
+            returned: returnedByLine.get(l.id) || 0,
           })),
           returns: returns.map(
             ({
@@ -269,9 +271,9 @@ export class PharmacyOperationsController {
     const s = await this.actor(r, b, 'pharmacy.manage');
     const q = parse(c.pharmacyMovementQuery, query);
     if (q.from && q.to && q.from > q.to) throw new BadRequestException('الفترة غير صالحة.');
+    const scope = { organizationId: s.organizationId, branchId: b };
     const where = {
-      organizationId: s.organizationId,
-      branchId: b,
+      ...scope,
       ...(q.batchId ? { batchId: q.batchId } : {}),
       ...(q.kind ? { kind: q.kind } : {}),
       createdAt: {
@@ -281,17 +283,43 @@ export class PharmacyOperationsController {
     };
     return this.access.db.$transaction(
       async (tx) => {
+        const [employees, invoices] = await Promise.all([
+          q.employee
+            ? tx.user.findMany({
+                where: { name: { contains: q.employee, mode: 'insensitive' } },
+                select: { id: true },
+              })
+            : undefined,
+          q.reference
+            ? tx.systemInvoice.findMany({
+                where: { ...scope, reference: { contains: q.reference, mode: 'insensitive' } },
+                select: { id: true },
+              })
+            : undefined,
+        ]);
+        const id = z.uuid().safeParse(q.reference);
+        const filtered = {
+          ...where,
+          ...(employees ? { actorId: { in: employees.map((employee) => employee.id) } } : {}),
+          ...(invoices
+            ? {
+                sourceId: {
+                  in: [...invoices.map((invoice) => invoice.id), ...(id.success ? [id.data] : [])],
+                },
+              }
+            : {}),
+        };
         const [rows, total, kinds] = await Promise.all([
           tx.pharmacyMovement.findMany({
-            where,
+            where: filtered,
             orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 10,
             take: 10,
           }),
-          tx.pharmacyMovement.count({ where }),
+          tx.pharmacyMovement.count({ where: filtered }),
           tx.pharmacyMovement.groupBy({
             by: ['kind'],
-            where,
+            where: filtered,
             _count: { _all: true },
             orderBy: { kind: 'asc' },
           }),
@@ -301,8 +329,20 @@ export class PharmacyOperationsController {
           select: { id: true, name: true },
         });
         const actors = new Map(users.map((user) => [user.id, user.name]));
+        const sources = await tx.systemInvoice.findMany({
+          where: {
+            ...scope,
+            id: { in: rows.flatMap((row) => (row.sourceId ? [row.sourceId] : [])) },
+          },
+          select: { id: true, reference: true },
+        });
+        const references = new Map(sources.map((invoice) => [invoice.id, invoice.reference]));
         return {
-          rows: rows.map(({ unitCost, ...row }) => ({ ...row, employee: actors.get(row.actorId) })),
+          rows: rows.map(({ unitCost, ...row }) => ({
+            ...row,
+            employee: actors.get(row.actorId),
+            reference: row.sourceId ? references.get(row.sourceId) : undefined,
+          })),
           total,
           kinds: kinds.map((entry) => ({ kind: entry.kind, count: entry._count._all })),
         };

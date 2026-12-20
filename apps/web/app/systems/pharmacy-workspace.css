@@ -287,3 +287,23 @@ html[data-theme='glass-dark'] .special-main[data-system='PharmaOS'] {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 }
+
+@media (max-width: 900px) {
+  .special-cart:has(.pharmacy-customer-line) .special-checkout {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: var(--space-8);
+  }
+  .special-cart:has(.pharmacy-customer-line) .special-checkout .special-total {
+    display: grid;
+    align-content: center;
+  }
+}
+.pharmacy-movement-stats .special-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+}
+.pharmacy-overview-grid .ui-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

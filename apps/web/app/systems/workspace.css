@@ -546,18 +546,6 @@
   flex-wrap: wrap;
   gap: var(--space-12);
 }
-@media (max-width: 900px) {
-  .special-checkout.has-items {
-    position: sticky;
-    inset-block-end: 0;
-    z-index: 10;
-    background: var(--panel);
-    padding: var(--space-8);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-  }
-}
-
 @media (max-width: 650px) {
   .special-context {
     display: grid;

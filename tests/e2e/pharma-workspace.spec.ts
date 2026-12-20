@@ -32,6 +32,7 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
     unit: 'علبة',
     barcode: 'SYN-A',
     price: 1000,
+    lowThreshold: 25,
   });
   const supplier = await post('/contacts', { name: 'مورد تجريبي ألف', kind: 'supplier' });
   await post('/purchases', {
@@ -96,7 +97,13 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
 
   await nav('البيع');
   await page.getByRole('button', { name: 'إضافة دواء اختبار ألف', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'إتمام البيع' })).toBeEnabled();
+  const checkout = page.getByRole('button', { name: 'إتمام البيع' });
+  await expect(checkout).toBeEnabled();
+  if (info.project.name === 'mobile') {
+    const heading = await page.getByRole('heading', { name: 'الفاتورة الحالية' }).boundingBox();
+    const button = await checkout.boundingBox();
+    expect(button!.y).toBeGreaterThan(heading!.y + heading!.height);
+  }
   await snapshot('01-cashier');
   await page.getByRole('button', { name: 'تعليق الفاتورة', exact: true }).click();
   await expect(page.getByRole('status').getByText(/تم تعليق الفاتورة/)).toBeVisible();
@@ -107,6 +114,8 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'تفاصيل الفاتورة', exact: true })).toBeVisible();
   await snapshot('02-sales-invoices');
+  await page.getByRole('button', { name: 'إنشاء مرتجع', exact: true }).click();
+  await expect(page.getByLabel('فاتورة المرتجع')).toHaveValue(sale.id);
   await tab('المرتجعات');
   await page.getByRole('button', { name: /^RTN-/ }).click();
   await expect(page.getByText('السبب مرتجع تجريبي موثق')).toBeVisible();
@@ -115,6 +124,13 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await nav('الأدوية والمخزون');
   await expect(page.getByRole('row', { name: /دواء اختبار ألف/ })).toBeVisible();
   await snapshot('04-products');
+  const purchaseList = page.getByRole('button', { name: 'قائمة شراء النواقص' });
+  await purchaseList.click();
+  const purchaseQuantity = page.getByLabel('كمية الشراء — دواء اختبار ألف');
+  await expect(purchaseQuantity).toHaveValue('7');
+  await purchaseQuantity.fill('4');
+  await expect(purchaseQuantity).toHaveValue('4');
+  await purchaseList.click();
   await tab('التشغيلات والصلاحيات');
   await page.getByRole('button', { name: 'دواء اختبار ألف', exact: true }).click();
   await snapshot('05-batches');
@@ -122,6 +138,15 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await page.getByLabel('تشغيلة الجرد').selectOption({ label: 'دواء اختبار ألف — LOT-SYN-A' });
   await page.getByRole('button', { name: 'إضافة تشغيلة للجرد' }).click();
   await page.getByLabel('سبب تسوية المخزون').fill('جرد تجريبي');
+  const count = page.getByLabel('الكمية الفعلية بالجرد LOT-SYN-A');
+  const approve = page.getByRole('button', { name: 'اعتماد التسوية' });
+  await expect(count).toHaveValue('');
+  await expect(approve).toBeDisabled();
+  await count.fill('0');
+  await expect(approve).toBeEnabled();
+  await count.clear();
+  await expect(approve).toBeDisabled();
+  await count.fill('19');
   await page.getByRole('button', { name: 'حفظ المسودة', exact: true }).click();
   await expect(page.getByText('تم حفظ مسودة الجرد.', { exact: true })).toBeVisible();
   await snapshot('06-stock-count');

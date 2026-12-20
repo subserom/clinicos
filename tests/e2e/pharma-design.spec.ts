@@ -137,13 +137,17 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   await add.click();
   const remove = page.getByRole('button', { name: 'حذف دواء متاح للاختبار', exact: true });
   await expect(remove).toBeVisible();
-  let refreshes = 0;
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === root && request.method() === 'GET') refreshes++;
+  await post('/sales', {
+    requestKey: crypto.randomUUID(),
+    paid: 20000,
+    lines: [{ productId: regular.id, quantity: 20 }],
   });
+  const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === root);
   await page.clock.fastForward(16000);
-  expect(refreshes).toBe(0);
+  expect((await refreshed).ok()).toBe(true);
   await expect(remove).toBeVisible();
+  await expect(page.getByRole('button', { name: 'إتمام البيع' })).toBeDisabled();
+  await expect(page.getByText(/تغيّر توفر أحد الأصناف/)).toBeVisible();
   await remove.click();
   await expect(remove).toHaveCount(0);
   const resumed = page.waitForResponse((response) => new URL(response.url()).pathname === root);

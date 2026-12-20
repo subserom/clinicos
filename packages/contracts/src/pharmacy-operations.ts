@@ -153,6 +153,8 @@ export type PharmacyDraft<T> = { id: string; version: number; payload: T; update
 export const pharmacyMovementQuery = z.strictObject({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   batchId: z.uuid().optional(),
+  employee: z.string().trim().min(1).max(100).optional(),
+  reference: z.string().trim().min(1).max(100).optional(),
   kind: z.enum(['purchase', 'sale', 'sale_return', 'purchase_return', 'count']).optional(),
   from: daySchema.optional(),
   to: daySchema.optional(),
@@ -170,7 +172,7 @@ export function proratedPharmacyReturn(
 }
 
 /** Allocate the invoice discount by net line value using cumulative integer rounding. */
-export function distributePurchaseDiscount(lines: number[], discount: number) {
+export function distributeInvoiceDiscount(lines: number[], discount: number) {
   const total = lines.reduce((sum, line) => sum + line, 0);
   let cumulative = 0n;
   let allocated = 0n;

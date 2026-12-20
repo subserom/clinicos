@@ -72,6 +72,94 @@ export function StockTableTools({
     </div>
   );
 }
+export function PharmacyPurchaseList({
+  rows,
+}: {
+  rows: {
+    id: string;
+    name: string;
+    barcode: string;
+    unit: string;
+    available: number;
+    threshold: number;
+  }[];
+}) {
+  const [page, setPage] = useState(0);
+  const [quantities, setQuantities] = useState<Record<string, number>>({});
+  const columns = ['الصنف', 'الباركود', 'الوحدة', 'المتاح', 'حد التنبيه', 'كمية الشراء'];
+  const quantity = (row: (typeof rows)[number]) =>
+    quantities[row.id] ?? Math.max(1, row.threshold - row.available + 1);
+  const current = Math.min(page, Math.max(0, Math.ceil(rows.length / 10) - 1));
+
+  return (
+    <section className="ui-card control-stack">
+      <h2>قائمة شراء النواقص</h2>
+      {!rows.length ? (
+        <Empty>لا توجد أصناف دون حد التنبيه.</Empty>
+      ) : (
+        <>
+          <p>راجع الكميات المقترحة. اكتب صفرًا لاستبعاد صنف من القائمة.</p>
+          <div className="special-table-wrap">
+            <table className="ui-table">
+              <thead>
+                <tr>
+                  {columns.map((column) => (
+                    <th key={column}>{column}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.slice(current * 10, current * 10 + 10).map((row) => (
+                  <tr key={row.id}>
+                    <td>{row.name}</td>
+                    <td>
+                      <bdi>{row.barcode}</bdi>
+                    </td>
+                    <td>{row.unit}</td>
+                    <td>{number(row.available)}</td>
+                    <td>{number(row.threshold)}</td>
+                    <td>
+                      <input
+                        aria-label={'كمية الشراء — ' + row.name}
+                        type="number"
+                        min={0}
+                        step={1}
+                        value={quantity(row)}
+                        onChange={(event) => {
+                          const value = Number(event.target.value);
+                          if (Number.isSafeInteger(value) && value >= 0) {
+                            setQuantities((old) => ({ ...old, [row.id]: value }));
+                          }
+                        }}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <PharmacyPagination page={current} pageSize={10} total={rows.length} onChange={setPage} />
+          <StockTableTools
+            title="قائمة شراء النواقص"
+            filename="pharmacy-purchase-list"
+            columns={columns}
+            rows={rows
+              .filter((row) => quantity(row) > 0)
+              .map((row) => [
+                row.name,
+                row.barcode,
+                row.unit,
+                row.available,
+                row.threshold,
+                quantity(row),
+              ])}
+          />
+        </>
+      )}
+    </section>
+  );
+}
+
 export function PharmacyBatches({
   products,
   onMovement,
@@ -268,6 +356,7 @@ type Movement = {
   quantity: number;
   balanceAfter: number;
   sourceId: string | null;
+  reference?: string;
   employee?: string;
   reason: string;
 };
@@ -290,7 +379,15 @@ export function PharmacyMovements({
   revision: unknown;
 }) {
   const [page, setPage] = useState(0);
-  const [filters, setFilters] = useState({ batchId: initialBatch, kind: '', from: '', to: '' });
+  const [filters, setFilters] = useState({
+    batchId: initialBatch,
+    kind: '',
+    from: '',
+    to: '',
+    employee: '',
+    reference: '',
+  });
+  const [search, setSearch] = useState({ employee: '', reference: '' });
   const [result, setResult] = useState<{
     rows: Movement[];
     total: number;
@@ -322,12 +419,14 @@ export function PharmacyMovements({
   return (
     <>
       {result && (
-        <Stats
-          items={Object.entries(movementKinds).map(([kind, label]) => ({
-            label,
-            value: result.kinds.find((v) => v.kind === kind)?.count || 0,
-          }))}
-        />
+        <div className="pharmacy-movement-stats">
+          <Stats
+            items={Object.entries(movementKinds).map(([kind, label]) => ({
+              label,
+              value: result.kinds.find((v) => v.kind === kind)?.count || 0,
+            }))}
+          />
+        </div>
       )}
       <section className="ui-card control-stack">
         <h2>
@@ -365,6 +464,39 @@ export function PharmacyMovements({
             <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
           </label>
         </div>
+        <form
+          className="special-toolbar"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setFilters((old) => ({
+              ...old,
+              employee: search.employee.trim(),
+              reference: search.reference.trim(),
+            }));
+            setPage(0);
+          }}
+        >
+          <label className="field">
+            الموظف
+            <input
+              value={search.employee}
+              maxLength={100}
+              onChange={(e) => setSearch((old) => ({ ...old, employee: e.target.value }))}
+            />
+          </label>
+          <label className="field">
+            مرجع الحركة
+            <input
+              value={search.reference}
+              maxLength={100}
+              placeholder="رقم الفاتورة أو معرّف المصدر"
+              onChange={(e) => setSearch((old) => ({ ...old, reference: e.target.value }))}
+            />
+          </label>
+          <button type="submit" className="ui-button secondary">
+            تطبيق البحث
+          </button>
+        </form>
         {error ? (
           <p role="alert" className="ui-error">
             {error}
@@ -410,7 +542,7 @@ export function PharmacyMovements({
                       <td>
                         {row.reason}
                         <small>
-                          <bdi>{row.sourceId?.slice(0, 8)}</bdi>
+                          <bdi>{row.reference || row.sourceId}</bdi>
                         </small>
                       </td>
                     </tr>

@@ -123,19 +123,36 @@ it('persists held baskets without selling stock and consumes one on checkout exa
     await f
       .call('patch', '/held-sales/' + held.id, {
         ...payload,
+        version: held.version,
         lines: [{ ...payload.lines[0], quantity: 3 }],
       })
       .expect(200)
   ).body;
   expect(updated.lines[0].quantity).toBe(3);
+  await f.call('delete', '/held-sales/' + held.id, { version: held.version }).expect(409);
   const saleRequest = {
     contactId: null,
     heldSaleId: held.id,
+    heldSaleVersion: updated.version,
     requestKey: randomUUID(),
     paid: 2700,
     method: 'cash',
     lines: [{ productId: f.p.id, unit: 'شريط', quantity: 3, version: 0 }],
   };
+  await f
+    .call('patch', '/held-sales/' + held.id, { ...payload, version: held.version })
+    .expect(409);
+  await f
+    .call('post', '/sales', {
+      ...saleRequest,
+      heldSaleVersion: held.version,
+      paid: 1800,
+      lines: [{ ...saleRequest.lines[0], quantity: 2 }],
+    })
+    .expect(409);
+  expect((await s.db.pharmacyHeldSale.findUniqueOrThrow({ where: { id: held.id } })).version).toBe(
+    updated.version,
+  );
   const sold = (await f.call('post', '/sales', saleRequest).expect(201)).body;
   expect(sold.total).toBe(2700);
   expect(
@@ -161,13 +178,14 @@ it('keeps a held basket after failed checkout, and cancels only within the activ
   await f
     .call('post', '/sales', {
       heldSaleId: held.id,
+      heldSaleVersion: held.version,
       requestKey: randomUUID(),
       paid: 1000,
       lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1, version: 0 }],
     })
     .expect(400);
   expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(1);
-  await f.call('delete', '/held-sales/' + held.id, {}).expect(200);
+  await f.call('delete', '/held-sales/' + held.id, { version: held.version }).expect(200);
   expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
 });
 it('converts explicit units, snapshots actual FEFO cost, and refuses changed configurations', async () => {
@@ -203,6 +221,41 @@ it('converts explicit units, snapshots actual FEFO cost, and refuses changed con
   const summary = (await f.ops()).summary;
   expect(summary.profit).toBe(800);
   expect(summary.costOfGoods).toBe(1000);
+});
+it('records invoice discounts in the sale, stock movement and partial refund', async () => {
+  const f = await fixture();
+  const body = {
+    requestKey: randomUUID(),
+    discount: 200,
+    paid: 1600,
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 2 }],
+  };
+  const sold = (await f.call('post', '/sales', body).expect(201)).body;
+  expect(sold.total).toBe(1600);
+  expect(sold.lines[0]).toMatchObject({ total: 1600, invoiceDiscount: 200, price: 900 });
+  const line = (await f.ops()).lines.find((l: { invoiceId: string }) => l.invoiceId === sold.id);
+  expect(line.netTotal).toBe(1600);
+  const filters = new URLSearchParams({
+    reference: sold.reference,
+    employee: 'Synthetic pharmacy operator',
+  });
+  const movement = (await f.call('get', '/operations/movements?' + filters).expect(200)).body;
+  expect(movement.rows).toEqual([
+    expect.objectContaining({ reference: sold.reference, quantity: -20 }),
+  ]);
+  await f
+    .call('post', '/operations/returns', {
+      requestKey: randomUUID(),
+      invoiceId: sold.id,
+      reason: 'Synthetic discounted return',
+      day: today,
+      method: 'cash',
+      disposition: 'restock',
+      refunded: 800,
+      lines: [{ lineId: line.id, quantity: 1 }],
+    })
+    .expect(201);
+  await f.call('post', '/sales', body).expect(201);
 });
 it('keeps originals immutable and serializes partial returns and cash refunds without duplicate effects', async () => {
   const f = await fixture(),

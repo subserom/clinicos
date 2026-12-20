@@ -3,9 +3,10 @@
 import { useEffect, useState } from 'react';
 import type { PharmacyDraft } from '../../../../../../packages/contracts/src/pharmacy-operations';
 import type { OpsProps } from './context';
-import { api, date, Empty, number, Stats } from '../shared';
+import { api, date, Empty, number, SearchBox, Stats } from '../shared';
 
 type CountLine = { batchId: string; expected: number; counted: number };
+type CountInput = Omit<CountLine, 'counted'> & { counted: number | null };
 type CountPayload = { reason: string; lines: CountLine[] };
 type Draft = PharmacyDraft<CountPayload>;
 
@@ -14,7 +15,8 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
     product.batches.map((batch) => ({ ...batch, name: product.name, unit: product.unit })),
   );
   const [batchId, selectBatch] = useState('');
-  const [lines, setLines] = useState<CountLine[]>([]);
+  const [lines, setLines] = useState<CountInput[]>([]);
+  const [search, setSearch] = useState('');
   const [reason, setReason] = useState('');
   const [draft, setDraft] = useState<{ id: string; version?: number }>();
   const [available, setAvailable] = useState<Draft[]>([]);
@@ -55,27 +57,37 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
     setNotice('');
   };
   const selected = batches.find((batch) => batch.id === batchId);
-  const differences = lines.filter((line) => line.expected !== line.counted);
+  const options = batches.filter(
+    (batch) =>
+      batch.id === batchId ||
+      [batch.name, batch.batch].some((value) =>
+        value.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+  );
+  const countedLines = lines.filter(
+    (line): line is CountLine =>
+      line.counted !== null &&
+      Number.isInteger(line.counted) &&
+      line.counted >= 0 &&
+      line.counted <= 1000000000,
+  );
+  const differences = countedLines.filter((line) => line.expected !== line.counted);
   const conflict = lines.some(
     (line) => batches.find((batch) => batch.id === line.batchId)?.quantity !== line.expected,
   );
   const valid =
-    lines.length > 0 &&
-    reason.trim().length >= 3 &&
-    lines.every(
-      ({ counted }) => Number.isInteger(counted) && counted >= 0 && counted <= 1000000000,
-    );
+    lines.length > 0 && reason.trim().length >= 3 && lines.length === countedLines.length;
 
   return (
     <>
       <Stats
         items={[
           { label: 'التشغيلات المشمولة', value: lines.length },
-          { label: 'الأرصدة المطابقة', value: lines.length - differences.length },
+          { label: 'الأرصدة المطابقة', value: countedLines.length - differences.length },
           { label: 'الأرصدة المختلفة', value: differences.length, warning: differences.length > 0 },
           {
             label: 'صافي الفرق',
-            value: number(lines.reduce((sum, line) => sum + line.counted - line.expected, 0)),
+            value: number(differences.reduce((sum, line) => sum + line.counted - line.expected, 0)),
           },
         ]}
       />
@@ -97,6 +109,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
               <span className="special-badge warn">مسودة محفوظة</span>
             )}
           </div>
+          <SearchBox value={search} onChange={setSearch} label="ابحث عن صنف أو رقم تشغيلة" />
           <label className="field">
             تشغيلة الجرد
             <select
@@ -105,7 +118,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
               onChange={(event) => selectBatch(event.target.value)}
             >
               <option value="">اختر تشغيلة</option>
-              {batches
+              {options
                 .filter((batch) => !lines.some((line) => line.batchId === batch.id))
                 .map((batch) => (
                   <option key={batch.id} value={batch.id}>
@@ -122,7 +135,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
               if (!selected) return;
               setLines([
                 ...lines,
-                { batchId: selected.id, expected: selected.quantity, counted: selected.quantity },
+                { batchId: selected.id, expected: selected.quantity, counted: null },
               ]);
               selectBatch('');
             }}
@@ -223,19 +236,28 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
                             type="number"
                             min={0}
                             max={1000000000}
-                            value={line.counted}
+                            placeholder="لم يُعدّ بعد"
+                            value={line.counted ?? ''}
                             onChange={(event) => {
                               setLines(
                                 lines.map((other, i) =>
                                   i !== index
                                     ? other
-                                    : { ...other, counted: Number(event.target.value) },
+                                    : {
+                                        ...other,
+                                        counted:
+                                          event.target.value === ''
+                                            ? null
+                                            : Number(event.target.value),
+                                      },
                                 ),
                               );
                             }}
                           />
                         </td>
-                        <td>{number(line.counted - line.expected)}</td>
+                        <td>
+                          {line.counted === null ? '—' : number(line.counted - line.expected)}
+                        </td>
                         <td>
                           <div className="actions compact">
                             {batch && changed && (
@@ -273,6 +295,9 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
           ) : (
             <Empty>أضف التشغيلات التي تريد جردها.</Empty>
           )}
+          {countedLines.length < lines.length && (
+            <p role="status">أدخل الكمية الفعلية لكل تشغيلة. اكتب صفرًا إذا نفد الصنف.</p>
+          )}
           {conflict && (
             <p className="special-notice" role="alert">
               تغيّر رصيد تشغيلة أثناء الجرد. راجع رصيدها المعروض قبل الاعتماد.
@@ -295,7 +320,10 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
                 const ref = draft || { id: crypto.randomUUID() };
                 setDraft(ref);
                 try {
-                  const saved: Draft = await api(path, { ...ref, payload: { reason, lines } });
+                  const saved: Draft = await api(path, {
+                    ...ref,
+                    payload: { reason, lines: countedLines },
+                  });
                   setDraft({ id: saved.id, version: saved.version });
                   setAvailable((old) => [saved, ...old.filter((item) => item.id !== saved.id)]);
                   setNotice('تم حفظ مسودة الجرد.');
@@ -313,9 +341,15 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
               className="ui-button"
               disabled={!valid || conflict || saving}
               onClick={async () => {
-                if (!window.confirm('اعتماد الجرد وتسجيل فروقات المخزون؟')) return;
+                const zeroes = countedLines.filter(
+                  (line) => line.counted === 0 && line.expected > 0,
+                );
+                const prompt = zeroes.length
+                  ? `سيصبح رصيد ${number(zeroes.length)} من التشغيلات صفرًا. هل تعتمد التسوية؟`
+                  : 'اعتماد الجرد وتسجيل فروقات المخزون؟';
+                if (!window.confirm(prompt)) return;
                 const ref = draft?.version !== undefined ? draft : undefined;
-                if (await a.run('counts', { lines, reason, draft: ref })) {
+                if (await a.run('counts', { lines: countedLines, reason, draft: ref })) {
                   setAvailable((rows) => rows.filter((row) => row.id !== ref?.id));
                   reset();
                 }

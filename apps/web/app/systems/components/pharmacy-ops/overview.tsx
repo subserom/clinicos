@@ -11,7 +11,6 @@ import {
   ClipboardList,
   Package,
   ReceiptText,
-  RefreshCw,
   ShoppingCart,
   Truck,
   Wallet,
@@ -166,7 +165,6 @@ export default function PharmacyOverview({
   const today = baghdadDay();
   const [period, setPeriod] = useState<keyof typeof periods>('month');
   const [custom, setCustom] = useState({ from: addDays(today, -29), to: today });
-  const [refresh, setRefresh] = useState(0);
   const [data, setData] = useState<PharmacyOverviewData>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -198,7 +196,7 @@ export default function PharmacyOverview({
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [base, from, to, refresh, revision, allowed]);
+  }, [base, from, to, revision, allowed]);
   if (!allowed) return <Empty>لا توجد مؤشرات متاحة لصلاحيات هذا الحساب.</Empty>;
   if (!data)
     return error ? (
@@ -281,17 +279,6 @@ export default function PharmacyOverview({
     ] as const);
   return (
     <div className="pharmacy-overview control-stack" aria-busy={loading}>
-      <div className="special-toolbar">
-        <p>ملخص أداء الصيدلية</p>
-        <button
-          type="button"
-          className="ui-button secondary"
-          disabled={loading}
-          onClick={() => setRefresh((rev) => rev + 1)}
-        >
-          <RefreshCw size={15} /> تحديث النظرة العامة
-        </button>
-      </div>
       {error && (
         <p role="alert" className="ui-error">
           {error}
