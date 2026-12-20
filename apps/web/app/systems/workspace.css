@@ -484,3 +484,314 @@
   align-items: center;
   gap: var(--space-4);
 }
+
+/* pharmaOS point of sale */
+.special-sales-tabs {
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  box-shadow: var(--shadow-soft, 0 10px 28px rgb(20 74 92 / 8%));
+}
+.special-sales-tabs button {
+  min-height: 44px;
+  border-radius: 10px;
+  font-weight: 750;
+}
+.special-sales-tabs button[aria-selected='true'] {
+  background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 78%, #0c6f83));
+  color: var(--on-primary);
+  border-color: transparent;
+  box-shadow: 0 8px 18px -10px color-mix(in srgb, var(--green) 65%, transparent);
+}
+.pharmacy-pos {
+  grid-template-columns: minmax(0, 1.15fr) minmax(370px, 0.85fr);
+  align-items: start;
+}
+.pharmacy-pos > .ui-card {
+  border-color: color-mix(in srgb, var(--border) 84%, var(--green));
+  box-shadow: 0 18px 45px -34px rgb(7 59 76 / 45%);
+}
+.pharmacy-card-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.pharmacy-card-heading h2 {
+  margin: 0;
+}
+.pharmacy-search-row,
+.pharmacy-customer-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pharmacy-search-row {
+  margin-block: 20px 12px;
+}
+.pharmacy-search-row .special-search {
+  min-height: 48px;
+  border-color: color-mix(in srgb, var(--border) 82%, var(--green));
+}
+.pharmacy-scan {
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
+  color: var(--green);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, var(--green));
+  background: var(--surface);
+}
+.pharmacy-filter-pills {
+  display: flex;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-block: 12px 4px;
+}
+.pharmacy-filter-pills button,
+.pharmacy-payment-methods button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  padding: 7px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 700;
+}
+.pharmacy-filter-pills button[aria-pressed='true'],
+.pharmacy-payment-methods button[aria-pressed='true'] {
+  color: var(--on-primary);
+  border-color: transparent;
+  background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 76%, #08748a));
+  box-shadow: 0 9px 20px -13px color-mix(in srgb, var(--green) 75%, transparent);
+}
+.pharmacy-catalog-help {
+  margin-block: 10px 14px;
+}
+.pharmacy-product-table th {
+  background: color-mix(in srgb, var(--surface) 78%, var(--green) 8%);
+}
+.pharmacy-product-table td {
+  padding-block: 15px;
+}
+.pharmacy-product-table .icon-button {
+  width: 38px;
+  height: 38px;
+  color: var(--on-primary);
+  background: linear-gradient(135deg, var(--green), color-mix(in srgb, var(--green) 75%, #08748a));
+  box-shadow: 0 9px 18px -12px color-mix(in srgb, var(--green) 76%, transparent);
+}
+.pharmacy-stock {
+  color: var(--success);
+  font-weight: 800;
+}
+.pharmacy-stock.low {
+  color: var(--danger);
+}
+.pharmacy-expiry-badge {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  gap: 5px;
+  margin-block-start: 6px;
+  padding: 3px 7px;
+  font-size: var(--type-caption);
+}
+.pharmacy-cart {
+  gap: 14px;
+}
+.pharmacy-invoice-heading .ui-button {
+  padding: 8px 11px;
+  font-size: var(--type-caption);
+}
+.pharmacy-item-count {
+  padding: 7px 11px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--type-small);
+  font-weight: 750;
+}
+.pharmacy-customer-field {
+  display: grid;
+  gap: 8px;
+}
+.pharmacy-customer-row select {
+  flex: 1;
+}
+.pharmacy-customer-row .icon-button {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border: 1px solid var(--border);
+  color: var(--green);
+}
+.pharmacy-cart-lines {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  overflow: hidden;
+}
+.pharmacy-cart-head,
+.pharmacy-cart-line {
+  display: grid;
+  grid-template-columns: minmax(130px, 1.5fr) minmax(108px, 0.8fr) minmax(82px, 0.7fr) minmax(92px, 0.8fr);
+  gap: 9px;
+  align-items: center;
+}
+.pharmacy-cart-head {
+  padding: 10px 12px;
+  background: color-mix(in srgb, var(--surface) 80%, var(--green) 7%);
+  color: var(--muted);
+  font-size: var(--type-caption);
+  font-weight: 750;
+}
+.pharmacy-cart-line {
+  position: relative;
+  padding: 12px 12px 12px 42px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.pharmacy-cart-line:last-child {
+  border-bottom: 0;
+}
+.pharmacy-line-product {
+  min-width: 0;
+}
+.pharmacy-line-product b {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pharmacy-line-product select {
+  width: 100%;
+  min-height: 32px;
+  margin-block-start: 5px;
+  padding-block: 4px;
+  font-size: var(--type-caption);
+}
+.pharmacy-quantity {
+  display: grid;
+  grid-template-columns: 30px 28px 30px;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+.pharmacy-quantity .icon-button {
+  width: 30px;
+  height: 30px;
+  padding: 4px;
+  border: 1px solid var(--border);
+}
+.pharmacy-line-price,
+.pharmacy-line-total {
+  white-space: nowrap;
+  font-size: var(--type-small);
+}
+.pharmacy-remove-line {
+  position: absolute;
+  inset-inline-end: 7px;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  color: var(--danger);
+}
+.pharmacy-checkout {
+  display: grid;
+  gap: 12px;
+  padding-block-start: 2px;
+}
+.pharmacy-totals {
+  display: grid;
+  gap: 8px;
+}
+.pharmacy-totals > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: var(--type-small);
+}
+.pharmacy-totals > span b {
+  color: var(--ink);
+}
+.pharmacy-totals .special-total {
+  background: linear-gradient(110deg, color-mix(in srgb, var(--green) 13%, var(--surface)), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--border) 72%, var(--green));
+}
+.pharmacy-totals .special-total strong {
+  font-size: clamp(22px, 2vw, 29px);
+}
+.pharmacy-payment-methods {
+  display: grid;
+  grid-template-columns: auto repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+.pharmacy-payment-methods > span {
+  color: var(--muted);
+  font-size: var(--type-small);
+  font-weight: 700;
+}
+.pharmacy-payment-methods button {
+  padding-inline: 8px;
+  border-radius: 10px;
+}
+.pharmacy-complete-sale {
+  width: 100%;
+  min-height: 48px;
+  font-size: 1rem;
+  font-weight: 850;
+}
+.pharmacy-checkout-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+}
+.pharmacy-checkout-actions .ui-button {
+  width: 100%;
+}
+.pharmacy-checkout kbd {
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--muted);
+  font: 700 0.7rem/1 var(--font-mono, monospace);
+}
+@media (max-width: 1180px) {
+  .pharmacy-pos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pharmacy-cart {
+    order: -1;
+  }
+}
+@media (max-width: 680px) {
+  .pharmacy-cart-head {
+    display: none;
+  }
+  .pharmacy-cart-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding-inline-end: 42px;
+  }
+  .pharmacy-line-price,
+  .pharmacy-line-total {
+    display: none;
+  }
+  .pharmacy-payment-methods {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pharmacy-payment-methods > span {
+    grid-column: 1 / -1;
+  }
+  .pharmacy-checkout-actions {
+    grid-template-columns: 1fr;
+  }
+}
+

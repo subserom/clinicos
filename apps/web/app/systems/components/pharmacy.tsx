@@ -5,7 +5,24 @@ import {
   invoiceNet,
   invoiceBalance,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
-import { Plus, Minus, Trash2, ShoppingCart, AlertTriangle, Package, Truck, Pause, Play, ReceiptText } from 'lucide-react';
+import {
+  Plus,
+  Minus,
+  Trash2,
+  ShoppingCart,
+  AlertTriangle,
+  Package,
+  Truck,
+  Pause,
+  Play,
+  ReceiptText,
+  ScanLine,
+  Banknote,
+  CreditCard,
+  CalendarClock,
+  UserPlus,
+  Clock3,
+} from 'lucide-react';
 import type {
   SpecialistData,
   SpecialistProduct,
@@ -68,6 +85,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [selectedHeldId, setSelectedHeldId] = useState<string | null>(null),
     [holding, setHolding] = useState(false),
     [saleMessage, setSaleMessage] = useState(''),
+    [checkoutMethod, setCheckoutMethod] = useState<'cash' | 'card' | 'credit'>('cash'),
     [showShifts, setShowShifts] = useState(false),
     [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -156,6 +174,25 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       setHolding(false);
     }
   };
+  useEffect(() => {
+    if (view !== 'sales' || saleTab !== 'pos' || modal || autoPrintInvoice) return;
+    const shortcuts = (event: KeyboardEvent) => {
+      if (event.key === 'F2' && cart.length && !holding) {
+        event.preventDefault();
+        if (checkoutMethod !== 'credit' || selectedContact) setModal('sale');
+      }
+      if (event.key === 'F3' && cart.length && !holding) {
+        event.preventDefault();
+        void holdInvoice();
+      }
+      if (event.key === 'F4' && cart.length && !holding) {
+        event.preventDefault();
+        setCart([]);
+      }
+    };
+    window.addEventListener('keydown', shortcuts);
+    return () => window.removeEventListener('keydown', shortcuts);
+  });
   const resumeHeld = (held: PharmacyHeldSale) => {
     if (cart.length && !window.confirm('عندك فاتورة حالية. تريد تتركها وتستكمل الفاتورة المعلّقة؟')) return;
     const next: { id: string; quantity: number; unit: string }[] = [];
@@ -326,7 +363,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </>
       )}
       {view === 'sales' && (
-        <div className="tabs" role="tablist" aria-label="أقسام البيع">
+        <div className="tabs special-sales-tabs" role="tablist" aria-label="أقسام البيع">
           {([
             ['pos', 'الكاشير'],
             ['invoices', 'الفواتير'],
@@ -345,20 +382,54 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           {!can('pharmacy.sell') ? (
             <Empty>ما عندك صلاحية البيع. تواصل مع مسؤول الحساب.</Empty>
           ) : (
-            <div className="special-pos">
-              <section className="ui-card">
-                <SearchBox
-                  value={search}
-                  onChange={setSearch}
-                  inputRef={searchRef}
-                  label="امسح الباركود أو ابحث عن دواء"
-                />
-                <p className="special-help">
-                  الكمية بوحدة الصنف المحددة؛ تُصرف التشغيلات الصالحة الأقرب انتهاءً أولاً.
+            <div className="special-pos pharmacy-pos">
+              <section className="ui-card pharmacy-catalog">
+                <div className="pharmacy-card-heading">
+                  <h2>
+                    <Package size={22} />
+                    البحث عن الأدوية والمنتجات
+                  </h2>
+                </div>
+                <div className="pharmacy-search-row">
+                  <SearchBox
+                    value={search}
+                    onChange={setSearch}
+                    inputRef={searchRef}
+                    label="ابحث بالاسم أو الباركود"
+                  />
+                  <button
+                    type="button"
+                    className="icon-button pharmacy-scan"
+                    aria-label="مسح الباركود"
+                    title="مسح الباركود"
+                    onClick={() => searchRef.current?.focus()}
+                  >
+                    <ScanLine size={22} />
+                  </button>
+                </div>
+                <div className="pharmacy-filter-pills" aria-label="تصفية المنتجات">
+                  {([
+                    ['all', 'الكل'],
+                    ['low', 'مخزون منخفض'],
+                    ['expiry', 'صلاحية قريبة'],
+                    ['expired', 'منتهي'],
+                  ] as const).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={filter === id}
+                      onClick={() => setFilter(id)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p className="special-help pharmacy-catalog-help">
+                  تُصرف التشغيلات الصالحة الأقرب انتهاءً أولاً، والمنتهي محظور من البيع.
                 </p>
                 {filtered.length ? (
                   <div className="special-table-wrap">
-                    <table className="ui-table">
+                    <table className="ui-table pharmacy-product-table">
                       <thead>
                         <tr>
                           <th>الدواء</th>
@@ -378,7 +449,14 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                               <small dir="ltr">{p.barcode}</small>
                             </td>
                             <td>
-                              {number(stock(p))} {p.unit}
+                              <span className={stock(p) <= p.lowThreshold ? 'pharmacy-stock low' : 'pharmacy-stock'}>
+                                {number(stock(p))} {p.unit}
+                              </span>
+                              {p.batches.some((b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near) && (
+                                <span className="special-badge warn pharmacy-expiry-badge">
+                                  <Clock3 size={13} /> قريب الانتهاء
+                                </span>
+                              )}
                             </td>
                             <td>{money(p.price)}</td>
                             <td>
@@ -402,138 +480,170 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
                   </Empty>
                 )}
               </section>
-              <aside className="ui-card special-cart">
-                <div className="special-toolbar">
-                  <h2>الفاتورة الحالية</h2>
+              <aside className="ui-card special-cart pharmacy-cart">
+                <div className="pharmacy-card-heading pharmacy-invoice-heading">
+                  <h2>
+                    <ReceiptText size={22} />
+                    الفاتورة الحالية
+                  </h2>
+                  <span className="pharmacy-item-count">{number(cart.length)} أصناف</span>
                   <button className="ui-button secondary" type="button" onClick={() => {
                     setInvoiceFilter('held'); setSaleTab('invoices');
                   }}>
                     <Pause size={16} /> المعلّقة ({heldSales.length})
                   </button>
                 </div>
-                <label>
-                  العميل
-                  <select
-                    aria-label="عميل الفاتورة"
-                    value={selectedContact}
-                    onChange={(e) => setSelectedContact(e.target.value)}
-                  >
-                    <option value="">زبون نقدي</option>
-                    {customers.map((c) => (
-                      <option value={c.id} key={c.id}>
-                        {c.name}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                <div className="pharmacy-customer-field">
+                  <span>العميل</span>
+                  <span className="pharmacy-customer-row">
+                    <select
+                      aria-label="عميل الفاتورة"
+                      value={selectedContact}
+                      onChange={(e) => setSelectedContact(e.target.value)}
+                    >
+                      <option value="">زبون نقدي</option>
+                      {customers.map((c) => (
+                        <option value={c.id} key={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label="إضافة عميل جديد"
+                      title="إضافة عميل جديد"
+                      onClick={() => setModal('customer')}
+                    >
+                      <UserPlus size={20} />
+                    </button>
+                  </span>
+                </div>
                 {cart.length ? (
-                  cart.map((l) => {
-                    const p = products.find((p) => p.id === l.id)!,
-                      unit = selectedUnit(p, l.unit);
-                    return (
-                      <div className="special-cart-line" key={l.id}>
-                        <div>
-                          <b>{p.name}</b>
-                          {p.active === false && <span className="special-badge warn">مؤرشف</span>}
-                          <small>
-                            {unit.label} · {money(unit.price)}
-                          </small>
-                        </div>
-                        <label>
-                          وحدة البيع — {p.name}
-                          <select
-                            aria-label={'وحدة البيع — ' + p.name}
-                            value={unit.label}
-                            onChange={(e) =>
-                              setCart((old) =>
-                                old.map((x) =>
-                                  x.id !== p.id
-                                    ? x
-                                    : {
-                                        ...x,
-                                        unit: e.target.value,
-                                        quantity: Math.min(
-                                          x.quantity,
-                                          Math.floor(
-                                            stock(p) / selectedUnit(p, e.target.value).factor,
+                  <div className="pharmacy-cart-lines">
+                    <div className="pharmacy-cart-head" aria-hidden="true">
+                      <span>الدواء</span>
+                      <span>الكمية</span>
+                      <span>السعر</span>
+                      <span>الإجمالي</span>
+                    </div>
+                    {cart.map((l) => {
+                      const p = products.find((p) => p.id === l.id)!,
+                        unit = selectedUnit(p, l.unit);
+                      return (
+                        <div className="special-cart-line pharmacy-cart-line" key={l.id}>
+                          <div className="pharmacy-line-product">
+                            <b>{p.name}</b>
+                            {p.active === false && <span className="special-badge warn">مؤرشف</span>}
+                            <select
+                              aria-label={'وحدة البيع — ' + p.name}
+                              value={unit.label}
+                              onChange={(e) =>
+                                setCart((old) =>
+                                  old.map((x) =>
+                                    x.id !== p.id
+                                      ? x
+                                      : {
+                                          ...x,
+                                          unit: e.target.value,
+                                          quantity: Math.min(
+                                            x.quantity,
+                                            Math.floor(stock(p) / selectedUnit(p, e.target.value).factor),
                                           ),
-                                        ),
-                                      },
-                                ),
-                              )
-                            }
-                          >
-                            {[{ label: p.unit, factor: 1, price: p.price }, ...(p.units || [])].map(
-                              (u) => (
-                                <option
-                                  value={u.label}
-                                  key={u.label}
-                                  disabled={stock(p) < u.factor}
-                                >
+                                        },
+                                  ),
+                                )
+                              }
+                            >
+                              {[{ label: p.unit, factor: 1, price: p.price }, ...(p.units || [])].map((u) => (
+                                <option value={u.label} key={u.label} disabled={stock(p) < u.factor}>
                                   {u.label} — {money(u.price)}
                                 </option>
-                              ),
-                            )}
-                          </select>
-                        </label>
-                        <div className="actions">
+                              ))}
+                            </select>
+                          </div>
+                          <div className="pharmacy-quantity">
+                            <button
+                              className="icon-button"
+                              aria-label={'تقليل ' + p.name}
+                              disabled={l.quantity === 1}
+                              onClick={() => setCart((old) => old.map((x) =>
+                                x.id === l.id ? { ...x, quantity: x.quantity - 1 } : x,
+                              ))}
+                            >
+                              <Minus size={15} />
+                            </button>
+                            <span>{number(l.quantity)}</span>
+                            <button
+                              className="icon-button"
+                              aria-label={'زيادة ' + p.name}
+                              disabled={l.quantity >= Math.floor(stock(p) / unit.factor)}
+                              onClick={() => add(p)}
+                            >
+                              <Plus size={15} />
+                            </button>
+                          </div>
+                          <span className="pharmacy-line-price">{money(unit.price)}</span>
+                          <strong className="pharmacy-line-total">{money(unit.price * l.quantity)}</strong>
                           <button
-                            className="icon-button"
-                            aria-label={'تقليل ' + p.name}
-                            disabled={l.quantity === 1}
-                            onClick={() =>
-                              setCart((old) =>
-                                old.map((x) =>
-                                  x.id === l.id ? { ...x, quantity: x.quantity - 1 } : x,
-                                ),
-                              )
-                            }
-                          >
-                            <Minus size={16} />
-                          </button>
-                          <span>{number(l.quantity)}</span>
-                          <button
-                            className="icon-button"
-                            aria-label={'زيادة ' + p.name}
-                            disabled={l.quantity >= Math.floor(stock(p) / unit.factor)}
-                            onClick={() => add(p)}
-                          >
-                            <Plus size={16} />
-                          </button>
-                          <button
-                            className="icon-button"
+                            className="icon-button pharmacy-remove-line"
                             aria-label={'حذف ' + p.name}
                             onClick={() => setCart((old) => old.filter((x) => x.id !== l.id))}
                           >
                             <Trash2 size={16} />
                           </button>
                         </div>
-                      </div>
-                    );
-                  })
+                      );
+                    })}
+                  </div>
                 ) : (
                   <Empty>ابحث عن دواء وأضفه للفاتورة.</Empty>
                 )}
-                <div className={cart.length ? 'special-checkout has-items' : 'special-checkout'}>
-                  <div className="special-total">
-                    <span>الإجمالي</span>
-                    <strong>{money(total)}</strong>
+                <div className={cart.length ? 'special-checkout has-items pharmacy-checkout' : 'special-checkout pharmacy-checkout'}>
+                  <div className="pharmacy-totals">
+                    <span>المجموع الفرعي <b>{money(total)}</b></span>
+                    <span>الخصم <b>{money(0)}</b></span>
+                    <div className="special-total">
+                      <span>الإجمالي</span>
+                      <strong>{money(total)}</strong>
+                    </div>
+                  </div>
+                  <div className="pharmacy-payment-methods" role="group" aria-label="طريقة الدفع">
+                    <span>طريقة الدفع</span>
+                    <button type="button" aria-pressed={checkoutMethod === 'cash'} onClick={() => setCheckoutMethod('cash')}>
+                      <Banknote size={17} /> نقدي
+                    </button>
+                    <button type="button" aria-pressed={checkoutMethod === 'card'} onClick={() => setCheckoutMethod('card')}>
+                      <CreditCard size={17} /> بطاقة
+                    </button>
+                    <button type="button" aria-pressed={checkoutMethod === 'credit'} onClick={() => setCheckoutMethod('credit')}>
+                      <CalendarClock size={17} /> آجل
+                    </button>
                   </div>
                   <button
-                    className="ui-button"
-                    disabled={!cart.length || holding}
+                    className="ui-button pharmacy-complete-sale"
+                    disabled={!cart.length || holding || (checkoutMethod === 'credit' && !selectedContact)}
                     onClick={() => setModal('sale')}
                   >
-                    إتمام البيع
+                    <ShoppingCart size={18} /> إتمام البيع <kbd>F2</kbd>
                   </button>
-                  <button type="button" className="ui-button secondary"
-                    disabled={!cart.length || holding}
-                    onClick={() => void holdInvoice()}>
-                    <Pause size={17} /> {holding ? 'جارٍ الحفظ…' : 'تعليق الفاتورة'}
-                  </button>
+                  <div className="pharmacy-checkout-actions">
+                    <button type="button" className="ui-button secondary"
+                      disabled={!cart.length || holding}
+                      onClick={() => void holdInvoice()}>
+                      <Pause size={17} /> {holding ? 'جارٍ الحفظ…' : 'تعليق الفاتورة'} <kbd>F3</kbd>
+                    </button>
+                    <button type="button" className="ui-button secondary"
+                      disabled={!cart.length || holding}
+                      onClick={() => setCart([])}>
+                      <Trash2 size={17} /> تفريغ الفاتورة <kbd>F4</kbd>
+                    </button>
+                  </div>
                 </div>
                 <p className="special-help">
-                  البيع الآجل يتطلب اختيار عميل. المنتهي غير متاح للبيع.
+                  {checkoutMethod === 'credit' && !selectedContact
+                    ? 'اختر عميلاً مسجلاً حتى تتمكن من إكمال البيع الآجل.'
+                    : 'البيع الآجل يتطلب اختيار عميل، والمنتهي غير متاح للبيع.'}
                 </p>
                 <button className="ui-button secondary" type="button"
                   onClick={() => setShowShifts((open) => !open)}
@@ -974,13 +1084,13 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
               name: 'paid',
               label: 'المبلغ المقبوض (د.ع)',
               type: 'number',
-              value: total,
+              value: checkoutMethod === 'credit' ? 0 : total,
               max: total,
             },
             {
               name: 'method',
               label: 'طريقة الدفع',
-              value: 'cash',
+              value: checkoutMethod === 'credit' ? 'cash' : checkoutMethod,
               options: [
                 { value: 'cash', label: 'نقداً' },
                 { value: 'card', label: 'بطاقة' },
@@ -1184,3 +1294,4 @@ function PurchaseDialog({
     </EntryDialog>
   );
 }
+
