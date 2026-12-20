@@ -24,6 +24,9 @@ import { ClinicService, parse, audit } from './service';
 import { digest } from './security';
 import { activeShift, bounded, checkUnits, invoiceReturns, stockMovement } from './pharmacy-core';
 import { pharmacyOverview } from './pharmacy-overview';
+import { pharmacyCustomerAccounts, pharmacyCustomerStatement } from './pharmacy-accounts';
+import { pharmacyReport, pharmacyReportBranches } from './pharmacy-reports';
+import { pharmacyReportQuery } from '../../../packages/contracts/src/pharmacy-accounts';
 import { expectedShiftCash, pharmacySummary } from './pharmacy-finance';
 import * as c from '../../../packages/contracts/src/pharmacy-operations';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
@@ -178,6 +181,49 @@ export class PharmacyOperationsController {
     const { from, to } = parse(c.operationsQuery, query);
     return this.access.db.$transaction((tx) => pharmacyOverview(tx, s, from, to), {
       isolationLevel: 'RepeatableRead',
+    });
+  }
+  @Get('customers') async customers(@Req() r: Request, @Param('branch') b: string) {
+    const s = await this.actor(r, b);
+    const canReceivePayment = s.can('pharmacy.sell');
+    if (!canReceivePayment && !s.can('finance.manage')) throw new ForbiddenException();
+    return this.access.db.$transaction(
+      (tx) =>
+        pharmacyCustomerAccounts(
+          tx,
+          { organizationId: s.organizationId, branchId: b },
+          canReceivePayment,
+        ),
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+  @Get('customers/:id/statement') async customerStatement(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Param('id') id: string,
+  ) {
+    const s = await this.actor(r, b);
+    if (!s.can('pharmacy.sell') && !s.can('finance.manage')) throw new ForbiddenException();
+    parse(z.uuid(), id);
+    return this.access.db.$transaction(
+      (tx) => pharmacyCustomerStatement(tx, { organizationId: s.organizationId, branchId: b }, id),
+      { isolationLevel: 'RepeatableRead' },
+    );
+  }
+  @Get('reports/branches') async reportBranches(@Req() r: Request, @Param('branch') b: string) {
+    const s = await this.actor(r, b, 'finance.manage');
+    return pharmacyReportBranches(this.access.db, s);
+  }
+  @Get('reports') async reports(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Query() query: unknown,
+  ) {
+    const s = await this.actor(r, b, 'finance.manage');
+    const input = parse(pharmacyReportQuery, query);
+    return this.access.db.$transaction((tx) => pharmacyReport(tx, s, input), {
+      isolationLevel: 'RepeatableRead',
+      timeout: 30000,
     });
   }
   @Get('drafts/:kind') async draftList(

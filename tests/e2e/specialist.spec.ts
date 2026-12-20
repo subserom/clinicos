@@ -39,7 +39,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await form.getByLabel('رقم التشغيلة', { exact: true }).fill('DEMO-BATCH');
   await form.getByLabel('تاريخ الصلاحية', { exact: true }).fill(addDays(baghdadDay(), 90));
   await form.getByLabel('الكمية', { exact: true }).fill('3');
-  await form.getByLabel(/تكلفة الوحدة/).fill('500');
+  await form.getByLabel(/^تكلفة .* الواحدة/).fill('500');
   await form.getByRole('button', { name: 'اعتماد الاستلام', exact: true }).click();
   await expect(form).not.toBeVisible();
   await nav(page, 'البيع');
@@ -81,7 +81,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
       'الأدوية والمخزون',
       'المشتريات والموردون',
       'العملاء والديون',
-      'الحسابات والتقارير',
+      'التقارير',
       'إعدادات الصيدلية',
     ]) {
       await nav(page, label);

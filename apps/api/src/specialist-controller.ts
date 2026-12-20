@@ -770,7 +770,12 @@ export class SpecialistController {
     const input = parse(receiptSchema, body);
     return this.locked(branch, async (tx) => {
       const invoice = await tx.systemInvoice.findFirst({
-        where: { id, branchId: branch, ...(s.system === 'LabOS' ? { specialty } : {}) },
+        where: {
+          id,
+          organizationId: s.organizationId,
+          branchId: branch,
+          ...(s.system === 'LabOS' ? { specialty } : {}),
+        },
         include: { receipts: true },
       });
       if (!invoice) throw new NotFoundException();
@@ -795,18 +800,18 @@ export class SpecialistController {
           throw new ConflictException();
         return old;
       }
-      if (
-        input.day > baghdadDay() ||
-        input.day < invoice.day ||
-        input.amount >
-          invoice.total -
-            invoice.receipts.reduce((v, p) => v + p.amount, 0) -
-            (s.system === 'PharmaOS'
-              ? (await invoiceReturns(tx, branch, id)).returnedTotal -
-                (await invoiceReturns(tx, branch, id)).refundedTotal
-              : 0)
-      )
-        throw new BadRequestException('Invalid receipt');
+      const adjustment = s.system === 'PharmaOS' ? await invoiceReturns(tx, branch, id) : undefined;
+      const balance =
+        invoice.total -
+        invoice.receipts.reduce((sum, receipt) => sum + receipt.amount, 0) -
+        (adjustment?.returnedTotal || 0) +
+        (adjustment?.refundedTotal || 0);
+      if (input.day > baghdadDay() || input.day < invoice.day || input.amount > balance)
+        throw new BadRequestException(
+          s.system === 'PharmaOS'
+            ? 'تاريخ الدفعة غير صالح أو مبلغها يتجاوز الرصيد المتبقي.'
+            : 'Invalid receipt',
+        );
       const row = await tx.systemReceipt.create({
         data: {
           organizationId: s.organizationId,

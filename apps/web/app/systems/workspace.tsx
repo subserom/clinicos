@@ -48,7 +48,7 @@ const pharmaNav = [
   ['inventory', 'الأدوية والمخزون', Package],
   ['purchases', 'المشتريات والموردون', Truck],
   ['customers', 'العملاء والديون', Users],
-  ['reports', 'الحسابات والتقارير', ChartNoAxesCombined],
+  ['reports', 'التقارير', ChartNoAxesCombined],
   ['settings', 'إعدادات الصيدلية', Settings],
 ] as const;
 const labNav = [
@@ -100,13 +100,15 @@ export default function SpecialistWorkspace({
       key === 'overview' ||
       key === 'settings' ||
       (system === 'PharmaOS'
-        ? key === 'sales' || key === 'customers'
+        ? key === 'sales'
           ? can('pharmacy.sell')
-          : key === 'inventory'
-            ? can('pharmacy.manage') || can('pharmacy.sell')
-            : key === 'purchases'
-              ? can('pharmacy.manage')
-              : can('finance.manage')
+          : key === 'customers'
+            ? can('pharmacy.sell') || can('finance.manage')
+            : key === 'inventory'
+              ? can('pharmacy.manage') || can('pharmacy.sell')
+              : key === 'purchases'
+                ? can('pharmacy.manage')
+                : can('finance.manage')
         : key === 'appointments'
           ? can('lab.requests')
           : key === 'requests'
@@ -326,37 +328,39 @@ export default function SpecialistWorkspace({
             </label>
           </div>
         )}
-        <header
-          className={
-            system === 'PharmaOS'
-              ? 'workspace-section-heading'
-              : 'special-header workspace-section-heading'
-          }
-        >
-          <div>
-            <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
-          </div>
-          {system === 'LabOS' && (
-            <button
-              className="ui-button secondary"
-              disabled={busy || operationPending}
-              onClick={async () => {
-                setBusy(true);
-                setError('');
-                try {
-                  await refresh();
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <RefreshCw size={18} />
-              تحديث
-            </button>
-          )}
-        </header>
+        {!(system === 'PharmaOS' && active === 'reports' && !viewingAlerts) && (
+          <header
+            className={
+              system === 'PharmaOS'
+                ? 'workspace-section-heading'
+                : 'special-header workspace-section-heading'
+            }
+          >
+            <div>
+              <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
+            </div>
+            {system === 'LabOS' && (
+              <button
+                className="ui-button secondary"
+                disabled={busy || operationPending}
+                onClick={async () => {
+                  setBusy(true);
+                  setError('');
+                  try {
+                    await refresh();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <RefreshCw size={18} />
+                تحديث
+              </button>
+            )}
+          </header>
+        )}
         {!viewingAlerts &&
           !!data.departmentQueue?.length &&
           ['overview', 'requests', 'sales'].includes(active) && (
@@ -425,6 +429,9 @@ export default function SpecialistWorkspace({
             refresh={refresh}
             can={can}
             go={go}
+            customerHref={(branch, customer) =>
+              link('customers', branch) + '&customer=' + encodeURIComponent(customer)
+            }
           />
         ) : (
           <Laboratory

@@ -145,7 +145,8 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
   await page.getByRole('button', { name: 'اعتماد التسوية', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'تم حفظ العملية' })).toBeVisible();
   await shot(page, info, 'pharmacy-inventory');
-  await specialistNav(page, 'الحسابات والتقارير');
+  await specialistNav(page, 'التقارير');
+  await page.getByRole('button', { name: 'العمليات المالية والمطابقة', exact: true }).click();
   await page.getByLabel('وصف المصروف', { exact: true }).fill('مصروف صناعي');
   await page.getByLabel('قيمة التزام المصروف', { exact: true }).fill('200');
   await page.getByRole('button', { name: 'حفظ التزام المصروف', exact: true }).click();
@@ -400,7 +401,8 @@ test('PharmaOS owner reviews historical evidence, survives a lost confirmation r
       },
     });
     await page.goto('/systems/PharmaOS');
-    await specialistNav(page, 'الحسابات والتقارير');
+    await specialistNav(page, 'التقارير');
+    await page.getByRole('button', { name: 'العمليات المالية والمطابقة', exact: true }).click();
     const form = page.getByRole('region', { name: 'مطابقة الفواتير التاريخية', exact: true });
     await form
       .getByRole('combobox', { name: 'الفاتورة التاريخية', exact: true })
@@ -429,17 +431,13 @@ test('PharmaOS owner reviews historical evidence, survives a lost confirmation r
     await form.getByRole('checkbox').check();
     await shot(page, info, 'pharmacy-reconciliation-preview');
     let postedKey = '';
-    await page.route(
-      '**/operations/reconciliations',
-      async (route) => {
-        if (route.request().method() !== 'POST') return route.continue();
-        postedKey = route.request().postDataJSON().requestKey;
-        const response = await route.fetch();
-        expect(response.status()).toBe(201);
-        await route.abort('failed'); // server committed; browser did not receive confirmation
-      },
-      { times: 1 },
-    );
+    await page.route('**/operations/reconciliations', async (route) => {
+      if (route.request().method() !== 'POST' || postedKey) return route.continue();
+      postedKey = route.request().postDataJSON().requestKey;
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      await route.abort('failed'); // server committed; browser did not receive confirmation
+    });
     await confirm.click();
     await expect(page.getByRole('alert').filter({ hasText: 'راجع السجل' })).toBeVisible();
     expect(postedKey).not.toBe('');

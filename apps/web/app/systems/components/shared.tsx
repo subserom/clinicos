@@ -120,8 +120,8 @@ export type Field = {
   label: string;
   type?: string;
   value?: string | number;
-  min?: number;
-  max?: number;
+  min?: number | string;
+  max?: number | string;
   required?: boolean;
   options?: { value: string; label: string }[];
 };
@@ -474,7 +474,10 @@ export function InvoicePreview({
     </dialog>
   );
 }
-export function receiptFields(i: SpecialistInvoice): Field[] {
+export function receiptFields(
+  i: Parameters<typeof invoiceBalance>[0],
+  options?: { minDay: string },
+): Field[] {
   return [
     {
       name: 'amount',
@@ -483,7 +486,14 @@ export function receiptFields(i: SpecialistInvoice): Field[] {
       min: 1,
       max: invoiceBalance(i),
     },
-    { name: 'day', label: 'تاريخ الاستلام', type: 'date', value: baghdadDay() },
+    {
+      name: 'day',
+      label: 'تاريخ الاستلام',
+      type: 'date',
+      value: baghdadDay(),
+      min: options?.minDay,
+      max: options ? baghdadDay() : undefined,
+    },
     {
       name: 'method',
       label: 'طريقة الدفع',

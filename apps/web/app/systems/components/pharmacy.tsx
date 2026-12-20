@@ -28,6 +28,8 @@ import type {
 import { baghdadDay, addDays } from '../../../../../packages/config/src/clinic-time';
 import SettingsTabs from '../../components/ui/settings-tabs';
 import PharmacyOverview from './pharmacy-ops/overview';
+import PharmacyCustomers from './pharmacy-ops/customers';
+import PharmacyReports from './pharmacy-ops/reports';
 import { PharmacyPurchases } from './pharmacy-ops/purchases';
 import {
   PharmacyBatches,
@@ -49,7 +51,6 @@ import {
   InvoiceList,
   InvoicePreview,
   receiptFields,
-  ExportButton,
   type Field,
 } from './shared';
 type Props = {
@@ -59,6 +60,7 @@ type Props = {
   refresh: () => Promise<void>;
   can: (p: string) => boolean;
   go: (v: string) => void;
+  customerHref: (branchId: string, customerId: string) => string;
   onPending?: (v: boolean) => void;
   onDraftChange: (hasDraft: boolean) => void;
   ready: boolean;
@@ -93,13 +95,14 @@ export default function Pharmacy({
   refresh,
   can,
   go,
+  customerHref,
   onPending,
   onDraftChange,
   ready,
 }: Props) {
   const [salesSearch, setSalesSearch] = useState(''),
     [stockSearch, setStockSearch] = useState(''),
-    [customerSearch, setCustomerSearch] = useState(''),
+    [showFinanceOperations, setShowFinanceOperations] = useState(false),
     [filter, setFilter] = useState<StockFilter>('all'),
     [inventoryTab, setInventoryTab] = useState('products'),
     [showPurchaseList, setShowPurchaseList] = useState(false),
@@ -1286,121 +1289,48 @@ export default function Pharmacy({
         />
       )}
       {view === 'customers' && (
-        <>
-          <div className="special-toolbar">
-            <p>متابعة العملاء والبيع الآجل والتسديدات</p>
-            {can('pharmacy.sell') && (
-              <button className="ui-button" onClick={() => setModal('customer')}>
-                <Plus size={18} />
-                إضافة عميل
-              </button>
-            )}
-          </div>
-          <Stats
-            items={[
-              {
-                label: 'إجمالي الديون',
-                value: money(sales.reduce((v, i) => v + invoiceBalance(i), 0)),
-              },
-              { label: 'العملاء', value: customers.length },
-              {
-                label: 'تسديدات اليوم',
-                value: money(
-                  sales
-                    .flatMap((i) => i.receipts)
-                    .filter((r) => r.day === today)
-                    .reduce((v, r) => v + r.amount, 0),
-                ),
-              },
-            ]}
-          />
-          <section className="ui-card">
-            <SearchBox
-              value={customerSearch}
-              onChange={setCustomerSearch}
-              label="ابحث باسم العميل أو الهاتف"
-            />
-            {customers
-              .filter((c) => (c.name + c.phone).includes(customerSearch))
-              .map((c) => (
-                <div key={c.id} className="special-list-row">
-                  <div>
-                    <b>{c.name}</b>
-                    <small>{c.phone || 'بدون هاتف'}</small>
-                  </div>
-                  <span>
-                    {money(
-                      sales
-                        .filter((i) => i.contactId === c.id)
-                        .reduce((v, i) => v + invoiceBalance(i), 0),
-                    )}{' '}
-                    متبقي
-                  </span>
-                  <button className="ui-button secondary" onClick={() => setSelectedContact(c.id)}>
-                    كشف الحساب
-                  </button>
-                </div>
-              ))}
-            {!customers.length && <Empty />}
-          </section>
-          {selectedContact && (
-            <section className="ui-card">
-              <h2>كشف حساب {contactName(selectedContact)}</h2>
-              {documentList(sales.filter((i) => i.contactId === selectedContact))}
-            </section>
-          )}
-        </>
+        <PharmacyCustomers
+          base={base}
+          revision={data}
+          branchName={data.branch.name}
+          logo={data.pharmacyBranding?.logo}
+          canAdd={can('pharmacy.sell')}
+          onAdd={() => setModal('customer')}
+          refresh={refresh}
+          onPending={onPending}
+        />
       )}
-      {view === 'reports' && (
+      {view === 'reports' && can('finance.manage') && (
         <>
-          {!can('finance.manage') ? (
-            <Empty>الحسابات والتقارير متاحة للحسابات المخوّلة فقط.</Empty>
-          ) : (
-            <>
-              <div className="special-toolbar">
-                <p>الفواتير والتحصيل حسب تاريخ الاستلام</p>
-                <ExportButton rows={data.invoices} />
-              </div>
-              <Stats
-                items={[
-                  {
-                    label: 'إجمالي المبيعات',
-                    value: money(sales.reduce((v, i) => v + invoiceNet(i), 0)),
-                  },
-                  {
-                    label: 'المقبوض اليوم',
-                    value: money(
-                      sales
-                        .flatMap((i) => i.receipts)
-                        .filter((r) => r.day === today)
-                        .reduce((v, r) => v + r.amount, 0),
-                    ),
-                  },
-                  {
-                    label: 'ديون العملاء',
-                    value: money(sales.reduce((v, i) => v + invoiceBalance(i), 0)),
-                  },
-                  {
-                    label: 'مستحقات الموردين',
-                    value: money(purchases.reduce((v, i) => v + invoiceBalance(i), 0)),
-                  },
-                ]}
-              />
-              <section className="ui-card">
-                <h2>سجل الفواتير والدفعات</h2>
-                {documentList(data.invoices)}
-              </section>
-              <p className="special-notice">
-                الكشف أعلاه لكل السجل. استخدم فترة العمليات أدناه لحساب الربح والمصروفات والتدفقات
-                وCSV المصفّى؛ تظهر الكلفة عند وجود تخصيص تشغيلات موثق، للفواتير الجديدة أو التاريخية
-                التي طابقها المالك مع مستندها الأصلي.
-              </p>
-            </>
+          <PharmacyReports
+            base={base}
+            branchId={data.branch.id}
+            revision={data}
+            customerHref={customerHref}
+          />
+          <div className="actions">
+            <button
+              type="button"
+              className="ui-button secondary"
+              aria-expanded={showFinanceOperations}
+              onClick={() => setShowFinanceOperations((open) => !open)}
+            >
+              العمليات المالية والمطابقة
+            </button>
+          </div>
+          {showFinanceOperations && (
+            <PharmacyOperations
+              data={data}
+              view="reports"
+              base={base}
+              refresh={refresh}
+              can={can}
+              onPending={onPending}
+            />
           )}
         </>
       )}
       {((view === 'inventory' && inventoryTab === 'products' && can('pharmacy.manage')) ||
-        view === 'reports' ||
         (view === 'sales' && saleTab === 'pos' && showShifts)) && (
         <PharmacyOperations
           data={data}
@@ -1523,6 +1453,23 @@ export default function Pharmacy({
               onChange={(event) => setSalePaid(Number(event.target.value))}
             />
           </label>
+          {salePaid !== undefined && salePaid < total - saleDiscount && (
+            <label>
+              العميل للبيع الآجل
+              <select
+                value={selectedContact}
+                onChange={(event) => setSelectedContact(event.target.value)}
+                required
+              >
+                <option value="">اختر عميلًا</option>
+                {customers.map((customer) => (
+                  <option key={customer.id} value={customer.id}>
+                    {customer.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <p>الإجمالي المستحق {money(Math.max(0, total - saleDiscount))}</p>
         </EntryDialog>
       )}
