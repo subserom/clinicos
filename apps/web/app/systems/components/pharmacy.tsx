@@ -84,6 +84,12 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [purchaseStatus, setPurchaseStatus] = useState<'all' | 'paid' | 'due'>('all'),
     [selectedPurchaseInvoiceId, setSelectedPurchaseInvoiceId] = useState<string | null>(null),
     [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null),
+    [customerTab, setCustomerTab] = useState<'customers' | 'debts'>('customers'),
+    [customerSearch, setCustomerSearch] = useState(''),
+    [customerBalance, setCustomerBalance] = useState<'all' | 'due' | 'settled'>('all'),
+    [debtStatus, setDebtStatus] = useState<'all' | 'partial' | 'unpaid'>('all'),
+    [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null),
+    [selectedDebtInvoiceId, setSelectedDebtInvoiceId] = useState<string | null>(null),
     [modal, setModal] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
     [selectedContact, setSelectedContact] = useState(''),
@@ -146,6 +152,43 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
       suppliers.find((supplier) => supplier.id === selectedSupplierId) || suppliers[0] || null,
     selectedSupplierPurchases = selectedSupplier
       ? purchases.filter((invoice) => invoice.contactId === selectedSupplier.id)
+      : [];
+  const selectedCustomer =
+      customers.find((customer) => customer.id === selectedCustomerId) || customers[0] || null,
+    selectedCustomerSales = selectedCustomer
+      ? sales.filter((invoice) => invoice.contactId === selectedCustomer.id)
+      : [],
+    filteredCustomers = customers.filter((customer) => {
+      const rows = sales.filter((invoice) => invoice.contactId === customer.id),
+        balance = rows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0),
+        query = customerSearch.trim().toLowerCase();
+      return (
+        (!query || (customer.name + ' ' + customer.phone).toLowerCase().includes(query)) &&
+        (customerBalance === 'all' ||
+          (customerBalance === 'due' && balance > 0) ||
+          (customerBalance === 'settled' && balance <= 0))
+      );
+    }),
+    debtInvoices = sales.filter((invoice) => {
+      const balance = invoiceBalance(invoice),
+        paid = invoicePaid(invoice),
+        query = customerSearch.trim().toLowerCase(),
+        customer = (customers.find((item) => item.id === invoice.contactId)?.name || '').toLowerCase();
+      return (
+        balance > 0 &&
+        (!query || invoice.reference.toLowerCase().includes(query) || customer.includes(query)) &&
+        (debtStatus === 'all' ||
+          (debtStatus === 'partial' && paid > 0) ||
+          (debtStatus === 'unpaid' && paid <= 0))
+      );
+    }),
+    selectedDebtInvoice =
+      debtInvoices.find((invoice) => invoice.id === selectedDebtInvoiceId) || debtInvoices[0] || null,
+    debtCustomer = selectedDebtInvoice
+      ? customers.find((customer) => customer.id === selectedDebtInvoice.contactId) || null
+      : null,
+    debtCustomerSales = debtCustomer
+      ? sales.filter((invoice) => invoice.contactId === debtCustomer.id)
       : [];
   const inventoryBatches = products.flatMap((product) =>
       product.batches.map((batch) => ({ ...batch, product })),
@@ -1360,66 +1403,122 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </div>
       )}
       {view === 'customers' && (
-        <>
-          <div className="special-toolbar">
-            <p>متابعة العملاء والبيع الآجل والتسديدات</p>
-            {can('pharmacy.sell') && (
-              <button className="ui-button" onClick={() => setModal('customer')}>
-                <Plus size={18} />
-                إضافة عميل
-              </button>
-            )}
+        <div className="pharmacy-customers-workspace">
+          <div className="tabs pharmacy-customer-tabs" role="tablist" aria-label="العملاء والديون">
+            <button type="button" role="tab" aria-selected={customerTab === 'customers'}
+              onClick={() => { setCustomerTab('customers'); setCustomerSearch(''); }}>
+              <UserPlus size={18} /> العملاء
+            </button>
+            <button type="button" role="tab" aria-selected={customerTab === 'debts'}
+              onClick={() => { setCustomerTab('debts'); setCustomerSearch(''); }}>
+              <CircleDollarSign size={18} /> الديون والتسديدات
+            </button>
           </div>
-          <Stats
-            items={[
-              {
-                label: 'إجمالي الديون',
-                value: money(sales.reduce((v, i) => v + invoiceBalance(i), 0)),
-              },
-              { label: 'العملاء', value: customers.length },
-              {
-                label: 'تسديدات اليوم',
-                value: money(
-                  sales
-                    .flatMap((i) => i.receipts)
-                    .filter((r) => r.day === today)
-                    .reduce((v, r) => v + r.amount, 0),
-                ),
-              },
-            ]}
-          />
-          <section className="ui-card">
-            <SearchBox value={search} onChange={setSearch} label="ابحث باسم العميل أو الهاتف" />
-            {customers
-              .filter((c) => (c.name + c.phone).includes(search))
-              .map((c) => (
-                <div key={c.id} className="special-list-row">
-                  <div>
-                    <b>{c.name}</b>
-                    <small>{c.phone || 'بدون هاتف'}</small>
-                  </div>
-                  <span>
-                    {money(
-                      sales
-                        .filter((i) => i.contactId === c.id)
-                        .reduce((v, i) => v + invoiceBalance(i), 0),
-                    )}{' '}
-                    متبقي
-                  </span>
-                  <button className="ui-button secondary" onClick={() => setSelectedContact(c.id)}>
-                    كشف الحساب
-                  </button>
-                </div>
-              ))}
-            {!customers.length && <Empty />}
-          </section>
-          {selectedContact && (
-            <section className="ui-card">
-              <h2>كشف حساب {contactName(selectedContact)}</h2>
-              {documentList(sales.filter((i) => i.contactId === selectedContact))}
-            </section>
+
+          {customerTab === 'customers' && (
+            <>
+              <Stats items={[
+                { label: 'إجمالي العملاء', value: customers.length },
+                { label: 'عملاء لديهم ديون', value: customers.filter((customer) => sales.filter((invoice) => invoice.contactId === customer.id).reduce((sum, invoice) => sum + invoiceBalance(invoice), 0) > 0).length, warning: true },
+                { label: 'إجمالي الديون', value: money(sales.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)), warning: true },
+                { label: 'إجمالي التسديدات', value: money(sales.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+              ]} />
+              <section className="ui-card pharmacy-customer-toolbar">
+                <SearchBox value={customerSearch} onChange={setCustomerSearch} label="ابحث باسم العميل أو رقم الهاتف" />
+                <label>حالة الرصيد
+                  <select value={customerBalance} onChange={(event) => setCustomerBalance(event.target.value as typeof customerBalance)}>
+                    <option value="all">كل الحالات</option><option value="due">عليه دين</option><option value="settled">مسدد</option>
+                  </select>
+                </label>
+                {can('pharmacy.sell') && <button className="ui-button" onClick={() => setModal('customer')}><Plus size={18} /> إضافة عميل</button>}
+              </section>
+              <div className="pharmacy-customer-layout">
+                <section className="ui-card pharmacy-customer-list">
+                  {filteredCustomers.length ? <div className="special-table-wrap"><table className="ui-table pharmacy-customer-table">
+                    <thead><tr><th>العميل</th><th>الهاتف</th><th>عدد الفواتير</th><th>إجمالي المشتريات</th><th>المدفوع</th><th>المتبقي</th><th>آخر تعامل</th><th>الحالة</th></tr></thead>
+                    <tbody>{filteredCustomers.map((customer) => {
+                      const rows = sales.filter((invoice) => invoice.contactId === customer.id),
+                        balance = rows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0),
+                        last = [...rows].sort((a, b) => b.day.localeCompare(a.day))[0];
+                      return <tr key={customer.id} className={selectedCustomer?.id === customer.id ? 'selected' : ''}
+                        tabIndex={0} onClick={() => setSelectedCustomerId(customer.id)}
+                        onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') setSelectedCustomerId(customer.id); }}>
+                        <td><b>{customer.name}</b></td><td dir="ltr">{customer.phone || '—'}</td><td>{number(rows.length)}</td>
+                        <td>{money(rows.reduce((sum, invoice) => sum + invoiceNet(invoice), 0))}</td>
+                        <td>{money(rows.reduce((sum, invoice) => sum + invoicePaid(invoice), 0))}</td>
+                        <td><b className={balance > 0 ? 'movement-negative' : 'movement-positive'}>{money(balance)}</b></td>
+                        <td>{last ? date(last.day) : 'لا يوجد'}</td><td><span className={'special-badge ' + (balance > 0 ? 'warn' : '')}>{balance > 0 ? 'عليه دين' : 'مسدد'}</span></td>
+                      </tr>;
+                    })}</tbody>
+                  </table></div> : <Empty>لا يوجد عملاء يطابقون البحث أو التصفية.</Empty>}
+                </section>
+                <aside className="ui-card pharmacy-customer-detail">
+                  <div className="pharmacy-inventory-panel-heading"><div><span>بطاقة العميل</span><h3>{selectedCustomer?.name || 'اختر عميلاً'}</h3></div><UserPlus size={24} /></div>
+                  {selectedCustomer ? <>
+                    <div className="pharmacy-detail-meta">
+                      <span>الهاتف <b dir="ltr">{selectedCustomer.phone || 'غير مسجل'}</b></span><span>عدد الفواتير <b>{number(selectedCustomerSales.length)}</b></span>
+                      <span>إجمالي المشتريات <b>{money(selectedCustomerSales.reduce((sum, invoice) => sum + invoiceNet(invoice), 0))}</b></span>
+                      <span>إجمالي المدفوع <b>{money(selectedCustomerSales.reduce((sum, invoice) => sum + invoicePaid(invoice), 0))}</b></span>
+                      <span className="full">الرصيد المتبقي <b className="movement-negative">{money(selectedCustomerSales.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</b></span>
+                    </div>
+                    <h3>آخر فواتير العميل</h3>
+                    <div className="pharmacy-customer-invoices">{selectedCustomerSales.slice(0, 4).map((invoice) => <button key={invoice.id} type="button" onClick={() => setPreviewInvoice(invoice)}><b dir="ltr">{invoice.reference}</b><span>{date(invoice.day)}</span><strong>{money(invoiceBalance(invoice))}</strong></button>)}</div>
+                    <div className="pharmacy-detail-actions">
+                      <button className="ui-button" onClick={() => { setSelectedContact(selectedCustomer.id); go('sales'); }}><ShoppingCart size={17} /> فتح فاتورة بيع</button>
+                      {selectedCustomerSales.some((invoice) => invoiceBalance(invoice) > 0) && <button className="ui-button secondary" onClick={() => openReceipt(selectedCustomerSales.find((invoice) => invoiceBalance(invoice) > 0)!)}><CircleDollarSign size={17} /> تسجيل دفعة</button>}
+                      <button className="ui-button secondary" onClick={() => setCustomerTab('debts')}><FileText size={17} /> كشف الحساب</button>
+                    </div>
+                  </> : <Empty>اختر عميلاً لعرض تفاصيل حسابه.</Empty>}
+                </aside>
+              </div>
+            </>
           )}
-        </>
+
+          {customerTab === 'debts' && (
+            <>
+              <Stats items={[
+                { label: 'إجمالي الديون', value: money(sales.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)), warning: true },
+                { label: 'إجمالي التسديدات', value: money(sales.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+                { label: 'تسديدات اليوم', value: money(sales.flatMap((invoice) => invoice.receipts).filter((payment) => payment.day === today).reduce((sum, payment) => sum + payment.amount, 0)) },
+                { label: 'فواتير غير مسددة', value: sales.filter((invoice) => invoiceBalance(invoice) > 0).length, warning: true },
+              ]} />
+              <section className="ui-card pharmacy-customer-toolbar">
+                <SearchBox value={customerSearch} onChange={setCustomerSearch} label="ابحث باسم العميل أو رقم الفاتورة" />
+                <label>حالة الدين
+                  <select value={debtStatus} onChange={(event) => setDebtStatus(event.target.value as typeof debtStatus)}>
+                    <option value="all">كل الديون</option><option value="partial">مدفوع جزئياً</option><option value="unpaid">غير مسدد</option>
+                  </select>
+                </label>
+                <ExportButton rows={debtInvoices} />
+              </section>
+              <div className="pharmacy-customer-layout">
+                <section className="ui-card pharmacy-customer-list">
+                  {debtInvoices.length ? <div className="special-table-wrap"><table className="ui-table pharmacy-customer-table">
+                    <thead><tr><th>رقم الفاتورة</th><th>العميل</th><th>التاريخ</th><th>إجمالي الفاتورة</th><th>المدفوع</th><th>المتبقي</th><th>آخر دفعة</th><th>الحالة</th></tr></thead>
+                    <tbody>{debtInvoices.map((invoice) => {
+                      const payments = [...invoice.receipts].sort((a, b) => b.day.localeCompare(a.day)), paid = invoicePaid(invoice);
+                      return <tr key={invoice.id} className={selectedDebtInvoice?.id === invoice.id ? 'selected' : ''}
+                        tabIndex={0} onClick={() => { setSelectedDebtInvoiceId(invoice.id); setSelectedCustomerId(invoice.contactId); }}>
+                        <td><b dir="ltr">{invoice.reference}</b></td><td>{contactName(invoice.contactId)}</td><td>{date(invoice.day)}</td>
+                        <td>{money(invoiceNet(invoice))}</td><td>{money(paid)}</td><td><b className="movement-negative">{money(invoiceBalance(invoice))}</b></td>
+                        <td>{payments[0] ? date(payments[0].day) : 'لا توجد دفعة'}</td><td><span className={'special-badge ' + (paid > 0 ? 'warn' : 'danger')}>{paid > 0 ? 'جزئي' : 'غير مسدد'}</span></td>
+                      </tr>;
+                    })}</tbody>
+                  </table></div> : <Empty>لا توجد ديون تطابق البحث أو التصفية.</Empty>}
+                </section>
+                <aside className="ui-card pharmacy-debt-statement">
+                  <div className="pharmacy-inventory-panel-heading"><div><span>كشف حساب العميل</span><h3>{debtCustomer?.name || 'اختر فاتورة'}</h3></div><CircleDollarSign size={24} /></div>
+                  {debtCustomer && selectedDebtInvoice ? <>
+                    <div className="pharmacy-debt-balance"><span>الرصيد المتبقي</span><strong>{money(debtCustomerSales.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</strong></div>
+                    <div className="pharmacy-customer-statement">{debtCustomerSales.map((invoice) => <article key={invoice.id}><span>{date(invoice.day)}</span><b dir="ltr">{invoice.reference}</b><strong>{money(invoiceNet(invoice))}</strong><small>مدفوع {money(invoicePaid(invoice))} · متبقي {money(invoiceBalance(invoice))}</small></article>)}</div>
+                    <div className="pharmacy-detail-actions"><button className="ui-button" onClick={() => openReceipt(selectedDebtInvoice)}><Plus size={17} /> تسجيل دفعة</button><button className="ui-button secondary" onClick={() => setPreviewInvoice(selectedDebtInvoice)}><Printer size={17} /> عرض الفاتورة</button></div>
+                  </> : <Empty>اختر فاتورة لعرض كشف الحساب.</Empty>}
+                  <p className="special-help">يعرض الكشف الفواتير والدفعات المحفوظة فعلياً، بدون إنشاء تواريخ استحقاق غير مسجلة.</p>
+                </aside>
+              </div>
+            </>
+          )}
+        </div>
       )}
       {view === 'reports' && (
         <>
