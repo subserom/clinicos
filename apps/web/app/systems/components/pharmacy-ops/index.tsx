@@ -23,6 +23,7 @@ export default function PharmacyOperations({
   inventoryPane = 'products',
   inventoryProductId,
   onInventoryProductSelect,
+  purchasePane = 'returns',
 }: {
   data: SpecialistData;
   view: string;
@@ -35,6 +36,7 @@ export default function PharmacyOperations({
   inventoryPane?: 'products' | 'batches' | 'stocktake' | 'movements';
   inventoryProductId?: string | null;
   onInventoryProductSelect?: (id: string | null) => void;
+  purchasePane?: 'returns';
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -200,7 +202,8 @@ export default function PharmacyOperations({
           )}
           {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
-          {((view === 'sales' && salePane === 'returns') || view === 'purchases') && can('pharmacy.manage') && (
+          {((view === 'sales' && salePane === 'returns') ||
+            (view === 'purchases' && purchasePane === 'returns')) && can('pharmacy.manage') && (
             <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} initialInvoiceId={returnInvoiceId} />
           )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}

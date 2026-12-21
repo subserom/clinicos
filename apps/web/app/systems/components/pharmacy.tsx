@@ -79,7 +79,11 @@ const productFields: Field[] = [
 export default function Pharmacy({ data, view, base, refresh, can, go, onPending }: Props) {
   const [search, setSearch] = useState(''),
     [filter, setFilter] = useState('all'),
-    [tab, setTab] = useState('invoices'),
+    [purchaseTab, setPurchaseTab] = useState<'invoices' | 'suppliers' | 'returns' | 'accounts'>('invoices'),
+    [purchaseSearch, setPurchaseSearch] = useState(''),
+    [purchaseStatus, setPurchaseStatus] = useState<'all' | 'paid' | 'due'>('all'),
+    [selectedPurchaseInvoiceId, setSelectedPurchaseInvoiceId] = useState<string | null>(null),
+    [selectedSupplierId, setSelectedSupplierId] = useState<string | null>(null),
     [modal, setModal] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
     [selectedContact, setSelectedContact] = useState(''),
@@ -123,6 +127,26 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     sales = data.invoices.filter((i) => i.kind === 'sale'),
     heldSales = data.heldSales || [],
     selectedHeld = heldSales.find((h) => h.id === selectedHeldId) || null;
+  const filteredPurchases = purchases.filter((invoice) => {
+      const query = purchaseSearch.trim().toLowerCase(),
+        supplier = (suppliers.find((item) => item.id === invoice.contactId)?.name || '').toLowerCase(),
+        balance = invoiceBalance(invoice);
+      return (
+        (!query || invoice.reference.toLowerCase().includes(query) || supplier.includes(query)) &&
+        (purchaseStatus === 'all' ||
+          (purchaseStatus === 'paid' && balance <= 0) ||
+          (purchaseStatus === 'due' && balance > 0))
+      );
+    }),
+    selectedPurchaseInvoice =
+      filteredPurchases.find((invoice) => invoice.id === selectedPurchaseInvoiceId) ||
+      filteredPurchases[0] ||
+      null,
+    selectedSupplier =
+      suppliers.find((supplier) => supplier.id === selectedSupplierId) || suppliers[0] || null,
+    selectedSupplierPurchases = selectedSupplier
+      ? purchases.filter((invoice) => invoice.contactId === selectedSupplier.id)
+      : [];
   const inventoryBatches = products.flatMap((product) =>
       product.batches.map((batch) => ({ ...batch, product })),
     ),
@@ -1159,74 +1183,181 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </div>
       )}
       {view === 'purchases' && (
-        <>
-          <div className="special-toolbar">
-            <div className="tabs">
-              <button aria-pressed={tab === 'invoices'} onClick={() => setTab('invoices')}>
-                فواتير الشراء
+        <div className="pharmacy-purchases-workspace">
+          <div className="tabs pharmacy-purchase-tabs" role="tablist" aria-label="أقسام المشتريات والموردين">
+            {([
+              ['invoices', 'فواتير الشراء', <FileText size={18} key="purchase-invoices" />],
+              ['suppliers', 'الموردون', <Truck size={18} key="purchase-suppliers" />],
+              ['returns', 'مرتجعات الشراء', <RotateCcw size={18} key="purchase-returns" />],
+              ['accounts', 'حسابات الموردين', <CircleDollarSign size={18} key="purchase-accounts" />],
+            ] as const).map(([id, label, icon]) => (
+              <button key={id} type="button" role="tab" aria-selected={purchaseTab === id}
+                onClick={() => {
+                  setPurchaseTab(id);
+                  setPurchaseSearch('');
+                  setPurchaseStatus('all');
+                }}>
+                {icon}{label}
               </button>
-              <button aria-pressed={tab === 'suppliers'} onClick={() => setTab('suppliers')}>
-                الموردون
-              </button>
-            </div>
-            {can('pharmacy.manage') && (
-              <div className="actions">
-                <button className="ui-button secondary" onClick={() => setModal('supplier')}>
-                  إضافة مورد
-                </button>
-                <button
-                  className="ui-button"
-                  disabled={!products.length || !suppliers.length}
-                  onClick={() => setModal('purchase')}
-                >
-                  <Plus size={18} />
-                  فاتورة شراء جديدة
-                </button>
-              </div>
-            )}
+            ))}
           </div>
-          <Stats
-            items={[
-              {
-                label: 'إجمالي المشتريات',
-                value: money(purchases.reduce((v, i) => v + invoiceNet(i), 0)),
-              },
-              {
-                label: 'مستحقات الموردين',
-                value: money(purchases.reduce((v, i) => v + invoiceBalance(i), 0)),
-              },
-              { label: 'الموردون', value: suppliers.length },
-            ]}
-          />
-          {!suppliers.length && (
-            <p className="special-notice">
-              أضف مورّداً وصنفاً أولاً، وبعدها تگدر تسجّل فاتورة شراء وتشغيلاتها.
-            </p>
+
+          {purchaseTab === 'invoices' && (
+            <>
+              <Stats items={[
+                { label: 'إجمالي المشتريات', value: money(purchases.reduce((sum, invoice) => sum + invoiceNet(invoice), 0)) },
+                { label: 'عدد الفواتير', value: purchases.length },
+                { label: 'المدفوع', value: money(purchases.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+                { label: 'المستحق', value: money(purchases.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)), warning: true },
+              ]} />
+              <section className="ui-card pharmacy-purchase-toolbar">
+                <SearchBox value={purchaseSearch} onChange={setPurchaseSearch}
+                  label="ابحث برقم الفاتورة أو اسم المورد" />
+                <label>حالة الدفع
+                  <select value={purchaseStatus} onChange={(event) => setPurchaseStatus(event.target.value as typeof purchaseStatus)}>
+                    <option value="all">كل الحالات</option>
+                    <option value="paid">مدفوع</option>
+                    <option value="due">عليه مستحق</option>
+                  </select>
+                </label>
+                {can('pharmacy.manage') && <div className="actions">
+                  <button className="ui-button secondary" onClick={() => setModal('supplier')}><UserPlus size={18} /> إضافة مورد</button>
+                  <button className="ui-button" disabled={!products.length || !suppliers.length}
+                    onClick={() => setModal('purchase')}><Plus size={18} /> فاتورة شراء جديدة</button>
+                </div>}
+              </section>
+              <div className="pharmacy-purchase-layout">
+                <section className="ui-card pharmacy-purchase-list">
+                  {filteredPurchases.length ? <div className="special-table-wrap">
+                    <table className="ui-table pharmacy-purchase-table">
+                      <thead><tr><th>رقم الفاتورة</th><th>المورد</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th></tr></thead>
+                      <tbody>{filteredPurchases.map((invoice) => {
+                        const balance = invoiceBalance(invoice);
+                        return <tr key={invoice.id} className={selectedPurchaseInvoice?.id === invoice.id ? 'selected' : ''}
+                          tabIndex={0} onClick={() => setSelectedPurchaseInvoiceId(invoice.id)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') setSelectedPurchaseInvoiceId(invoice.id);
+                          }}>
+                          <td><b dir="ltr">{invoice.reference}</b></td>
+                          <td>{contactName(invoice.contactId)}</td>
+                          <td>{date(invoice.day)}</td>
+                          <td>{money(invoiceNet(invoice))}</td>
+                          <td>{money(invoicePaid(invoice))}</td>
+                          <td>{money(balance)}</td>
+                          <td><span className={'special-badge ' + (balance > 0 ? 'warn' : '')}>{balance > 0 ? 'مدفوع جزئياً' : 'مدفوع'}</span></td>
+                        </tr>;
+                      })}</tbody>
+                    </table>
+                  </div> : <Empty>لا توجد فواتير تطابق البحث أو التصفية.</Empty>}
+                </section>
+                <aside className="ui-card pharmacy-purchase-detail">
+                  <div className="pharmacy-inventory-panel-heading"><div><span>تفاصيل فاتورة الشراء</span><h3 dir="ltr">{selectedPurchaseInvoice?.reference || '—'}</h3></div><ReceiptText size={24} /></div>
+                  {selectedPurchaseInvoice ? <>
+                    <div className="pharmacy-detail-meta">
+                      <span>المورد <b>{contactName(selectedPurchaseInvoice.contactId)}</b></span>
+                      <span>التاريخ <b>{date(selectedPurchaseInvoice.day)}</b></span>
+                      <span>عدد الأصناف <b>{number(selectedPurchaseInvoice.lines.length)}</b></span>
+                      <span>حالة الدفع <b>{invoiceBalance(selectedPurchaseInvoice) > 0 ? 'مدفوع جزئياً' : 'مدفوع'}</b></span>
+                    </div>
+                    <div className="pharmacy-detail-lines">{selectedPurchaseInvoice.lines.map((line, index) => <div key={index}>
+                      <b>{line.name}</b><span>{number(line.quantity)} × {money(line.price)}</span><strong>{money(line.quantity * line.price)}</strong>
+                    </div>)}</div>
+                    <div className="pharmacy-detail-totals">
+                      <span>الإجمالي <b>{money(invoiceNet(selectedPurchaseInvoice))}</b></span>
+                      <span>المدفوع <b>{money(invoicePaid(selectedPurchaseInvoice))}</b></span>
+                      <span className={invoiceBalance(selectedPurchaseInvoice) > 0 ? 'due' : ''}>المتبقي <b>{money(invoiceBalance(selectedPurchaseInvoice))}</b></span>
+                    </div>
+                    <div className="pharmacy-detail-actions">
+                      <button className="ui-button" onClick={() => setPreviewInvoice(selectedPurchaseInvoice)}><Printer size={17} /> عرض الفاتورة</button>
+                      {invoiceBalance(selectedPurchaseInvoice) > 0 && <button className="ui-button secondary" onClick={() => openReceipt(selectedPurchaseInvoice)}><CircleDollarSign size={17} /> تسجيل دفعة</button>}
+                      <button className="ui-button secondary" onClick={() => { setReturnInvoiceId(selectedPurchaseInvoice.id); setPurchaseTab('returns'); }}><RotateCcw size={17} /> فتح مرتجع</button>
+                    </div>
+                  </> : <Empty>اختر فاتورة لعرض تفاصيلها.</Empty>}
+                </aside>
+              </div>
+            </>
           )}
-          <section className="ui-card">
-            {tab === 'invoices' ? (
-              documentList(purchases)
-            ) : suppliers.length ? (
-              suppliers.map((c) => (
-                <div className="special-list-row" key={c.id}>
-                  <Truck size={22} />
-                  <b>{c.name}</b>
-                  <span>{c.phone || 'بدون هاتف'}</span>
-                  <span>
-                    {money(
-                      purchases
-                        .filter((i) => i.contactId === c.id)
-                        .reduce((v, i) => v + invoiceBalance(i), 0),
-                    )}{' '}
-                    مستحق
-                  </span>
-                </div>
-              ))
-            ) : (
-              <Empty />
-            )}
-          </section>
-        </>
+
+          {purchaseTab === 'suppliers' && (
+            <>
+              <Stats items={[
+                { label: 'إجمالي الموردين', value: suppliers.length },
+                { label: 'موردون لديهم فواتير', value: suppliers.filter((supplier) => purchases.some((invoice) => invoice.contactId === supplier.id)).length },
+                { label: 'إجمالي المستحقات', value: money(purchases.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)), warning: true },
+                { label: 'إجمالي المدفوع', value: money(purchases.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+              ]} />
+              <section className="ui-card pharmacy-purchase-toolbar">
+                <SearchBox value={purchaseSearch} onChange={setPurchaseSearch} label="ابحث باسم المورد أو رقم الهاتف" />
+                {can('pharmacy.manage') && <button className="ui-button" onClick={() => setModal('supplier')}><Plus size={18} /> إضافة مورد</button>}
+              </section>
+              <div className="pharmacy-purchase-layout">
+                <section className="ui-card pharmacy-purchase-list">
+                  {suppliers.length ? <div className="special-table-wrap"><table className="ui-table pharmacy-purchase-table">
+                    <thead><tr><th>المورد</th><th>الهاتف</th><th>عدد الفواتير</th><th>إجمالي المشتريات</th><th>المدفوع</th><th>المستحق</th></tr></thead>
+                    <tbody>{suppliers.filter((supplier) => (supplier.name + ' ' + supplier.phone).toLowerCase().includes(purchaseSearch.toLowerCase())).map((supplier) => {
+                      const rows = purchases.filter((invoice) => invoice.contactId === supplier.id);
+                      return <tr key={supplier.id} className={selectedSupplier?.id === supplier.id ? 'selected' : ''}
+                        tabIndex={0} onClick={() => setSelectedSupplierId(supplier.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') setSelectedSupplierId(supplier.id);
+                        }}>
+                        <td><b>{supplier.name}</b></td><td dir="ltr">{supplier.phone || '—'}</td><td>{number(rows.length)}</td>
+                        <td>{money(rows.reduce((sum, invoice) => sum + invoiceNet(invoice), 0))}</td>
+                        <td>{money(rows.reduce((sum, invoice) => sum + invoicePaid(invoice), 0))}</td>
+                        <td><b className={rows.some((invoice) => invoiceBalance(invoice) > 0) ? 'movement-negative' : 'movement-positive'}>{money(rows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</b></td>
+                      </tr>;
+                    })}</tbody>
+                  </table></div> : <Empty>أضف أول مورد حتى يظهر هنا.</Empty>}
+                </section>
+                <aside className="ui-card pharmacy-supplier-detail">
+                  <div className="pharmacy-inventory-panel-heading"><div><span>بطاقة المورد</span><h3>{selectedSupplier?.name || 'اختر مورداً'}</h3></div><Truck size={24} /></div>
+                  {selectedSupplier ? <>
+                    <div className="pharmacy-detail-meta"><span>الهاتف <b dir="ltr">{selectedSupplier.phone || 'غير مسجل'}</b></span><span>عدد الفواتير <b>{number(selectedSupplierPurchases.length)}</b></span><span>إجمالي المشتريات <b>{money(selectedSupplierPurchases.reduce((sum, invoice) => sum + invoiceNet(invoice), 0))}</b></span><span>الرصيد المستحق <b>{money(selectedSupplierPurchases.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0))}</b></span></div>
+                    <h3>آخر فواتير الشراء</h3>
+                    <div className="pharmacy-supplier-invoices">{selectedSupplierPurchases.slice(0, 4).map((invoice) => <button key={invoice.id} type="button" onClick={() => { setSelectedPurchaseInvoiceId(invoice.id); setPurchaseTab('invoices'); }}><b dir="ltr">{invoice.reference}</b><span>{date(invoice.day)}</span><strong>{money(invoiceBalance(invoice))}</strong></button>)}</div>
+                    <div className="pharmacy-detail-actions"><button className="ui-button" disabled={!products.length} onClick={() => setModal('purchase')}><Plus size={17} /> فاتورة شراء جديدة</button><button className="ui-button secondary" onClick={() => setPurchaseTab('accounts')}><FileText size={17} /> كشف الحساب</button></div>
+                  </> : <Empty>اختر مورداً لعرض تفاصيله.</Empty>}
+                </aside>
+              </div>
+            </>
+          )}
+
+          {purchaseTab === 'returns' && can('pharmacy.manage') && (
+            <PharmacyOperations data={data} view={view} base={base} refresh={refresh} can={can}
+              onPending={onPending} purchasePane="returns" returnInvoiceId={returnInvoiceId} />
+          )}
+
+          {purchaseTab === 'accounts' && (
+            <>
+              <Stats items={[
+                { label: 'إجمالي المستحق', value: money(purchases.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0)), warning: true },
+                { label: 'إجمالي المشتريات', value: money(purchases.reduce((sum, invoice) => sum + invoice.total, 0)) },
+                { label: 'إجمالي المرتجعات', value: money(purchases.reduce((sum, invoice) => sum + (invoice.returnedTotal || 0), 0)) },
+                { label: 'إجمالي الدفعات', value: money(purchases.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+              ]} />
+              <section className="ui-card pharmacy-purchase-toolbar"><SearchBox value={purchaseSearch} onChange={setPurchaseSearch} label="ابحث عن مورد بالاسم أو الهاتف" /></section>
+              <div className="pharmacy-purchase-layout">
+                <section className="ui-card pharmacy-purchase-list"><div className="special-table-wrap"><table className="ui-table pharmacy-purchase-table">
+                  <thead><tr><th>المورد</th><th>المشتريات</th><th>المرتجعات</th><th>الدفعات</th><th>الرصيد الحالي</th><th>الحالة</th></tr></thead>
+                  <tbody>{suppliers.filter((supplier) => (supplier.name + ' ' + supplier.phone).toLowerCase().includes(purchaseSearch.toLowerCase())).map((supplier) => {
+                    const rows = purchases.filter((invoice) => invoice.contactId === supplier.id), balance = rows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0);
+                    return <tr key={supplier.id} className={selectedSupplier?.id === supplier.id ? 'selected' : ''} onClick={() => setSelectedSupplierId(supplier.id)}>
+                      <td><b>{supplier.name}</b><small dir="ltr">{supplier.phone || '—'}</small></td>
+                      <td>{money(rows.reduce((sum, invoice) => sum + invoice.total, 0))}</td><td>{money(rows.reduce((sum, invoice) => sum + (invoice.returnedTotal || 0), 0))}</td><td>{money(rows.reduce((sum, invoice) => sum + invoicePaid(invoice), 0))}</td><td><b className={balance > 0 ? 'movement-negative' : 'movement-positive'}>{money(balance)}</b></td><td><span className={'special-badge ' + (balance > 0 ? 'warn' : '')}>{balance > 0 ? 'عليه مستحق' : 'مسدد'}</span></td>
+                    </tr>;
+                  })}</tbody>
+                </table></div></section>
+                <aside className="ui-card pharmacy-supplier-detail">
+                  <div className="pharmacy-inventory-panel-heading"><div><span>كشف حساب المورد</span><h3>{selectedSupplier?.name || 'اختر مورداً'}</h3></div><CircleDollarSign size={24} /></div>
+                  {selectedSupplier ? <>
+                    <div className="pharmacy-supplier-statement">{selectedSupplierPurchases.map((invoice) => <article key={invoice.id}><span>{date(invoice.day)}</span><b dir="ltr">{invoice.reference}</b><span>فاتورة شراء</span><strong>{money(invoiceNet(invoice))}</strong><small>دفعات {money(invoicePaid(invoice))} · متبقي {money(invoiceBalance(invoice))}</small></article>)}</div>
+                    {selectedSupplierPurchases.some((invoice) => invoiceBalance(invoice) > 0) && <button className="ui-button" onClick={() => openReceipt(selectedSupplierPurchases.find((invoice) => invoiceBalance(invoice) > 0)!)}><Plus size={17} /> تسجيل دفعة</button>}
+                  </> : <Empty>اختر مورداً لعرض كشف حسابه.</Empty>}
+                </aside>
+              </div>
+            </>
+          )}
+        </div>
       )}
       {view === 'customers' && (
         <>
@@ -1338,7 +1469,7 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           )}
         </>
       )}
-      {(['purchases', 'reports'].includes(view) || (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
+      {(view === 'reports' || (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
         <PharmacyOperations
           data={data}
           view={view}

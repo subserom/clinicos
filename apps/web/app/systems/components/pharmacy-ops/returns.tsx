@@ -256,8 +256,9 @@ export default function Returns({
             </label>
             {invoice && (
               <div className="pharmacy-return-customer">
-                <span>العميل</span>
-                <b>{a.data.contacts.find((contact) => contact.id === invoice.contactId)?.name || 'زبون نقدي'}</b>
+                <span>{kind === 'purchase' ? 'المورد' : 'العميل'}</span>
+                <b>{a.data.contacts.find((contact) => contact.id === invoice.contactId)?.name ||
+                  (kind === 'purchase' ? 'مورد غير مسجل' : 'زبون نقدي')}</b>
               </div>
             )}
             {kind === 'sale' && (
