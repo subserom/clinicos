@@ -6,7 +6,7 @@ import { baghdadDay } from '../../../../../../packages/config/src/clinic-time';
 import { useRequestIntent } from '../../../components/ui/use-request-intent';
 import { api } from '../shared';
 import ProductEditor from './product';
-import StockCount from './stocktake';
+import StockCount, { InventoryMovements } from './stocktake';
 import Returns from './returns';
 import Finance from './finance';
 import Shifts from './shifts';
@@ -20,6 +20,9 @@ export default function PharmacyOperations({
   onPending,
   salePane = 'shifts',
   returnInvoiceId,
+  inventoryPane = 'products',
+  inventoryProductId,
+  onInventoryProductSelect,
 }: {
   data: SpecialistData;
   view: string;
@@ -29,6 +32,9 @@ export default function PharmacyOperations({
   onPending?: (pending: boolean) => void;
   salePane?: 'shifts' | 'returns';
   returnInvoiceId?: string | null;
+  inventoryPane?: 'products' | 'batches' | 'stocktake' | 'movements';
+  inventoryProductId?: string | null;
+  onInventoryProductSelect?: (id: string | null) => void;
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -121,7 +127,7 @@ export default function PharmacyOperations({
     : null;
   return (
     <section className="special-operations" aria-label="عمليات الصيدلية" aria-busy={busy}>
-      {!(view === 'sales' && salePane === 'returns') && (
+      {view !== 'inventory' && !(view === 'sales' && salePane === 'returns') && (
         <header className="card-heading">
           <h2>العمليات والسجلات الموثقة</h2>
           <button
@@ -179,11 +185,18 @@ export default function PharmacyOperations({
       {!ops && !error && <p role="status">جارٍ تحميل العمليات…</p>}
       {a && (
         <fieldset disabled={busy} className="special-ops-fields">
-          {view === 'inventory' && can('pharmacy.manage') && (
-            <>
-              <ProductEditor a={a} />
-              <StockCount a={a} />
-            </>
+          {view === 'inventory' && inventoryPane === 'products' && can('pharmacy.manage') && (
+            <ProductEditor
+              a={a}
+              selectedId={inventoryProductId}
+              onSelect={onInventoryProductSelect}
+            />
+          )}
+          {view === 'inventory' && inventoryPane === 'stocktake' && can('pharmacy.manage') && (
+            <StockCount a={a} />
+          )}
+          {view === 'inventory' && inventoryPane === 'movements' && can('pharmacy.manage') && (
+            <InventoryMovements a={a} />
           )}
           {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
@@ -197,4 +210,5 @@ export default function PharmacyOperations({
     </section>
   );
 }
+
 
