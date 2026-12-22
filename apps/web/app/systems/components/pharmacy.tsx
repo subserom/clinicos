@@ -27,6 +27,12 @@ import {
   Printer,
   RotateCcw,
   CircleDollarSign,
+  BarChart3,
+  Boxes,
+  HandCoins,
+  TrendingUp,
+  WalletCards,
+  Download,
 } from 'lucide-react';
 import type {
   SpecialistData,
@@ -90,6 +96,17 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     [debtStatus, setDebtStatus] = useState<'all' | 'partial' | 'unpaid'>('all'),
     [selectedCustomerId, setSelectedCustomerId] = useState<string | null>(null),
     [selectedDebtInvoiceId, setSelectedDebtInvoiceId] = useState<string | null>(null),
+    [reportTab, setReportTab] = useState<
+      'sales' | 'profits' | 'inventory' | 'purchases' | 'debts'
+    >('sales'),
+    [reportDraftFrom, setReportDraftFrom] = useState(addDays(baghdadDay(), -30)),
+    [reportDraftTo, setReportDraftTo] = useState(baghdadDay()),
+    [reportDraftMethod, setReportDraftMethod] = useState('all'),
+    [reportFilter, setReportFilter] = useState({
+      from: addDays(baghdadDay(), -30),
+      to: baghdadDay(),
+      method: 'all',
+    }),
     [modal, setModal] = useState(''),
     [receipt, setReceipt] = useState<SpecialistInvoice | null>(null),
     [selectedContact, setSelectedContact] = useState(''),
@@ -228,6 +245,79 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
     }),
     selectedInvoice =
       filteredSales.find((invoice) => invoice.id === selectedInvoiceId) || filteredSales[0] || null;
+  const reportSales = sales.filter(
+      (invoice) => invoice.day >= reportFilter.from && invoice.day <= reportFilter.to,
+    ),
+    reportPurchases = purchases.filter(
+      (invoice) => invoice.day >= reportFilter.from && invoice.day <= reportFilter.to,
+    ),
+    reportDebtInvoices = reportSales.filter((invoice) => invoiceBalance(invoice) > 0),
+    reportSalesTotal = reportSales.reduce((sum, invoice) => sum + invoice.total, 0),
+    reportReturnsTotal = reportSales.reduce(
+      (sum, invoice) => sum + (invoice.returnedTotal || 0),
+      0,
+    ),
+    reportNetSales = reportSales.reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+    reportPaid = reportSales.reduce((sum, invoice) => sum + invoicePaid(invoice), 0),
+    reportDebt = reportSales.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0),
+    reportPurchaseTotal = reportPurchases.reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+    reportSupplierDue = reportPurchases.reduce(
+      (sum, invoice) => sum + invoiceBalance(invoice),
+      0,
+    ),
+    reportDailyRows = Array.from(new Set(reportSales.map((invoice) => invoice.day)))
+      .sort((a, b) => b.localeCompare(a))
+      .map((day) => {
+        const rows = reportSales.filter((invoice) => invoice.day === day),
+          gross = rows.reduce((sum, invoice) => sum + invoice.total, 0),
+          returned = rows.reduce((sum, invoice) => sum + (invoice.returnedTotal || 0), 0);
+        return { day, count: rows.length, gross, returned, net: gross - returned };
+      }),
+    reportPurchaseDailyRows = Array.from(new Set(reportPurchases.map((invoice) => invoice.day)))
+      .sort((a, b) => b.localeCompare(a))
+      .map((day) => {
+        const rows = reportPurchases.filter((invoice) => invoice.day === day);
+        return {
+          day,
+          count: rows.length,
+          total: rows.reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+          paid: rows.reduce((sum, invoice) => sum + invoicePaid(invoice), 0),
+          due: rows.reduce((sum, invoice) => sum + invoiceBalance(invoice), 0),
+        };
+      }),
+    reportTopProducts = Array.from(
+      reportSales
+        .flatMap((invoice) => invoice.lines)
+        .reduce((map, line) => {
+          const current = map.get(line.name) || { name: line.name, quantity: 0, revenue: 0 };
+          current.quantity += line.quantity;
+          current.revenue += line.quantity * line.price;
+          map.set(line.name, current);
+          return map;
+        }, new Map<string, { name: string; quantity: number; revenue: number }>())
+        .values(),
+    )
+      .sort((a, b) => b.revenue - a.revenue)
+      .slice(0, 5),
+    reportMaxDay = Math.max(1, ...reportDailyRows.map((row) => row.net)),
+    reportStockValue = products.reduce(
+      (sum, product) =>
+        sum +
+        product.batches.reduce(
+          (batchSum, batch) => batchSum + batch.quantity * (batch.unitCost || 0),
+          0,
+        ),
+      0,
+    ),
+    reportExpired = products.filter((product) =>
+      product.batches.some((batch) => batch.quantity > 0 && batch.expiresOn < today),
+    ).length,
+    reportExpiring = products.filter((product) =>
+      product.batches.some(
+        (batch) => batch.quantity > 0 && batch.expiresOn >= today && batch.expiresOn <= near,
+      ),
+    ).length,
+    reportLowStock = products.filter((product) => stock(product) <= product.lowThreshold).length;
   const filtered = products.filter(
     (p) =>
       (view !== 'sales' || p.active !== false) &&
@@ -1521,52 +1611,212 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         </div>
       )}
       {view === 'reports' && (
-        <>
+        <div className="pharmacy-reports-workspace">
           {!can('finance.manage') ? (
             <Empty>الحسابات والتقارير متاحة للحسابات المخوّلة فقط.</Empty>
           ) : (
             <>
-              <div className="special-toolbar">
-                <p>الفواتير والتحصيل حسب تاريخ الاستلام</p>
-                <ExportButton rows={data.invoices} />
+              <header className="pharmacy-report-heading">
+                <div>
+                  <span>التحليلات المالية والتشغيلية</span>
+                  <h2>التقارير</h2>
+                </div>
+                <div className="actions">
+                  <button className="ui-button secondary" type="button" onClick={() => window.print()}>
+                    <Printer size={18} /> طباعة
+                  </button>
+                  {reportTab === 'inventory' ? (
+                    <button className="ui-button secondary" type="button" disabled title="تصدير المخزون غير متاح في الواجهة الحالية">
+                      <Download size={18} /> تصدير CSV
+                    </button>
+                  ) : (
+                    <ExportButton
+                      rows={
+                        reportTab === 'purchases'
+                          ? reportPurchases
+                          : reportTab === 'debts'
+                            ? reportDebtInvoices
+                            : reportSales
+                      }
+                    />
+                  )}
+                </div>
+              </header>
+
+              <form
+                className="ui-card pharmacy-report-filter"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setReportFilter({
+                    from: reportDraftFrom,
+                    to: reportDraftTo,
+                    method: reportDraftMethod,
+                  });
+                }}
+              >
+                <label>
+                  من
+                  <input type="date" required value={reportDraftFrom} onChange={(event) => setReportDraftFrom(event.target.value)} />
+                </label>
+                <label>
+                  إلى
+                  <input type="date" required value={reportDraftTo} onChange={(event) => setReportDraftTo(event.target.value)} />
+                </label>
+                <label>
+                  الفرع
+                  <select value={data.branch.id} disabled aria-label="الفرع الحالي">
+                    <option value={data.branch.id}>{data.branch.name}</option>
+                  </select>
+                </label>
+                <label>
+                  طريقة التحصيل
+                  <select value={reportDraftMethod} onChange={(event) => setReportDraftMethod(event.target.value)}>
+                    <option value="all">كل الطرق</option>
+                    <option value="cash">نقداً</option>
+                    <option value="card">بطاقة</option>
+                    <option value="transfer">تحويل</option>
+                    <option value="unrecorded">غير مسجلة</option>
+                  </select>
+                </label>
+                <button className="ui-button" disabled={reportDraftFrom > reportDraftTo}>
+                  تطبيق
+                </button>
+              </form>
+
+              <div className="pharmacy-report-tabs" role="tablist" aria-label="أنواع التقارير">
+                <button type="button" role="tab" aria-selected={reportTab === 'sales'} onClick={() => setReportTab('sales')}>
+                  <ReceiptText size={18} /> المبيعات
+                </button>
+                <button type="button" role="tab" aria-selected={reportTab === 'profits'} onClick={() => setReportTab('profits')}>
+                  <TrendingUp size={18} /> الأرباح
+                </button>
+                <button type="button" role="tab" aria-selected={reportTab === 'inventory'} onClick={() => setReportTab('inventory')}>
+                  <Boxes size={18} /> المخزون
+                </button>
+                <button type="button" role="tab" aria-selected={reportTab === 'purchases'} onClick={() => setReportTab('purchases')}>
+                  <ShoppingCart size={18} /> المشتريات
+                </button>
+                <button type="button" role="tab" aria-selected={reportTab === 'debts'} onClick={() => setReportTab('debts')}>
+                  <WalletCards size={18} /> الديون
+                </button>
               </div>
-              <Stats
-                items={[
-                  {
-                    label: 'إجمالي المبيعات',
-                    value: money(sales.reduce((v, i) => v + invoiceNet(i), 0)),
-                  },
-                  {
-                    label: 'المقبوض اليوم',
-                    value: money(
-                      sales
-                        .flatMap((i) => i.receipts)
-                        .filter((r) => r.day === today)
-                        .reduce((v, r) => v + r.amount, 0),
-                    ),
-                  },
-                  {
-                    label: 'ديون العملاء',
-                    value: money(sales.reduce((v, i) => v + invoiceBalance(i), 0)),
-                  },
-                  {
-                    label: 'مستحقات الموردين',
-                    value: money(purchases.reduce((v, i) => v + invoiceBalance(i), 0)),
-                  },
-                ]}
-              />
-              <section className="ui-card">
-                <h2>سجل الفواتير والدفعات</h2>
-                {documentList(data.invoices)}
-              </section>
-              <p className="special-notice">
-                الكشف أعلاه لكل السجل. استخدم فترة العمليات أدناه لحساب الربح والمصروفات والتدفقات
-                وCSV المصفّى؛ تظهر الكلفة عند وجود تخصيص تشغيلات موثق، للفواتير الجديدة أو التاريخية
-                التي طابقها المالك مع مستندها الأصلي.
-              </p>
+
+              {reportTab === 'sales' && (
+                <div className="pharmacy-report-pane">
+                  <div className="pharmacy-report-stats">
+                    <Stats items={[
+                      { label: 'إجمالي المبيعات', value: money(reportSalesTotal) },
+                      { label: 'المرتجعات', value: money(reportReturnsTotal), warning: reportReturnsTotal > 0 },
+                      { label: 'صافي المبيعات', value: money(reportNetSales) },
+                      { label: 'عدد الفواتير', value: reportSales.length },
+                    ]} />
+                  </div>
+                  {reportSales.length ? (
+                    <>
+                      <div className="pharmacy-report-visuals">
+                        <section className="ui-card pharmacy-sales-chart">
+                          <div className="pharmacy-report-card-title"><h3><BarChart3 size={20} /> المبيعات حسب اليوم</h3><span>{date(reportFilter.from)} — {date(reportFilter.to)}</span></div>
+                          <div className="pharmacy-report-bars" aria-label="مخطط المبيعات اليومية">
+                            {reportDailyRows.slice(0, 14).reverse().map((row) => (
+                              <article key={row.day} title={date(row.day) + ' · ' + money(row.net)}>
+                                <b style={{ height: Math.max(8, (row.net / reportMaxDay) * 100) + '%' }} />
+                                <span>{date(row.day)}</span>
+                              </article>
+                            ))}
+                          </div>
+                        </section>
+                        <section className="ui-card pharmacy-collection-card">
+                          <div className="pharmacy-report-card-title"><h3><CreditCard size={20} /> التحصيل</h3></div>
+                          <div
+                            className="pharmacy-collection-donut"
+                            style={{ background: `conic-gradient(var(--green) 0 ${reportNetSales ? Math.min(100, Math.max(0, (reportPaid / reportNetSales) * 100)) : 0}%, color-mix(in srgb, var(--danger) 72%, white) 0 100%)` }}
+                          >
+                            <span><small>المبيعات</small><strong>{money(reportNetSales)}</strong></span>
+                          </div>
+                          <div className="pharmacy-collection-legend">
+                            <span><i className="paid" /> المحصل <b>{money(reportPaid)}</b></span>
+                            <span><i className="due" /> المتبقي <b>{money(reportDebt)}</b></span>
+                          </div>
+                        </section>
+                      </div>
+                      <div className="pharmacy-report-bottom-grid">
+                        <section className="ui-card pharmacy-report-table-card">
+                          <div className="pharmacy-report-card-title"><h3><CalendarClock size={20} /> ملخص المبيعات اليومي</h3></div>
+                          <div className="special-table-wrap"><table className="ui-table"><thead><tr><th>التاريخ</th><th>عدد الفواتير</th><th>الإجمالي</th><th>المرتجعات</th><th>الصافي</th></tr></thead>
+                            <tbody>{reportDailyRows.map((row) => <tr key={row.day}><td>{date(row.day)}</td><td>{number(row.count)}</td><td>{money(row.gross)}</td><td>{money(row.returned)}</td><td><b>{money(row.net)}</b></td></tr>)}</tbody>
+                          </table></div>
+                        </section>
+                        <section className="ui-card pharmacy-top-products">
+                          <div className="pharmacy-report-card-title"><h3><Package size={20} /> الأصناف الأكثر مبيعاً</h3></div>
+                          {reportTopProducts.map((product, index) => <article key={product.name}><span>{number(index + 1)}</span><div><b>{product.name}</b><small>{number(product.quantity)} وحدة</small></div><strong>{money(product.revenue)}</strong></article>)}
+                        </section>
+                      </div>
+                    </>
+                  ) : <Empty>لا توجد مبيعات ضمن الفترة المحددة.</Empty>}
+                </div>
+              )}
+
+              {reportTab === 'profits' && (
+                <div className="pharmacy-report-pane">
+                  <section className="ui-card pharmacy-report-intro">
+                    <TrendingUp size={26} />
+                    <div><h3>الأرباح والتدفق النقدي</h3><p>يعرض الحساب الفعلي لصافي المبيعات والكلفة والمصروفات والتدفق ضمن الفترة المحددة، اعتماداً على السجلات الموثقة فقط.</p></div>
+                  </section>
+                </div>
+              )}
+
+              {reportTab === 'inventory' && (
+                <div className="pharmacy-report-pane">
+                  <div className="pharmacy-report-stats"><Stats items={[
+                    { label: 'قيمة المخزون الحالية', value: money(reportStockValue) },
+                    { label: 'إجمالي الأصناف', value: products.length },
+                    { label: 'مخزون منخفض', value: reportLowStock, warning: reportLowStock > 0 },
+                    { label: 'منتهي أو قريب الانتهاء', value: reportExpired + reportExpiring, warning: reportExpired + reportExpiring > 0 },
+                  ]} /></div>
+                  <section className="ui-card pharmacy-report-table-card">
+                    <div className="pharmacy-report-card-title"><h3><Boxes size={20} /> حالة المخزون الحالية</h3><span>هذا التقرير لقطة حالية ولا يتغير بفترة الفواتير</span></div>
+                    {products.length ? <div className="special-table-wrap"><table className="ui-table"><thead><tr><th>الصنف</th><th>المتاح</th><th>حد التنبيه</th><th>قيمة الكلفة</th><th>الحالة</th></tr></thead><tbody>
+                      {products.map((product) => {
+                        const available = stock(product), value = product.batches.reduce((sum, batch) => sum + batch.quantity * (batch.unitCost || 0), 0), expired = product.batches.some((batch) => batch.quantity > 0 && batch.expiresOn < today), expiring = product.batches.some((batch) => batch.quantity > 0 && batch.expiresOn >= today && batch.expiresOn <= near);
+                        return <tr key={product.id}><td><b>{product.name}</b><small>{product.scientificName} · {product.strength}</small></td><td>{number(available)} {product.unit}</td><td>{number(product.lowThreshold)}</td><td>{money(value)}</td><td><span className={'special-badge ' + (expired ? 'danger' : available <= product.lowThreshold || expiring ? 'warn' : 'success')}>{expired ? 'منتهي' : available <= product.lowThreshold ? 'منخفض' : expiring ? 'صلاحية قريبة' : 'جيد'}</span></td></tr>;
+                      })}
+                    </tbody></table></div> : <Empty>لا توجد أصناف مخزنية بعد.</Empty>}
+                  </section>
+                </div>
+              )}
+
+              {reportTab === 'purchases' && (
+                <div className="pharmacy-report-pane">
+                  <div className="pharmacy-report-stats"><Stats items={[
+                    { label: 'إجمالي المشتريات', value: money(reportPurchaseTotal) },
+                    { label: 'المدفوع للموردين', value: money(reportPurchases.reduce((sum, invoice) => sum + invoicePaid(invoice), 0)) },
+                    { label: 'المستحق للموردين', value: money(reportSupplierDue), warning: reportSupplierDue > 0 },
+                    { label: 'عدد الفواتير', value: reportPurchases.length },
+                  ]} /></div>
+                  <section className="ui-card pharmacy-report-table-card">
+                    <div className="pharmacy-report-card-title"><h3><Truck size={20} /> ملخص المشتريات حسب اليوم</h3><span>{date(reportFilter.from)} — {date(reportFilter.to)}</span></div>
+                    {reportPurchaseDailyRows.length ? <div className="special-table-wrap"><table className="ui-table"><thead><tr><th>التاريخ</th><th>عدد الفواتير</th><th>الإجمالي</th><th>المدفوع</th><th>المستحق</th></tr></thead><tbody>{reportPurchaseDailyRows.map((row) => <tr key={row.day}><td>{date(row.day)}</td><td>{number(row.count)}</td><td>{money(row.total)}</td><td>{money(row.paid)}</td><td><b className={row.due > 0 ? 'movement-negative' : ''}>{money(row.due)}</b></td></tr>)}</tbody></table></div> : <Empty>لا توجد مشتريات ضمن الفترة المحددة.</Empty>}
+                  </section>
+                </div>
+              )}
+
+              {reportTab === 'debts' && (
+                <div className="pharmacy-report-pane">
+                  <div className="pharmacy-report-stats"><Stats items={[
+                    { label: 'إجمالي الديون', value: money(reportDebt) },
+                    { label: 'فواتير عليها رصيد', value: reportDebtInvoices.length },
+                    { label: 'عملاء مدينون', value: new Set(reportDebtInvoices.map((invoice) => invoice.contactId).filter(Boolean)).size },
+                    { label: 'المحصل من فواتير الفترة', value: money(reportPaid) },
+                  ]} /></div>
+                  <section className="ui-card pharmacy-report-table-card">
+                    <div className="pharmacy-report-card-title"><h3><HandCoins size={20} /> ديون العملاء</h3><span>حسب تاريخ الفاتورة ضمن الفترة المحددة</span></div>
+                    {reportDebtInvoices.length ? <div className="special-table-wrap"><table className="ui-table"><thead><tr><th>الفاتورة</th><th>العميل</th><th>التاريخ</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th></tr></thead><tbody>{reportDebtInvoices.map((invoice) => <tr key={invoice.id}><td dir="ltr"><b>{invoice.reference}</b></td><td>{contactName(invoice.contactId)}</td><td>{date(invoice.day)}</td><td>{money(invoiceNet(invoice))}</td><td>{money(invoicePaid(invoice))}</td><td><b className="movement-negative">{money(invoiceBalance(invoice))}</b></td></tr>)}</tbody></table></div> : <Empty>لا توجد ديون ضمن الفترة المحددة.</Empty>}
+                  </section>
+                </div>
+              )}
             </>
           )}
-        </>
+        </div>
       )}
       {(view === 'reports' || (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
         <PharmacyOperations
@@ -1578,6 +1828,8 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           onPending={onPending}
           salePane={saleTab === 'returns' ? 'returns' : 'shifts'}
           returnInvoiceId={returnInvoiceId}
+          reportPane={reportTab}
+          reportFilter={reportFilter}
         />
       )}
       {modal === 'product' && (
