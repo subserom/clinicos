@@ -2,15 +2,36 @@
 import { useState } from 'react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import type { OpsProps } from './context';
-export default function ProductEditor({ a }: { a: OpsProps }) {
-  const [id, setId] = useState(''),
+export default function ProductEditor({
+  a,
+  selectedId,
+  onSelect,
+}: {
+  a: OpsProps;
+  selectedId?: string | null;
+  onSelect?: (id: string | null) => void;
+}) {
+  const [localId, setLocalId] = useState(''),
+    id = selectedId === undefined ? localId : selectedId || '',
+    select = (next: string) => {
+      if (onSelect) onSelect(next || null);
+      else setLocalId(next);
+    },
     p = a.data.products.find((v) => v.id === id);
   return (
-    <section className="ui-card">
-      <h3>تعديل الصنف والوحدات والأرشفة</h3>
-      <label>
-        الصنف المراد تعديله
-        <select aria-label="الصنف المراد تعديله" value={id} onChange={(e) => setId(e.target.value)}>
+    <section className="ui-card pharmacy-product-editor">
+      <header className="pharmacy-inventory-panel-heading">
+        <div>
+          <span>تفاصيل الصنف</span>
+          <h3>{p?.name || 'اختر صنفاً من الجدول'}</h3>
+        </div>
+        {p && <span className={'special-badge ' + (p.active === false ? 'warn' : 'success')}>
+          {p.active === false ? 'مؤرشف' : 'صنف فعّال'}
+        </span>}
+      </header>
+      <label className="pharmacy-product-selector">
+        الانتقال إلى صنف
+        <select aria-label="الصنف المراد تعديله" value={id} onChange={(e) => select(e.target.value)}>
           <option value="">اختر صنفاً</option>
           {a.data.products.map((p) => (
             <option key={p.id} value={p.id}>
@@ -21,6 +42,7 @@ export default function ProductEditor({ a }: { a: OpsProps }) {
         </select>
       </label>
       {p && <ProductForm key={p.id + ':' + p.version} p={p} a={a} />}
+      {!p && <p className="special-help">اضغط على أي صف من جدول الأدوية لعرض بياناته وتعديل وحدات البيع والأسعار.</p>}
     </section>
   );
 }
@@ -40,7 +62,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
   const labels = ['علبة', 'شريط', 'حبة', 'عبوة'];
   return (
     <form
-      className="ui-form"
+      className="ui-form pharmacy-product-form"
       onSubmit={(e) => {
         e.preventDefault();
         void a.run('products/' + p.id, v, 'PATCH', false);
@@ -211,3 +233,4 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
     </form>
   );
 }
+

@@ -5,7 +5,7 @@ import {
   invoiceBalance,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
 import { csvCell } from '../../../../../packages/contracts/src/csv';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, FileText, Printer, Download } from 'lucide-react';
 import type { SpecialistInvoice } from '../../../../../packages/contracts/src/specialist';
@@ -77,15 +77,18 @@ export function SearchBox({
   value,
   onChange,
   label = 'ابحث بالاسم أو رقم السجل',
+  inputRef,
 }: {
   value: string;
   onChange: (v: string) => void;
   label?: string;
+  inputRef?: Ref<HTMLInputElement>;
 }) {
   return (
     <label className="special-search">
       <Search size={20} aria-hidden="true" />
       <input
+        ref={inputRef}
         dir="auto"
         aria-label={label}
         placeholder={label}
@@ -316,17 +319,25 @@ export function PrintDocument({ children }: { children: ReactNode }) {
     ? null
     : createPortal(<article className="special-print-document">{children}</article>, document.body);
 }
-function InvoicePreview({
+export function InvoicePreview({
   invoice: i,
   onClose,
+  autoPrint = false,
 }: {
   invoice: SpecialistInvoice;
   onClose: () => void;
+  autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const printRequested = useRef(false);
   useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+    if (!ref.current?.open) ref.current?.showModal();
+    if (!autoPrint || printRequested.current) return;
+    printRequested.current = true;
+    // Render the printable receipt into the portal before invoking the browser dialog.
+    const frame = window.requestAnimationFrame(() => window.print());
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoPrint]);
   return (
     <dialog className="ui-dialog special-invoice" ref={ref} onCancel={onClose}>
       <header>

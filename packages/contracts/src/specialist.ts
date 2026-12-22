@@ -52,6 +52,7 @@ export const saleSchema = z.strictObject({
   requestKey: z.uuid(),
   paid: money,
   method: z.enum(['cash', 'card', 'transfer']).default('cash'),
+  heldSaleId: z.uuid().optional(),
   lines: z
     .array(
       z.strictObject({
@@ -63,6 +64,14 @@ export const saleSchema = z.strictObject({
     )
     .min(1)
     .max(100),
+});
+export const heldSaleSchema = z.strictObject({
+  contactId: z.uuid().nullable().default(null),
+  lines: z.array(z.strictObject({
+    productId: z.uuid(),
+    unit: z.enum(['علبة', 'شريط', 'حبة', 'عبوة']),
+    quantity: z.number().int().min(1).max(100000),
+  })).min(1).max(100),
 });
 export const receiptSchema = z.strictObject({
   amount: money.refine((v) => v > 0),
@@ -137,6 +146,14 @@ export type SpecialistProduct = {
   units?: { label: string; factor: number; price: number }[];
   batches: { id: string; batch: string; expiresOn: string; quantity: number; unitCost?: number }[];
 };
+export type PharmacyHeldSale = {
+  id: string;
+  contactId: string | null;
+  actorId: string;
+  createdAt: string;
+  updatedAt: string;
+  lines: { productId: string; quantity: number; unit: string; version: number; price: number }[];
+};
 export type SpecialistInvoice = {
   id: string;
   kind: string;
@@ -181,5 +198,6 @@ export type SpecialistData = {
   contacts: SpecialistContact[];
   products: SpecialistProduct[];
   invoices: SpecialistInvoice[];
+  heldSales?: PharmacyHeldSale[];
   requests: SpecialistRequest[];
 };

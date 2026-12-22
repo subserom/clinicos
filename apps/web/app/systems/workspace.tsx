@@ -27,6 +27,7 @@ import { SystemIcon } from '../components/ui/system-icon';
 import PasswordChange from '../components/ui/password-change';
 import SettingsTabs from '../components/ui/settings-tabs';
 import Pharmacy from './components/pharmacy';
+import PharmacyPrintSettings from './components/pharmacy-print-settings';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
 import ConnectionSettings from '../components/connections/settings';
@@ -454,6 +455,11 @@ function WorkspaceSettings({
             </section>
           ),
         },
+        ...(system === 'PharmaOS' ? [{
+          id: 'sale-printing',
+          label: 'البيع والطباعة',
+          content: <PharmacyPrintSettings branchId={data.branch.id} />,
+        }] : []),
         {
           id: 'permissions',
           label: 'الفريق والصلاحيات',
