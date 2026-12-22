@@ -1818,7 +1818,8 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
           )}
         </div>
       )}
-      {(view === 'reports' || (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
+      {((view === 'reports' && (reportTab === 'sales' || reportTab === 'profits')) ||
+        (view === 'sales' && (saleTab === 'returns' || (saleTab === 'pos' && showShifts)))) && (
         <PharmacyOperations
           data={data}
           view={view}
