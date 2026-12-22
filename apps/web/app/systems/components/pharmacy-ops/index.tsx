@@ -24,6 +24,8 @@ export default function PharmacyOperations({
   inventoryProductId,
   onInventoryProductSelect,
   purchasePane = 'returns',
+  reportPane = 'sales',
+  reportFilter,
 }: {
   data: SpecialistData;
   view: string;
@@ -37,6 +39,8 @@ export default function PharmacyOperations({
   inventoryProductId?: string | null;
   onInventoryProductSelect?: (id: string | null) => void;
   purchasePane?: 'returns';
+  reportPane?: 'sales' | 'profits' | 'inventory' | 'purchases' | 'debts';
+  reportFilter?: { from: string; to: string; method: string };
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -46,7 +50,8 @@ export default function PharmacyOperations({
   const intent = useRequestIntent(),
     inFlight = useRef(false),
     root = base + '/operations',
-    query = new URLSearchParams(filter).toString();
+    activeFilter = reportFilter || filter,
+    query = new URLSearchParams(activeFilter).toString();
   const reload = useCallback(async () => {
     const v = await api(root + '?' + query);
     setOps(v);
@@ -129,7 +134,7 @@ export default function PharmacyOperations({
     : null;
   return (
     <section className="special-operations" aria-label="عمليات الصيدلية" aria-busy={busy}>
-      {view !== 'inventory' && !(view === 'sales' && salePane === 'returns') && (
+      {view !== 'inventory' && view !== 'reports' && !(view === 'sales' && salePane === 'returns') && (
         <header className="card-heading">
           <h2>العمليات والسجلات الموثقة</h2>
           <button
@@ -144,7 +149,7 @@ export default function PharmacyOperations({
           </button>
         </header>
       )}
-      {view === 'reports' && (
+      {view === 'reports' && !reportFilter && (
         <form
           className="ui-form"
           onSubmit={(e) => {
@@ -200,14 +205,17 @@ export default function PharmacyOperations({
           {view === 'inventory' && inventoryPane === 'movements' && can('pharmacy.manage') && (
             <InventoryMovements a={a} />
           )}
-          {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
+          {((view === 'sales' && salePane === 'shifts') ||
+            (view === 'reports' && reportPane === 'sales')) &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
           {((view === 'sales' && salePane === 'returns') ||
             (view === 'purchases' && purchasePane === 'returns')) && can('pharmacy.manage') && (
             <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} initialInvoiceId={returnInvoiceId} />
           )}
-          {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}
-          {view === 'reports' && data.owner && <Reconciliation a={a} />}
+          {view === 'reports' && reportPane === 'profits' && can('finance.manage') && (
+            <Finance a={a} filter={activeFilter} />
+          )}
+          {view === 'reports' && reportPane === 'profits' && data.owner && <Reconciliation a={a} />}
         </fieldset>
       )}
     </section>
