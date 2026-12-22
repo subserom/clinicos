@@ -16,9 +16,9 @@ export default function SystemsHome() {
   return (
     <div className={styles.page} dir="rtl" lang="ar">
       <header className={styles.header}>
-        <Link className={styles.brand} href="/" aria-label="الأنظمة — الرئيسية">
+        <Link className={styles.brand} href="/" aria-label="OS — الرئيسية">
           <span className={styles.cross} aria-hidden="true" />
-          <span>الأنظمة</span>
+          <span dir="ltr">OS</span>
         </Link>
         <Link className={styles.login} href="/login">
           تسجيل الدخول

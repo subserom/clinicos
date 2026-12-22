@@ -1,4 +1,4 @@
-# Deployment pathway (not executed)
+# تشغيل منصة OS على الإنترنت
 
 Browser customers need no installed software. Prepare Node 24 and managed PostgreSQL 17 with encrypted storage/backups. In this increment, run web and API on the same host/private runtime so the loopback-only API is accessible to Next but never exposed publicly.
 
@@ -11,4 +11,13 @@ Browser customers need no installed software. Prepare Node 24 and managed Postgr
 7. Check `/api/health` through the gateway, then register/sign in with synthetic data and test branch/tenant denials in a staging environment. Configure body/cookie-redacted logging and incident monitoring.
 8. Before multiple API replicas: replace in-process rate limiting with a shared store. Add recovery, verification, MFA and all SECURITY.md gates before admitting real clinical data. Run restore, isolation, accessibility and load tests.
 
-No paid service, domain, real credentials, production database or deployment has been provisioned. Publication of the development environment is a separate user action; source changes in this session were not published.
+## معاينة مجانية عبر Render وNeon
+
+يشغّل `render.yaml` بوابة OS وكل الأنظمة من فرع `feat/pharmaos-workspace`. يستضيف Render الواجهة والـAPI في خدمة واحدة بخطة `free` ويعطيها عنوان HTTPS من نطاق `onrender.com`. يفتح Render منفذ الواجهة فقط، ويشغّل `npm start` خادم الـAPI داخليًا. تُطبّق التعديلات تلقائيًا عند رفعها إلى الفرع المحدد. قد يتأخر أول طلب بعد خمول الخدمة المجانية.
+
+1. افتح [Neon](https://console.neon.tech/) بحسابك وأنشئ مشروعًا على الخطة المجانية. اختر PostgreSQL 17 إن توفر، وأنشئ قاعدة اختبار منفصلة باسم `os_demo`. احفظ رابط الاتصال كسر في البيئة التي ستطبّق الترحيلات، مع TLS بحسب إعداد Neon. استخدم الاتصال المباشر عند الترحيل.
+2. من نسخة Git المحلية، وفّر `DATABASE_URL` للقاعدة التجريبية بطريقة خاصة. ثبّت الحزم وولّد Prisma، ثم نفّذ `npm run db:migrate`. أنشئ مسؤول تجربة في قاعدة `os_demo` من طرفية تفاعلية باستخدام `NODE_ENV=development npm run demo:admin`. يُطلب إدخال كلمة المرور بشكل مخفي. بعدها يُنشئ المسؤول حسابات الأنظمة من إدارة المنصّة.
+3. افتح [Render](https://dashboard.render.com/) وسجّل الدخول عبر GitHub. من **New → Blueprint** اختر `subserom/clinicos` ثم فرع `feat/pharmaos-workspace` الذي يحتوي `render.yaml`. أدخل سر `DATABASE_URL` في واجهة Render، وراجع أن خطة خدمة الويب `Free` قبل الإنشاء. خذ عنوان الخدمة من لوحة Render.
+4. افتح عنوان الخدمة وتحقق من `/api/health` ومن اختيار الأنظمة وتسجيل الدخول. استخدم بيانات تجريبية. تدفقات رفع المرفقات تحتاج إعداد تخزين S3 خاصًا كما هو موصوف في `.env.example`.
+
+يستخدم التطبيق `RENDER_EXTERNAL_URL` الموثوق الذي توفره الاستضافة لتثبيت مصدر الطلبات. عند تغيير العنوان، اضبط `APP_ORIGIN` على عنوان HTTPS النهائي. لتحديث مخطط قاعدة مستضافة، شغّل الترحيلات المراجعة قبل إطلاق إصدار يحتاجها. تظل كلمات المرور وروابط الاتصال خارج Git وGitHub Pages.

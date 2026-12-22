@@ -383,12 +383,14 @@ export async function createApp() {
     next();
   });
   app.useGlobalFilters(new SafeErrors());
-  const config = new DocumentBuilder()
-    .setTitle('ClinicOS foundation API')
-    .setVersion('0.1.0')
-    .addCookieAuth('clinicos_session', { type: 'apiKey', in: 'cookie' }, 'session')
-    .build();
-  SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
+  if (process.env.NODE_ENV !== 'production') {
+    const config = new DocumentBuilder()
+      .setTitle('ClinicOS foundation API')
+      .setVersion('0.1.0')
+      .addCookieAuth('clinicos_session', { type: 'apiKey', in: 'cookie' }, 'session')
+      .build();
+    SwaggerModule.setup('api/docs', app, SwaggerModule.createDocument(app, config));
+  }
   app.enableShutdownHooks();
   await app.init();
   return app;

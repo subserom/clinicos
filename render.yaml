@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: clinicos-os
+    runtime: node
+    plan: free
+    branch: feat/pharmaos-workspace
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: node scripts/start-production.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: API_PORT
+        value: '4000'
+      - key: API_INTERNAL_URL
+        value: http://127.0.0.1:4000
+      - key: DEV_DEMO_ACCESS
+        value: 'false'
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      - key: DATABASE_URL
+        sync: false
