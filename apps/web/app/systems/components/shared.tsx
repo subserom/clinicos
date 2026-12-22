@@ -271,6 +271,7 @@ export function InvoiceList({
   contactName,
   receiptAllowed,
   onSelect,
+  selectedId,
 }: {
   invoices: SpecialistInvoice[];
   logo?: string;
@@ -278,6 +279,7 @@ export function InvoiceList({
   contactName?: (id: string | null) => string;
   receiptAllowed?: (i: SpecialistInvoice) => boolean;
   onSelect?: (i: SpecialistInvoice) => void;
+  selectedId?: string;
 }) {
   const [selected, setSelected] = useState<SpecialistInvoice | null>(null);
   return (
@@ -302,7 +304,10 @@ export function InvoiceList({
               {invoices.map((i) => {
                 const paid = invoicePaid(i);
                 return (
-                  <tr key={i.id}>
+                  <tr
+                    key={i.id}
+                    aria-selected={selectedId === undefined ? undefined : selectedId === i.id}
+                  >
                     <td>
                       <b dir="ltr">{i.reference}</b>
                       <small>

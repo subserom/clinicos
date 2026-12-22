@@ -91,8 +91,8 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
           },
         ]}
       />
-      <div className="pharmacy-split">
-        <section className="ui-card control-stack">
+      <div className="pharmacy-split pharmacy-count-layout">
+        <section className="ui-card control-stack pharmacy-record-detail">
           <h2>تفاصيل الجرد الحالي</h2>
           <div className="actions">
             <button

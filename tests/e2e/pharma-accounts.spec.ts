@@ -92,7 +92,12 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
     page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
 
   await page.getByRole('button', { name: 'إضافة صنف اختبار البيع الآجل', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'اختيار الدفع في الكاشير' })
+    .getByRole('button', { name: 'آجل' })
+    .click();
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
+  await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('0');
   await page.getByLabel('المبلغ المقبوض (د.ع)').fill('10000');
   await expect(page.getByLabel('العميل للبيع الآجل')).toHaveJSProperty('required', true);
   await page.getByLabel('العميل للبيع الآجل').selectOption(customer.id);

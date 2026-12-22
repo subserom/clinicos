@@ -25,10 +25,11 @@ import {
   type PharmacyOverviewInvoice,
 } from '../../../../../../packages/contracts/src/pharmacy-operations';
 import { api, date, Empty, money, number } from '../shared';
+import PharmacyTrend, { type PharmacyTrendRow } from './trend';
+import type { SpecialistInvoice } from '../../../../../../packages/contracts/src/specialist';
 
 type Action = { label: string; icon: typeof ShoppingCart; run: () => void; primary?: boolean };
 type StockAction = 'expired' | 'soon' | 'low';
-type Datum = { label: string; sales: number; purchases: number; today?: boolean };
 const periods = {
   day: 'اليوم',
   week: 'آخر ٧ أيام',
@@ -37,42 +38,6 @@ const periods = {
 } as const;
 const paymentNames = { cash: 'نقدًا', card: 'بطاقة', transfer: 'تحويل' };
 
-function Trend({ rows, compare }: { rows: Datum[]; compare?: boolean }) {
-  if (!rows.some((row) => row.sales || (compare && row.purchases)))
-    return <Empty>لا توجد عمليات مسجلة خلال الفترة.</Empty>;
-  const max = Math.max(
-    1,
-    ...rows.flatMap((row) => [Math.abs(row.sales), compare ? Math.abs(row.purchases) : 0]),
-  );
-  return (
-    <div
-      className="pharmacy-plot"
-      aria-label={compare ? 'رسم المبيعات والمشتريات' : 'رسم المبيعات'}
-    >
-      {rows.map((row) => (
-        <div key={row.label} className="pharmacy-plot-day" data-today={row.today || undefined}>
-          <div className="pharmacy-plot-bars">
-            <span
-              title={'المبيعات ' + money(row.sales)}
-              className="pharmacy-plot-sale"
-              data-negative={row.sales < 0 || undefined}
-              style={{ height: (Math.abs(row.sales) / max) * 100 + '%' }}
-            />
-            {compare && (
-              <span
-                title={'المشتريات ' + money(row.purchases)}
-                className="pharmacy-plot-purchase"
-                data-negative={row.purchases < 0 || undefined}
-                style={{ height: (Math.abs(row.purchases) / max) * 100 + '%' }}
-              />
-            )}
-          </div>
-          <small>{row.label}</small>
-        </div>
-      ))}
-    </div>
-  );
-}
 function Recent({
   rows,
   purchase,
@@ -153,8 +118,10 @@ export default function PharmacyOverview({
   openSales,
   openPurchases,
   allowed,
+  invoices,
 }: {
   base: string;
+  invoices: SpecialistInvoice[];
   revision: unknown;
   actions: Action[];
   openStock: (action: StockAction) => void;
@@ -208,7 +175,7 @@ export default function PharmacyOverview({
     );
   const trend = new Map(data.trend.map((row) => [row.day + ':' + row.kind, row.value]));
   const weekly = Array.from({ length: 7 }, (_, i) => addDays(data.today, i - 6)).map(
-    (day): Datum => ({
+    (day): PharmacyTrendRow => ({
       label: new Date(day + 'T12:00:00Z').toLocaleDateString('ar-IQ', {
         weekday: 'short',
         timeZone: 'Asia/Baghdad',
@@ -221,17 +188,36 @@ export default function PharmacyOverview({
   const days =
     Math.min(366, Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1)) || 1;
   const size = Math.max(1, Math.ceil(days / 7));
-  const comparison = Array.from({ length: Math.ceil(days / size) }, (_, index): Datum => {
-    const start = addDays(from, index * size);
-    const bucket = Array.from({ length: Math.min(size, days - index * size) }, (_, i) =>
-      addDays(start, i),
-    );
-    return {
-      label: date(start),
-      sales: bucket.reduce((sum, day) => sum + (trend.get(day + ':sale') || 0), 0),
-      purchases: bucket.reduce((sum, day) => sum + (trend.get(day + ':purchase') || 0), 0),
-    };
-  });
+  const comparison = Array.from(
+    { length: Math.ceil(days / size) },
+    (_, index): PharmacyTrendRow => {
+      const start = addDays(from, index * size);
+      const bucket = Array.from({ length: Math.min(size, days - index * size) }, (_, i) =>
+        addDays(start, i),
+      );
+      return {
+        label: date(start),
+        sales: bucket.reduce((sum, day) => sum + (trend.get(day + ':sale') || 0), 0),
+        purchases: bucket.reduce((sum, day) => sum + (trend.get(day + ':purchase') || 0), 0),
+      };
+    },
+  );
+  const running = new Map<string, { name: string; unit?: string; quantity: number }>();
+  const weekStart = addDays(data.today, -6);
+  if (data.sales !== null) {
+    for (const invoice of invoices) {
+      if (invoice.day < weekStart || invoice.day > data.today) continue;
+      for (const line of invoice.lines) {
+        const key = JSON.stringify([line.name, line.unit || '']);
+        const entry = running.get(key) || { name: line.name, unit: line.unit, quantity: 0 };
+        entry.quantity += line.quantity;
+        running.set(key, entry);
+      }
+    }
+  }
+  const topProducts = [...running.entries()]
+    .sort(([, a], [, b]) => b.quantity - a.quantity)
+    .slice(0, 4);
   const kpis = [
     { label: 'مبيعات اليوم', value: data.sales, monetary: true, icon: ShoppingCart, tone: 'green' },
     {
@@ -297,7 +283,7 @@ export default function PharmacyOverview({
             </section>
           ))}
       </div>
-      <div className="pharmacy-overview-grid">
+      <div className="pharmacy-overview-grid pharmacy-overview-primary-grid">
         {alerts && (
           <section className="ui-card control-stack">
             <h2>
@@ -330,7 +316,7 @@ export default function PharmacyOverview({
             <h2>
               <ChartColumn size={19} /> مبيعات آخر ٧ أيام
             </h2>
-            <Trend rows={weekly} />
+            <PharmacyTrend rows={weekly} />
           </section>
         )}
         <section className="ui-card control-stack">
@@ -367,7 +353,7 @@ export default function PharmacyOverview({
               </button>
             </form>
           )}
-          <Trend rows={comparison} compare />
+          <PharmacyTrend rows={comparison} secondary="المشتريات" />
           {data.sales !== null && (
             <p>إجمالي المبيعات {money(comparison.reduce((sum, row) => sum + row.sales, 0))}</p>
           )}
@@ -376,7 +362,7 @@ export default function PharmacyOverview({
           )}
         </section>
       </div>
-      <div className="pharmacy-overview-grid">
+      <div className="pharmacy-overview-grid pharmacy-overview-activity-grid">
         {!!actions.length && (
           <section className="ui-card control-stack">
             <h2>
@@ -400,6 +386,33 @@ export default function PharmacyOverview({
         {data.sales !== null && <Recent rows={data.latestSales} open={openSales} />}
         {data.payables !== null && (
           <Recent rows={data.latestPurchases} purchase open={openPurchases} />
+        )}
+        {data.sales !== null && (
+          <section className="ui-card control-stack pharmacy-top-products">
+            <h2>
+              <Package size={19} /> الأصناف الأكثر بيعًا خلال ٧ أيام
+            </h2>
+            {topProducts.length ? (
+              <ul>
+                {topProducts.map(([key, product]) => (
+                  <li key={key}>
+                    <b>{product.name}</b>
+                    <small>
+                      {number(product.quantity)} {product.unit || ''}
+                    </small>
+                    <meter
+                      min={0}
+                      max={topProducts[0][1].quantity}
+                      value={product.quantity}
+                      aria-label={product.name}
+                    />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <Empty>لا توجد أصناف مباعة خلال الفترة.</Empty>
+            )}
+          </section>
         )}
       </div>
     </div>

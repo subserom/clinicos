@@ -25,6 +25,7 @@ import {
   EntryDialog,
   ExportButton,
   InvoiceList,
+  InvoicePreview,
   money,
   number,
   PrintDocument,
@@ -401,6 +402,8 @@ export function PharmacyPurchases({
 }) {
   const [search, setSearch] = useState('');
   const [payment, setPayment] = useState('all');
+  const [selectedInvoiceId, selectInvoice] = useState('');
+  const [printingInvoice, setPrintingInvoice] = useState(false);
   const [page, setPage] = useState(0);
   const [drafts, setDrafts] = useState<PurchaseDraft[]>([]);
   const [activeDraft, editDraft] = useState<PurchaseDraft>();
@@ -435,6 +438,7 @@ export function PharmacyPurchases({
   const [to, setTo] = useState('');
   const periodRows = filtered.filter((i) => (!from || i.day >= from) && (!to || i.day <= to));
   const current = Math.min(page, Math.max(0, Math.ceil(periodRows.length / 10) - 1));
+  const selectedInvoice = periodRows.find((invoice) => invoice.id === selectedInvoiceId);
   const draftPath = base + '/operations/drafts/purchase';
   useEffect(() => {
     const controller = new AbortController();
@@ -625,7 +629,7 @@ export function PharmacyPurchases({
     </section>
   );
   return (
-    <div className="pharmacy-workspace-tabs">
+    <div className="pharmacy-workspace-tabs pharmacy-purchases-workspace">
       {error && (
         <p role="alert" className="ui-error">
           {error}
@@ -738,20 +742,88 @@ export function PharmacyPurchases({
                       ))}
                     </section>
                   )}
-                  <h2>الفواتير المعتمدة والمستلمة</h2>
-                  <InvoiceList
-                    invoices={periodRows.slice(current * 10, (current + 1) * 10)}
-                    onReceipt={onReceipt}
-                    contactName={name}
-                    logo={data.pharmacyBranding?.logo}
-                  />
-                  <PharmacyPagination
-                    page={current}
-                    pageSize={10}
-                    total={periodRows.length}
-                    onChange={setPage}
-                  />
                 </section>
+                <div className="pharmacy-split pharmacy-record-layout">
+                  <section className="ui-card control-stack">
+                    <h2>الفواتير المعتمدة والمستلمة</h2>
+                    <InvoiceList
+                      invoices={periodRows.slice(current * 10, (current + 1) * 10)}
+                      selectedId={selectedInvoiceId}
+                      onSelect={(invoice) => selectInvoice(invoice.id)}
+                      contactName={name}
+                      onReceipt={onReceipt}
+                    />
+                    <PharmacyPagination
+                      page={current}
+                      pageSize={10}
+                      total={periodRows.length}
+                      onChange={setPage}
+                    />
+                  </section>
+                  <aside className="ui-card control-stack pharmacy-record-detail">
+                    <h2>تفاصيل فاتورة الشراء</h2>
+                    {selectedInvoice ? (
+                      <>
+                        <bdi>{selectedInvoice.reference}</bdi>
+                        <p>
+                          {name(selectedInvoice.contactId)} · {date(selectedInvoice.day)}
+                        </p>
+                        {selectedInvoice.supplierReference && (
+                          <p>
+                            رقم فاتورة المورد <bdi>{selectedInvoice.supplierReference}</bdi>
+                          </p>
+                        )}
+                        {selectedInvoice.lines.map((line, index) => (
+                          <div className="special-list-row" key={index}>
+                            <b>{line.name}</b>
+                            <span>
+                              {number(line.quantity)} {line.unit} ·{' '}
+                              {money(line.total ?? line.price * line.quantity)}
+                            </span>
+                          </div>
+                        ))}
+                        <div className="pharmacy-record-balances">
+                          <span>
+                            الإجمالي <strong>{money(invoiceNet(selectedInvoice))}</strong>
+                          </span>
+                          <span>
+                            المدفوع <strong>{money(invoicePaid(selectedInvoice))}</strong>
+                          </span>
+                          <span>
+                            المتبقي <strong>{money(invoiceBalance(selectedInvoice))}</strong>
+                          </span>
+                        </div>
+                        <div className="actions">
+                          <button
+                            type="button"
+                            className="ui-button secondary"
+                            onClick={() => setPrintingInvoice(true)}
+                          >
+                            معاينة وطباعة
+                          </button>
+                          {invoiceBalance(selectedInvoice) > 0 && (
+                            <button
+                              type="button"
+                              className="ui-button"
+                              onClick={() => onReceipt(selectedInvoice)}
+                            >
+                              تسجيل دفعة للمورد
+                            </button>
+                          )}
+                        </div>
+                        {printingInvoice && (
+                          <InvoicePreview
+                            invoice={selectedInvoice}
+                            logo={data.pharmacyBranding?.logo}
+                            onClose={() => setPrintingInvoice(false)}
+                          />
+                        )}
+                      </>
+                    ) : (
+                      <Empty>اختر فاتورة من القائمة لعرض تفاصيلها.</Empty>
+                    )}
+                  </aside>
+                </div>
               </>
             ),
           },

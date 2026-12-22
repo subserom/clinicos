@@ -21,6 +21,8 @@ export default function PharmacyOperations({
   salePane = 'shifts',
   inventoryPane = 'products',
   initialReturnInvoice,
+  selectedProductId,
+  onSelectProduct,
 }: {
   data: SpecialistData;
   view: string;
@@ -31,6 +33,8 @@ export default function PharmacyOperations({
   salePane?: 'shifts' | 'returns';
   inventoryPane?: 'products' | 'count';
   initialReturnInvoice?: string;
+  selectedProductId?: string;
+  onSelectProduct?: (id: string) => void;
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -184,7 +188,7 @@ export default function PharmacyOperations({
               {inventoryPane === 'count' ? (
                 <StockCount a={a} base={base} />
               ) : (
-                <ProductEditor a={a} />
+                <ProductEditor a={a} id={selectedProductId} onSelect={onSelectProduct} />
               )}
             </>
           )}

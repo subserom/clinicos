@@ -28,6 +28,8 @@ export default function Returns({
     [refunded, setRefunded] = useState(0),
     [historyId, selectReturn] = useState(''),
     [search, setSearch] = useState(''),
+    [historyFrom, setHistoryFrom] = useState(''),
+    [historyTo, setHistoryTo] = useState(''),
     [page, setPage] = useState(0),
     [print, setPrint] = useState(false),
     invoice = a.data.invoices.find((i) => i.id === id),
@@ -48,6 +50,8 @@ export default function Returns({
   const rows = a.ops.returns.filter(
     (row) =>
       (row.kind || references.get(row.invoiceId)?.kind) === kind &&
+      (!historyFrom || row.day >= historyFrom) &&
+      (!historyTo || row.day <= historyTo) &&
       (row.id + ' ' + (references.get(row.invoiceId)?.reference || '') + ' ' + row.reason)
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -79,7 +83,7 @@ export default function Returns({
     </>
   );
   return (
-    <div className="pharmacy-split">
+    <div className="pharmacy-split pharmacy-record-layout">
       <section className="ui-card control-stack">
         <div className="special-toolbar">
           <h2>قائمة المرتجعات</h2>
@@ -103,6 +107,32 @@ export default function Returns({
             setPage(0);
           }}
         />
+        <div className="pharmacy-period-fields">
+          <label className="field">
+            من تاريخ
+            <input
+              type="date"
+              value={historyFrom}
+              max={historyTo || undefined}
+              onChange={(event) => {
+                setHistoryFrom(event.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+          <label className="field">
+            إلى تاريخ
+            <input
+              type="date"
+              value={historyTo}
+              min={historyFrom || undefined}
+              onChange={(event) => {
+                setHistoryTo(event.target.value);
+                setPage(0);
+              }}
+            />
+          </label>
+        </div>
         {rows.length ? (
           <div className="special-table-wrap">
             <table className="ui-table">
@@ -150,7 +180,7 @@ export default function Returns({
           onChange={setPage}
         />
       </section>
-      <section className="ui-card control-stack">
+      <section className="ui-card control-stack pharmacy-record-detail">
         {selectedReturn ? (
           <>
             <h2>تفاصيل المرتجع</h2>
@@ -321,10 +351,22 @@ export default function Returns({
                   onChange={(e) => setReason(e.target.value)}
                 />
               </label>
-              <p>
-                قيمة البضاعة المرتجعة {money(total)} · الرد المسموح من {money(min)} إلى {money(max)}
-                . الباقي يخفض المستحق دون اختلاق قبض أو رد.
-              </p>
+              <div className="full pharmacy-record-balances">
+                <span>
+                  قيمة المرتجع <strong>{money(total)}</strong>
+                </span>
+                <span>
+                  المسترد نقدًا أو إلكترونيًا <strong>{money(refunded)}</strong>
+                </span>
+                <span>
+                  يخفض من المستحق <strong>{money(total - refunded)}</strong>
+                </span>
+              </div>
+              {total > 0 && (
+                <small className="full">
+                  الرد المسموح من {money(min)} إلى {money(max)}.
+                </small>
+              )}
               <button
                 className="ui-button"
                 disabled={!id || !lines.some((l) => (quantities[l.id] || 0) > 0)}

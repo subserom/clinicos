@@ -123,6 +123,8 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
 
   await nav('الأدوية والمخزون');
   await expect(page.getByRole('row', { name: /دواء اختبار ألف/ })).toBeVisible();
+  await page.getByRole('button', { name: 'دواء اختبار ألف', exact: true }).click();
+  await expect(page.getByLabel('الصنف المراد تعديله')).toHaveValue(product.id);
   await snapshot('04-products');
   const purchaseList = page.getByRole('button', { name: 'قائمة شراء النواقص' });
   await purchaseList.click();
@@ -156,6 +158,12 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
 
   await nav('المشتريات والموردون');
   await expect(page.getByRole('heading', { name: 'الفواتير المعتمدة والمستلمة' })).toBeVisible();
+  await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
+  await expect(
+    page
+      .locator('aside')
+      .filter({ has: page.getByRole('heading', { name: 'تفاصيل فاتورة الشراء' }) }),
+  ).toContainText('مورد تجريبي ألف');
   await snapshot('08-purchase-invoices');
   await tab('الموردون');
   await page.getByRole('button', { name: 'مورد تجريبي ألف', exact: true }).click();
@@ -234,10 +242,22 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
   await page.goto('/systems/PharmaOS?view=sales');
   const scan = page.getByRole('textbox', { name: 'امسح الباركود أو ابحث عن دواء' });
   await expect(scan).toBeFocused();
+  await page
+    .getByRole('group', { name: 'تصفية منتجات الكاشير' })
+    .getByRole('button', { name: 'منتهي الصلاحية', exact: true })
+    .click();
+  await expect(page.getByRole('button', { name: 'إضافة دواء اختبار الطباعة' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'مسح الباركود', exact: true }).click();
+  await expect(scan).toBeFocused();
   await scan.fill('PRINT-CODE');
   await scan.press('Enter');
   await expect(page.getByRole('button', { name: 'حذف دواء اختبار الطباعة' })).toBeVisible();
-  await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
+  await page
+    .getByRole('group', { name: 'اختيار الدفع في الكاشير' })
+    .getByRole('button', { name: 'بطاقة' })
+    .click();
+  await page.keyboard.press('F2');
+  await expect(page.getByRole('dialog').getByLabel('طريقة الدفع')).toHaveValue('card');
   await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
   const receipt = page.getByRole('dialog').filter({ hasText: 'دواء اختبار الطباعة' });
   await expect(receipt).toBeVisible();

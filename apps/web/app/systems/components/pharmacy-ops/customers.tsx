@@ -70,6 +70,7 @@ export default function PharmacyCustomers({
   const [view, setView] = useState('customers');
   const [selected, setSelected] = useState('');
   const [search, setSearch] = useState('');
+  const [balanceFilter, setBalanceFilter] = useState('all');
   const [filter, setFilter] = useState('all');
   const [listPage, setListPage] = useState(0);
   const [debtPage, setDebtPage] = useState(0);
@@ -151,7 +152,8 @@ export default function PharmacyCustomers({
   const phoneTerm = phone(search);
   const customers = data.customers.filter(
     (row) =>
-      normalize(row.name).includes(term) || (phoneTerm && phone(row.phone).includes(phoneTerm)),
+      (balanceFilter !== 'due' || row.balance > 0) &&
+      (normalize(row.name).includes(term) || (phoneTerm && phone(row.phone).includes(phoneTerm))),
   );
   const debts = data.debts.filter((row) => filter === 'all' || row.status === filter);
   const rows = statement?.customer.id === selected ? statement.rows : [];
@@ -205,6 +207,19 @@ export default function PharmacyCustomers({
                       }}
                     />
                   </div>
+                  <label className="field">
+                    رصيد العميل
+                    <select
+                      value={balanceFilter}
+                      onChange={(event) => {
+                        setBalanceFilter(event.target.value);
+                        setListPage(0);
+                      }}
+                    >
+                      <option value="all">كل العملاء</option>
+                      <option value="due">عليهم رصيد</option>
+                    </select>
+                  </label>
                   {customers.length ? (
                     <>
                       <div className="pharmacy-customer-list">
@@ -236,7 +251,10 @@ export default function PharmacyCustomers({
                     <Empty>{search ? 'لا توجد نتائج مطابقة.' : 'لا يوجد عملاء مسجلون.'}</Empty>
                   )}
                 </section>
-                <section className="ui-card control-stack" aria-label="تفاصيل العميل">
+                <section
+                  className="ui-card control-stack pharmacy-record-detail"
+                  aria-label="تفاصيل العميل"
+                >
                   {customer ? (
                     <>
                       <h2>{customer.name}</h2>
@@ -342,7 +360,10 @@ export default function PharmacyCustomers({
             icon: <Wallet size={18} />,
             content: (
               <section className="ui-card control-stack">
-                <Stats items={[{ label: 'إجمالي المتبقي حاليًا', value: money(data.balance) }]} />
+                <div className="pharmacy-debt-summary">
+                  <span>إجمالي المتبقي حاليًا</span>
+                  <strong>{money(data.balance)}</strong>
+                </div>
                 <div className="actions">
                   {[{ id: 'all', name: 'الكل' }, ...states].map((state) => (
                     <button

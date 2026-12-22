@@ -379,6 +379,7 @@ export function PharmacyMovements({
   revision: unknown;
 }) {
   const [page, setPage] = useState(0);
+  const [selectedId, selectMovement] = useState('');
   const [filters, setFilters] = useState({
     batchId: initialBatch,
     kind: '',
@@ -412,6 +413,8 @@ export function PharmacyMovements({
       });
     return () => controller.abort();
   }, [url, revision]);
+  const selected = result?.rows.find((row) => row.id === selectedId);
+  const batch = batches.find((row) => row.id === selected?.batchId);
   const set = (key: keyof typeof filters, value: string) => {
     setFilters({ ...filters, [key]: value });
     setPage(0);
@@ -428,136 +431,188 @@ export function PharmacyMovements({
           />
         </div>
       )}
-      <section className="ui-card control-stack">
-        <h2>
-          <Search size={18} /> سجل حركة المخزون
-        </h2>
-        <div className="special-toolbar">
-          <label className="field">
-            نوع الحركة
-            <select value={filters.kind} onChange={(e) => set('kind', e.target.value)}>
-              <option value="">كل الحركات</option>
-              {Object.entries(movementKinds).map(([key, label]) => (
-                <option key={key} value={key}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            التشغيلة
-            <select value={filters.batchId} onChange={(e) => set('batchId', e.target.value)}>
-              <option value="">كل التشغيلات</option>
-              {batches.map((batch) => (
-                <option key={batch.id} value={batch.id}>
-                  {batch.name} — {batch.batch}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="field">
-            من تاريخ
-            <input type="date" value={filters.from} onChange={(e) => set('from', e.target.value)} />
-          </label>
-          <label className="field">
-            إلى تاريخ
-            <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
-          </label>
-        </div>
-        <form
-          className="special-toolbar"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setFilters((old) => ({
-              ...old,
-              employee: search.employee.trim(),
-              reference: search.reference.trim(),
-            }));
-            setPage(0);
-          }}
-        >
-          <label className="field">
-            الموظف
-            <input
-              value={search.employee}
-              maxLength={100}
-              onChange={(e) => setSearch((old) => ({ ...old, employee: e.target.value }))}
-            />
-          </label>
-          <label className="field">
-            مرجع الحركة
-            <input
-              value={search.reference}
-              maxLength={100}
-              placeholder="رقم الفاتورة أو معرّف المصدر"
-              onChange={(e) => setSearch((old) => ({ ...old, reference: e.target.value }))}
-            />
-          </label>
-          <button type="submit" className="ui-button secondary">
-            تطبيق البحث
-          </button>
-        </form>
-        {error ? (
-          <p role="alert" className="ui-error">
-            {error}
-          </p>
-        ) : !result ? (
-          <p role="status">جارٍ تحميل الحركة…</p>
-        ) : result.rows.length ? (
-          <div className="special-table-wrap">
-            <table className="ui-table">
-              <thead>
-                <tr>
-                  <th>التاريخ</th>
-                  <th>الدواء / التشغيلة</th>
-                  <th>الحركة</th>
-                  <th>قبل</th>
-                  <th>الفرق</th>
-                  <th>بعد</th>
-                  <th>الموظف</th>
-                  <th>السبب / المرجع</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.rows.map((row) => {
-                  const batch = batches.find((b) => b.id === row.batchId);
-                  return (
-                    <tr key={row.id}>
-                      <td>
-                        {new Date(row.createdAt).toLocaleString('ar-IQ', {
-                          timeZone: 'Asia/Baghdad',
-                        })}
-                      </td>
-                      <td>
-                        {batch?.name || '—'}
-                        <small>
-                          <bdi>{batch?.batch}</bdi>
-                        </small>
-                      </td>
-                      <td>{movementKinds[row.kind as keyof typeof movementKinds] || row.kind}</td>
-                      <td>{number(row.balanceAfter - row.quantity)}</td>
-                      <td>{number(row.quantity)}</td>
-                      <td>{number(row.balanceAfter)}</td>
-                      <td>{row.employee || '—'}</td>
-                      <td>
-                        {row.reason}
-                        <small>
-                          <bdi>{row.reference || row.sourceId}</bdi>
-                        </small>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+      <div className="pharmacy-split pharmacy-record-layout">
+        <section className="ui-card control-stack">
+          <h2>
+            <Search size={18} /> سجل حركة المخزون
+          </h2>
+          <div className="special-toolbar">
+            <label className="field">
+              نوع الحركة
+              <select value={filters.kind} onChange={(e) => set('kind', e.target.value)}>
+                <option value="">كل الحركات</option>
+                {Object.entries(movementKinds).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              التشغيلة
+              <select value={filters.batchId} onChange={(e) => set('batchId', e.target.value)}>
+                <option value="">كل التشغيلات</option>
+                {batches.map((batch) => (
+                  <option key={batch.id} value={batch.id}>
+                    {batch.name} — {batch.batch}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              من تاريخ
+              <input
+                type="date"
+                value={filters.from}
+                onChange={(e) => set('from', e.target.value)}
+              />
+            </label>
+            <label className="field">
+              إلى تاريخ
+              <input type="date" value={filters.to} onChange={(e) => set('to', e.target.value)} />
+            </label>
           </div>
-        ) : (
-          <Empty>لا توجد حركات موثقة ضمن الفلاتر.</Empty>
-        )}
-        {result && (
-          <PharmacyPagination page={page} pageSize={10} total={result.total} onChange={setPage} />
-        )}
-      </section>
+          <form
+            className="special-toolbar"
+            onSubmit={(event) => {
+              event.preventDefault();
+              setFilters((old) => ({
+                ...old,
+                employee: search.employee.trim(),
+                reference: search.reference.trim(),
+              }));
+              setPage(0);
+            }}
+          >
+            <label className="field">
+              الموظف
+              <input
+                value={search.employee}
+                maxLength={100}
+                onChange={(e) => setSearch((old) => ({ ...old, employee: e.target.value }))}
+              />
+            </label>
+            <label className="field">
+              مرجع الحركة
+              <input
+                value={search.reference}
+                maxLength={100}
+                placeholder="رقم الفاتورة أو معرّف المصدر"
+                onChange={(e) => setSearch((old) => ({ ...old, reference: e.target.value }))}
+              />
+            </label>
+            <button type="submit" className="ui-button secondary">
+              تطبيق البحث
+            </button>
+          </form>
+          {error ? (
+            <p role="alert" className="ui-error">
+              {error}
+            </p>
+          ) : !result ? (
+            <p role="status">جارٍ تحميل الحركة…</p>
+          ) : result.rows.length ? (
+            <div className="special-table-wrap">
+              <table className="ui-table">
+                <thead>
+                  <tr>
+                    <th>التاريخ</th>
+                    <th>الدواء / التشغيلة</th>
+                    <th>الحركة</th>
+                    <th>قبل</th>
+                    <th>الفرق</th>
+                    <th>بعد</th>
+                    <th>الموظف</th>
+                    <th>السبب / المرجع</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.rows.map((row) => {
+                    const batch = batches.find((b) => b.id === row.batchId);
+                    return (
+                      <tr key={row.id} aria-selected={row.id === selectedId}>
+                        <td>
+                          {new Date(row.createdAt).toLocaleString('ar-IQ', {
+                            timeZone: 'Asia/Baghdad',
+                          })}
+                        </td>
+                        <td>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => selectMovement(row.id)}
+                          >
+                            {batch?.name || 'عرض تفاصيل الحركة'}
+                          </button>
+                          <small>
+                            <bdi>{batch?.batch}</bdi>
+                          </small>
+                        </td>
+                        <td>{movementKinds[row.kind as keyof typeof movementKinds] || row.kind}</td>
+                        <td>{number(row.balanceAfter - row.quantity)}</td>
+                        <td>{number(row.quantity)}</td>
+                        <td>{number(row.balanceAfter)}</td>
+                        <td>{row.employee || '—'}</td>
+                        <td>
+                          {row.reason}
+                          <small>
+                            <bdi>{row.reference || row.sourceId}</bdi>
+                          </small>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Empty>لا توجد حركات موثقة ضمن الفلاتر.</Empty>
+          )}
+          {result && (
+            <PharmacyPagination page={page} pageSize={10} total={result.total} onChange={setPage} />
+          )}
+        </section>
+        <aside className="ui-card control-stack pharmacy-record-detail">
+          <h2>تفاصيل حركة المخزون</h2>
+          {selected ? (
+            <>
+              <p>
+                <b>{batch?.name || 'حركة مخزون'}</b>
+                {batch && (
+                  <>
+                    {' '}
+                    · <bdi>{batch.batch}</bdi>
+                  </>
+                )}
+              </p>
+              <p>
+                {movementKinds[selected.kind as keyof typeof movementKinds] || selected.kind} ·{' '}
+                {date(selected.createdAt)}
+              </p>
+              <div className="pharmacy-record-balances">
+                <span>
+                  الرصيد قبل <strong>{number(selected.balanceAfter - selected.quantity)}</strong>
+                </span>
+                <span>
+                  التغير <strong>{number(selected.quantity)}</strong>
+                </span>
+                <span>
+                  الرصيد بعد <strong>{number(selected.balanceAfter)}</strong>
+                </span>
+              </div>
+              <p>الموظف {selected.employee || '—'}</p>
+              <p>{selected.reason}</p>
+              {(selected.reference || selected.sourceId) && (
+                <p>
+                  المرجع <bdi>{selected.reference || selected.sourceId}</bdi>
+                </p>
+              )}
+            </>
+          ) : (
+            <Empty>اختر حركة من السجل لعرض تفاصيلها.</Empty>
+          )}
+        </aside>
+      </div>
     </>
   );
 }

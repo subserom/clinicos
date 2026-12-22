@@ -2,15 +2,26 @@
 import { useState } from 'react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import type { OpsProps } from './context';
-export default function ProductEditor({ a }: { a: OpsProps }) {
-  const [id, setId] = useState(''),
-    p = a.data.products.find((v) => v.id === id);
+export default function ProductEditor({
+  a,
+  id = '',
+  onSelect,
+}: {
+  a: OpsProps;
+  id?: string;
+  onSelect?: (id: string) => void;
+}) {
+  const p = a.data.products.find((v) => v.id === id);
   return (
     <section className="ui-card">
       <h3>تعديل الصنف والوحدات والأرشفة</h3>
       <label>
         الصنف المراد تعديله
-        <select aria-label="الصنف المراد تعديله" value={id} onChange={(e) => setId(e.target.value)}>
+        <select
+          aria-label="الصنف المراد تعديله"
+          value={id}
+          onChange={(e) => onSelect?.(e.target.value)}
+        >
           <option value="">اختر صنفاً</option>
           {a.data.products.map((p) => (
             <option key={p.id} value={p.id}>

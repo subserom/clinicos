@@ -21,6 +21,7 @@ import { addDays, baghdadDay } from '../../../../../../packages/config/src/clini
 import SettingsTabs from '../../../components/ui/settings-tabs';
 import { api, date, downloadCsv, Empty, money, number, PrintDocument, Stats } from '../shared';
 import { PharmacyPagination } from './pagination';
+import PharmacyTrend from './trend';
 
 const tabs = [
   { id: 'sales', label: 'المبيعات', icon: ReceiptText },
@@ -105,6 +106,35 @@ function ReportTable({ table, customerHref }: { table: Table; customerHref?: Cus
           onChange={setPage}
         />
       )}
+    </section>
+  );
+}
+
+function SalesTrend({ table }: { table: Table }) {
+  if (!table.rows.length) return null;
+  const size = Math.max(1, Math.ceil(table.rows.length / 12));
+  const rows = Array.from({ length: Math.ceil(table.rows.length / size) }, (_, index) => {
+    const days = table.rows.slice(index * size, (index + 1) * size);
+    const first = date(days[0].id);
+    const last = date(days[days.length - 1].id);
+    return {
+      label: first === last ? first : first + ' – ' + last,
+      sales: days.reduce((sum, day) => sum + Number(day.cells[1]), 0),
+      purchases: days.reduce((sum, day) => sum + Number(day.cells[2]), 0),
+    };
+  });
+  return (
+    <section className="ui-card control-stack pharmacy-report-trend">
+      <div className="special-toolbar">
+        <h2>
+          <ChartNoAxesCombined size={18} /> حركة المبيعات والمرتجعات
+        </h2>
+        <div className="pharmacy-trend-legend">
+          <span>المبيعات</span>
+          <span>المرتجعات</span>
+        </div>
+      </div>
+      <PharmacyTrend rows={rows} secondary="المرتجعات" />
     </section>
   );
 }
@@ -303,12 +333,17 @@ export default function PharmacyReports({
               <p className="pharmacy-report-context">
                 {caption(current)} · {branchNames(current)}
               </p>
-              <Stats
-                items={current.metrics.map((metric) => ({
-                  label: metric.label,
-                  value: metric.format === 'money' ? money(metric.value) : metric.value,
-                }))}
-              />
+              <div className="pharmacy-report-stats">
+                <Stats
+                  items={current.metrics.map((metric) => ({
+                    label: metric.label,
+                    value: metric.format === 'money' ? money(metric.value) : metric.value,
+                  }))}
+                />
+              </div>
+              {current.query.tab === 'sales' && current.tables[0] && (
+                <SalesTrend table={current.tables[0]} />
+              )}
               {current.notes.map((note) => (
                 <p key={note} className="special-help">
                   {note}
