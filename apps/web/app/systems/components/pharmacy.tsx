@@ -317,7 +317,65 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
         (batch) => batch.quantity > 0 && batch.expiresOn >= today && batch.expiresOn <= near,
       ),
     ).length,
-    reportLowStock = products.filter((product) => stock(product) <= product.lowThreshold).length;
+    reportLowStock = products.filter((product) => stock(product) <= product.lowThreshold).length,
+    overviewDays = Array.from({ length: 7 }, (_, index) => addDays(today, index - 6)),
+    overviewDayRows = overviewDays.map((day) => ({
+      day,
+      sales: sales
+        .filter((invoice) => invoice.day === day)
+        .reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+      purchases: purchases
+        .filter((invoice) => invoice.day === day)
+        .reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+    })),
+    overviewChartMax = Math.max(
+      1,
+      ...overviewDayRows.flatMap((row) => [row.sales, row.purchases]),
+    ),
+    overviewSalesPoints = overviewDayRows
+      .map(
+        (row, index) =>
+          `${40 + index * 100},${210 - (row.sales / overviewChartMax) * 165}`,
+      )
+      .join(' '),
+    overviewPurchasePoints = overviewDayRows
+      .map(
+        (row, index) =>
+          `${40 + index * 100},${210 - (row.purchases / overviewChartMax) * 165}`,
+      )
+      .join(' '),
+    overviewSalesToday = sales
+      .filter((invoice) => invoice.day === today)
+      .reduce((sum, invoice) => sum + invoiceNet(invoice), 0),
+    overviewReceivedToday = sales
+      .flatMap((invoice) => invoice.receipts)
+      .filter((payment) => payment.day === today)
+      .reduce((sum, payment) => sum + payment.amount, 0),
+    overviewCustomerDebt = sales.reduce(
+      (sum, invoice) => sum + invoiceBalance(invoice),
+      0,
+    ),
+    overviewSupplierDue = purchases.reduce(
+      (sum, invoice) => sum + invoiceBalance(invoice),
+      0,
+    ),
+    overviewDueSupplierInvoices = purchases.filter((invoice) => invoiceBalance(invoice) > 0).length,
+    overviewTopProducts = Array.from(
+      sales
+        .flatMap((invoice) => invoice.lines)
+        .reduce((map, line) => {
+          const current = map.get(line.name) || { name: line.name, quantity: 0, revenue: 0 };
+          current.quantity += line.quantity;
+          current.revenue += line.quantity * line.price;
+          map.set(line.name, current);
+          return map;
+        }, new Map<string, { name: string; quantity: number; revenue: number }>())
+        .values(),
+    )
+      .sort((a, b) => b.quantity - a.quantity)
+      .slice(0, 4),
+    overviewTopQuantity = Math.max(1, ...overviewTopProducts.map((product) => product.quantity)),
+    overviewIncoming = data.incoming || [];
   const filtered = products.filter(
     (p) =>
       (view !== 'sales' || p.active !== false) &&
@@ -468,100 +526,89 @@ export default function Pharmacy({ data, view, base, refresh, can, go, onPending
   return (
     <>
       {view === 'overview' && (
-        <>
-          <div className="special-toolbar">
-            <p>ملخص عمل الصيدلية اليوم</p>
+        <div className="pharmacy-overview-workspace">
+          <header className="pharmacy-overview-heading">
+            <div>
+              <h2>نظرة عامة</h2>
+              <p>ملخص عمل الصيدلية اليوم</p>
+            </div>
             {can('pharmacy.sell') && (
-              <button className="ui-button" onClick={() => go('sales')}>
-                <ShoppingCart size={19} />
-                بدء البيع
+              <button className="ui-button pharmacy-overview-primary" onClick={() => go('sales')}>
+                <ShoppingCart size={19} /> فتح الكاشير
               </button>
             )}
+          </header>
+
+          <div className="pharmacy-overview-kpis">
+            <section className="ui-card sales"><span><CircleDollarSign size={22} /> مبيعات اليوم</span><strong>{money(overviewSalesToday)}</strong></section>
+            <section className="ui-card received"><span><WalletCards size={22} /> المقبوض اليوم</span><strong>{money(overviewReceivedToday)}</strong></section>
+            <section className="ui-card net"><span><BarChart3 size={22} /> صافي مبيعات اليوم</span><strong>{money(overviewSalesToday)}</strong></section>
+            <section className="ui-card debt"><span><UserPlus size={22} /> ديون العملاء</span><strong>{money(overviewCustomerDebt)}</strong></section>
+            <section className="ui-card suppliers"><span><Truck size={22} /> مستحقات الموردين</span><strong>{money(overviewSupplierDue)}</strong></section>
+            <section className="ui-card alerts"><span><AlertTriangle size={22} /> تنبيهات المخزون</span><strong>{number(reportLowStock + reportExpiring + reportExpired)}</strong></section>
           </div>
-          <Stats
-            items={[
-              {
-                label: 'مبيعات اليوم',
-                value: money(
-                  sales.filter((i) => i.day === today).reduce((v, i) => v + invoiceNet(i), 0),
-                ),
-              },
-              { label: 'فواتير اليوم', value: sales.filter((i) => i.day === today).length },
-              {
-                label: 'أصناف قاربت النفاد',
-                value: products.filter((p) => stock(p) <= p.lowThreshold).length,
-                warning: true,
-              },
-              {
-                label: 'صلاحية قريبة خلال ٩٠ يوماً',
-                value: products.filter((p) =>
-                  p.batches.some(
-                    (b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near,
-                  ),
-                ).length,
-                warning: true,
-              },
-            ]}
-          />
-          <div className="special-columns">
-            <section className="ui-card">
-              <h2>مبيعات آخر ٧ أيام</h2>
-              <div className="special-bars">
-                {Array.from({ length: 7 }, (_, n) => addDays(today, n - 6)).map((day) => {
-                  const amount = sales
-                      .filter((i) => i.day === day)
-                      .reduce((v, i) => v + invoiceNet(i), 0),
-                    max = Math.max(
-                      1,
-                      ...sales.map((i) =>
-                        sales.filter((s) => s.day === i.day).reduce((v, s) => v + invoiceNet(s), 0),
-                      ),
-                    );
-                  return (
-                    <div className="special-bar" key={day}>
-                      <span>{date(day)}</span>
-                      <div>
-                        <i style={{ width: Math.min(100, (100 * amount) / max) + '%' }} />
-                      </div>
-                      <b>{money(amount)}</b>
-                    </div>
-                  );
-                })}
+
+          <div className="pharmacy-overview-main-grid">
+            <section className="ui-card pharmacy-overview-chart-card">
+              <div className="pharmacy-overview-card-title">
+                <h3><BarChart3 size={21} /> المبيعات والمشتريات آخر ٧ أيام</h3>
+                <div className="pharmacy-chart-legend"><span><i className="sale" /> المبيعات</span><span><i className="purchase" /> المشتريات</span></div>
+              </div>
+              <div className="pharmacy-overview-chart">
+                <svg viewBox="0 0 680 230" preserveAspectRatio="none" role="img" aria-label="مقارنة المبيعات والمشتريات خلال آخر سبعة أيام">
+                  <defs>
+                    <linearGradient id="overview-sales-fill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--green)" stopOpacity=".24"/><stop offset="1" stopColor="var(--green)" stopOpacity="0"/></linearGradient>
+                  </defs>
+                  <g className="grid-lines"><line x1="40" x2="640" y1="45" y2="45"/><line x1="40" x2="640" y1="100" y2="100"/><line x1="40" x2="640" y1="155" y2="155"/><line x1="40" x2="640" y1="210" y2="210"/></g>
+                  <polygon points={`40,210 ${overviewSalesPoints} 640,210`} fill="url(#overview-sales-fill)" />
+                  <polyline className="sales-line" points={overviewSalesPoints} />
+                  <polyline className="purchases-line" points={overviewPurchasePoints} />
+                  {overviewDayRows.map((row, index) => <g key={row.day}><circle className="sales-dot" cx={40 + index * 100} cy={210 - (row.sales / overviewChartMax) * 165} r="5"/><circle className="purchases-dot" cx={40 + index * 100} cy={210 - (row.purchases / overviewChartMax) * 165} r="4"/></g>)}
+                </svg>
+                <div className="pharmacy-overview-chart-labels">{overviewDayRows.map((row) => <span key={row.day}>{date(row.day)}</span>)}</div>
               </div>
             </section>
-            <section className="ui-card">
-              <h2>
-                <AlertTriangle size={21} />
-                تنبيهات المخزون
-              </h2>
-              {products
-                .filter(
-                  (p) =>
-                    stock(p) <= p.lowThreshold ||
-                    p.batches.some((b) => b.quantity && b.expiresOn <= near),
-                )
-                .slice(0, 5)
-                .map((p) => (
-                  <div className="special-list-row" key={p.id}>
-                    <b>{p.name}</b>
-                    <span>
-                      {number(stock(p))} {p.unit} صالحة
-                    </span>
-                  </div>
-                ))}
-              {!products.length && (
-                <Empty>أضف الأصناف وسجّل أول فاتورة شراء لتظهر تنبيهات المخزون.</Empty>
-              )}
-              <button className="ui-button secondary" onClick={() => go('inventory')}>
-                عرض المخزون
-              </button>
+
+            <section className="ui-card pharmacy-overview-alerts">
+              <div className="pharmacy-overview-card-title"><h3><AlertTriangle size={21} /> تنبيهات الصيدلية</h3></div>
+              <button type="button" onClick={() => go('inventory')}><span className="danger">{number(reportLowStock)}</span><b>أصناف مخزون منخفض</b><small>عرض المخزون</small></button>
+              <button type="button" onClick={() => go('inventory')}><span className="purple">{number(reportExpiring + reportExpired)}</span><b>تشغيلات منتهية أو قريبة</b><small>خلال ٩٠ يوماً</small></button>
+              <button type="button" onClick={() => go('purchases')}><span className="warning">{number(overviewDueSupplierInvoices)}</span><b>فواتير مورد مستحقة</b><small>{money(overviewSupplierDue)}</small></button>
             </section>
           </div>
-          <section className="ui-card">
-            <h2>آخر عمليات البيع</h2>
-            {documentList(sales.slice(0, 5))}
+
+          <div className="pharmacy-overview-lower-grid">
+            <section className="ui-card pharmacy-overview-quick">
+              <div className="pharmacy-overview-card-title"><h3><ScanLine size={21} /> الاختصارات السريعة</h3></div>
+              <div>
+                <button type="button" disabled={!can('pharmacy.sell')} onClick={() => go('sales')}><ShoppingCart size={24} /><span>فتح الكاشير</span></button>
+                <button type="button" disabled={!can('pharmacy.manage')} onClick={() => setModal('product')}><Plus size={24} /><span>إضافة دواء</span></button>
+                <button type="button" disabled={!can('pharmacy.manage')} onClick={() => setModal('purchase')}><Truck size={24} /><span>فاتورة شراء</span></button>
+                <button type="button" disabled={!can('pharmacy.manage')} onClick={() => go('inventory')}><Package size={24} /><span>جرد المخزون</span></button>
+                <button type="button" disabled={!can('pharmacy.sell')} onClick={() => setModal('customer')}><UserPlus size={24} /><span>إضافة عميل</span></button>
+                <button type="button" disabled={!can('finance.manage')} onClick={() => go('reports')}><BarChart3 size={24} /><span>التقارير</span></button>
+              </div>
+            </section>
+
+            <section className="ui-card pharmacy-overview-recent">
+              <div className="pharmacy-overview-card-title"><h3><ReceiptText size={21} /> آخر عمليات البيع</h3><button type="button" onClick={() => { setSaleTab('invoices'); go('sales'); }}>عرض الكل</button></div>
+              {sales.length ? <div className="special-table-wrap"><table className="ui-table"><thead><tr><th>الفاتورة</th><th>العميل</th><th>المبلغ</th><th>الحالة</th></tr></thead><tbody>{sales.slice(0, 4).map((invoice) => {
+                const balance = invoiceBalance(invoice);
+                return <tr key={invoice.id}><td dir="ltr"><b>{invoice.reference}</b></td><td>{contactName(invoice.contactId)}</td><td>{money(invoiceNet(invoice))}</td><td><span className={'special-badge ' + (balance > 0 ? 'warn' : 'success')}>{balance > 0 ? 'آجل' : 'مدفوع'}</span></td></tr>;
+              })}</tbody></table></div> : <Empty>لا توجد عمليات بيع مسجلة بعد.</Empty>}
+            </section>
+
+            <section className="ui-card pharmacy-overview-moving">
+              <div className="pharmacy-overview-card-title"><h3><Package size={21} /> الأصناف الأكثر حركة</h3></div>
+              {overviewTopProducts.length ? overviewTopProducts.map((product, index) => <article key={product.name}><span>{number(index + 1)}</span><div><b>{product.name}</b><small>{number(product.quantity)} وحدة</small><i><em style={{ width: (product.quantity / overviewTopQuantity) * 100 + '%' }} /></i></div></article>) : <Empty>تظهر الأصناف هنا بعد تسجيل عمليات البيع.</Empty>}
+            </section>
+          </div>
+
+          <section className="ui-card pharmacy-overview-incoming">
+            <div><RotateCcw size={23} /><span><b>التحويلات الواردة من العيادات</b><small>{overviewIncoming.length ? number(overviewIncoming.length) + ' وصفات أو طلبات بانتظار المتابعة' : 'لا توجد تحويلات واردة متاحة'}</small></span></div>
+            <button className="ui-button secondary" type="button" onClick={() => void refresh()}>تحديث التحويلات</button>
           </section>
-        </>
+        </div>
       )}
       {view === 'sales' && (
         <div className="tabs special-sales-tabs" role="tablist" aria-label="أقسام البيع">
