@@ -82,7 +82,7 @@ export default function StockIntake({
 }) {
   const [lines, setLines] = useState(() => [newLine()]);
   const [supplier, setSupplier] = useState('');
-  const [mode, setMode] = useState('opening');
+  const [mode, setMode] = useState<'purchase' | 'opening'>('purchase');
   const [revision, setRevision] = useState(0);
   const [message, setMessage] = useState('');
   const purchase = mode === 'purchase';
@@ -209,13 +209,24 @@ export default function StockIntake({
           {message}
         </p>
       )}
-      <label className="full">
-        نوع الإدخال
-        <select value={mode} onChange={(event) => setMode(event.target.value)}>
-          <option value="opening">بضاعة موجودة لدي · رصيد افتتاحي</option>
-          <option value="purchase">شراء بفاتورة</option>
-        </select>
-      </label>
+      <div className="full pharmacy-intake-modes" dir="rtl" role="group" aria-label="نوع الإدخال">
+        <button
+          type="button"
+          className={purchase ? 'ui-button' : 'ui-button secondary'}
+          aria-pressed={purchase}
+          onClick={() => setMode('purchase')}
+        >
+          فاتورة شراء
+        </button>
+        <button
+          type="button"
+          className={purchase ? 'ui-button secondary' : 'ui-button'}
+          aria-pressed={!purchase}
+          onClick={() => setMode('opening')}
+        >
+          رصيد افتتاحي
+        </button>
+      </div>
       {purchase && (
         <>
           <label>

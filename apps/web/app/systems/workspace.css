@@ -525,6 +525,11 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12) var(--space-16);
 }
+.pharmacy-intake-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-12);
+}
 .pharmacy-product-dialog .ui-form .actions {
   margin-block-end: 0;
 }
