@@ -17,7 +17,7 @@
 }
 
 .brand {
-  --slide: 580ms 800ms cubic-bezier(0.65, 0, 0.25, 1) both;
+  --slide: 760ms 740ms cubic-bezier(0.46, 0, 0.22, 1) both;
   display: flex;
   align-items: center;
   font:
@@ -27,8 +27,18 @@
   animation: slideLeft var(--slide);
 }
 
+.brand,
+.brand svg,
+.name,
+.name strong {
+  will-change: transform;
+}
+
 .brand svg {
-  width: 1.6em;
+  /* Rasterize at the largest size, then scale down during the slide. */
+  width: 3.2em;
+  margin-inline: -0.8em;
+  transform: scale(0.5);
   overflow: visible;
   animation: settle var(--slide);
 }
@@ -39,7 +49,7 @@
   stroke-width: 6;
   stroke-linejoin: round;
   stroke-dasharray: 1;
-  animation: trace 660ms ease-in-out both;
+  animation: trace 620ms ease-in-out both;
 }
 
 .brand .plus {
@@ -57,6 +67,7 @@
 .name {
   overflow: hidden;
   animation: revealEdge var(--slide);
+  contain: paint;
 }
 
 .name strong {
@@ -88,17 +99,14 @@
 
 @keyframes settle {
   from {
-    transform: scale(2);
+    transform: scale(1);
   }
 }
 
 /* Keep the reveal edge aligned with the right edge of the shrinking logo. */
 @keyframes revealEdge {
   from {
-    clip-path: inset(0 0 0 0.8em);
-  }
-  to {
-    clip-path: inset(0);
+    transform: translateX(0.8em);
   }
 }
 

@@ -4,9 +4,11 @@ import styles from './system-intro.module.css';
 
 export default function SystemIntro({
   system,
+  onTrace,
   destination,
 }: {
   system: LoginSystem;
+  onTrace: () => void;
   destination: string;
 }) {
   useEffect(() => {
@@ -26,6 +28,7 @@ export default function SystemIntro({
           <path
             pathLength="1"
             className={styles.plus}
+            onAnimationStart={onTrace}
             d="M270 4C220 32 192 86 192 171H278Q316 171 328 153C323 204 284 250 232 250H192C192 335 222 393 285 422C187 404 119 335 119 250H1C16 192 52 171 88 171H116C116 91 178 22 270 4Z"
           />
 
