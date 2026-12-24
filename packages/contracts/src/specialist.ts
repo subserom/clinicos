@@ -62,6 +62,52 @@ export const purchaseSchema = z.strictObject({
     .min(1)
     .max(100),
 });
+export const stockIntakeSchema = z.strictObject({
+  requestKey: z.uuid(),
+  purchase: purchaseSchema
+    .pick({
+      day: true,
+      paid: true,
+      method: true,
+      supplierReference: true,
+    })
+    .extend({
+      contactId: z.uuid().optional(),
+      newSupplier: contactSchema.omit({ kind: true }).optional(),
+      channel: z.enum(['direct', 'distributor']),
+      representative: z.string().trim().max(160),
+    })
+    .refine((purchase) => Boolean(purchase.contactId) !== Boolean(purchase.newSupplier))
+    .optional(),
+  lines: z
+    .array(
+      purchaseSchema.shape.lines.element
+        .omit({ productId: true, batch: true, unitCost: true })
+        .extend({
+          productId: z.uuid().optional(),
+          product: productSchema
+            .extend({
+              barcode: z.string().trim().max(80),
+              category: z.enum([
+                'medicine',
+                'cosmetic',
+                'supplement',
+                'medical_supply',
+                'personal_care',
+                'other',
+              ]),
+              form: z.string().trim().max(80),
+              size: z.string().trim().max(80),
+            })
+            .optional(),
+          unitCost: money.optional(),
+          batch: z.string().trim().max(160).optional(),
+        })
+        .refine((line) => Boolean(line.productId) !== Boolean(line.product)),
+    )
+    .min(1)
+    .max(100),
+});
 export const saleSchema = z
   .strictObject({
     contactId: z.uuid().nullable().default(null),
@@ -170,6 +216,9 @@ export type SpecialistContact = {
   supplierType?: string;
 };
 export type SpecialistProduct = {
+  category?: string;
+  form?: string;
+  size?: string;
   id: string;
   name: string;
   scientificName: string;

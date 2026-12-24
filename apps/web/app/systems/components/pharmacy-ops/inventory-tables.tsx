@@ -366,6 +366,7 @@ const movementKinds = {
   sale_return: 'مرتجع بيع',
   purchase_return: 'مرتجع شراء',
   count: 'تسوية جرد',
+  opening: 'رصيد افتتاحي',
 };
 export function PharmacyMovements({
   base,

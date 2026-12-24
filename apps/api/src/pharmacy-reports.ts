@@ -117,12 +117,23 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
       }),
       tx.pharmacyReturn.findMany({
         where: { ...scope, kind: 'sale', day: period },
-        select: { id: true, day: true, total: true, recoveredCost: true },
+        select: { id: true, invoiceId: true, day: true, total: true, recoveredCost: true },
       }),
     ]);
+    const salesById = new Map(sales.map((sale) => [sale.id, sale]));
+    const outsidePeriod = [...new Set(returns.map((row) => row.invoiceId))].filter(
+      (id) => !salesById.has(id),
+    );
+    if (outsidePeriod.length) {
+      const originals = await tx.systemInvoice.findMany({
+        where: { ...scope, kind: 'sale', id: { in: outsidePeriod } },
+        select: { id: true, branchId: true, day: true, total: true, lines: true },
+      });
+      for (const original of originals) salesById.set(original.id, original);
+    }
     const costs = await tx.pharmacyInvoiceLine.groupBy({
       by: ['invoiceId'],
-      where: { ...scope, invoiceId: { in: sales.map((sale) => sale.id) } },
+      where: { ...scope, invoiceId: { in: [...salesById.keys()] } },
       _sum: { cost: true },
       _count: { _all: true },
     });
@@ -136,20 +147,40 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
       values.set(day, entry);
       return entry;
     };
+    const hasCost = (sale: (typeof sales)[number] | undefined) => {
+      if (!sale) return false;
+      const recorded = costByInvoice.get(sale.id);
+      return Boolean(
+        recorded &&
+        Array.isArray(sale.lines) &&
+        recorded._count._all === sale.lines.length &&
+        !sale.lines.some(
+          (line) =>
+            line && typeof line === 'object' && !Array.isArray(line) && line.costKnown === false,
+        ),
+      );
+    };
     for (const sale of sales) {
       const entry = on(sale.day);
       entry.sales += sale.total;
-      const recorded = costByInvoice.get(sale.id);
-      if (!recorded || !Array.isArray(sale.lines) || recorded._count._all !== sale.lines.length) {
+      if (!hasCost(sale)) {
         entry.missing++;
       } else {
         entry.netKnown += sale.total;
-        entry.cost += recorded._sum.cost || 0;
+        entry.cost += costByInvoice.get(sale.id)?._sum.cost || 0;
       }
     }
+    const missingReturns = new Set<string>();
     for (const returned of returns) {
       const entry = on(returned.day);
       entry.sales -= returned.total;
+      if (!hasCost(salesById.get(returned.invoiceId))) {
+        const key = returned.day + ':' + returned.invoiceId;
+        if (!missingReturns.has(key) && salesById.get(returned.invoiceId)?.day !== returned.day)
+          entry.missing++;
+        missingReturns.add(key);
+        continue;
+      }
       entry.netKnown -= returned.total;
       entry.cost -= returned.recoveredCost;
     }

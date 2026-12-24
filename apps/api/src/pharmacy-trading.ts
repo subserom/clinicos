@@ -4,23 +4,28 @@ import type { Prisma } from '@prisma/client';
 import type { SpecialistController } from './specialist-controller';
 import { parse, audit } from './service';
 import { digest } from './security';
-import { purchaseSchema, saleSchema } from '../../../packages/contracts/src/specialist';
+import {
+  purchaseSchema,
+  saleSchema,
+  stockIntakeSchema,
+} from '../../../packages/contracts/src/specialist';
 import { distributeInvoiceDiscount } from '../../../packages/contracts/src/pharmacy-operations';
 import { finalizePharmacyDraft } from './pharmacy-drafts';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import {
   activeShift,
   bounded,
+  checkUnits,
   stockMovement,
   unitFor,
   type SpecialistActor,
 } from './pharmacy-core';
 export class PharmacyTrading {
   constructor(private controller: SpecialistController) {}
-  async purchase(s: SpecialistActor, body: unknown) {
+  async purchase(s: SpecialistActor, body: unknown, transaction?: Prisma.TransactionClient) {
     const input = parse(purchaseSchema, body),
       hash = digest(JSON.stringify(input));
-    return this.controller.locked(s.branchId, async (tx) => {
+    const save = async (tx: Prisma.TransactionClient) => {
       const old = await tx.systemInvoice.findUnique({
         where: { branchId_requestKey: { branchId: s.branchId, requestKey: input.requestKey } },
       });
@@ -198,6 +203,141 @@ export class PharmacyTrading {
         branchId: s.branchId,
       });
       return row;
+    };
+    return transaction ? save(transaction) : this.controller.locked(s.branchId, save);
+  }
+  async intake(s: SpecialistActor, body: unknown) {
+    const input = parse(stockIntakeSchema, body);
+    const requestHash = digest(JSON.stringify(input));
+    return this.controller.locked(s.branchId, async (tx) => {
+      const scope = { organizationId: s.organizationId, branchId: s.branchId };
+      const key = { branchId: s.branchId, requestKey: input.requestKey };
+      const previous = await tx.pharmacyStockIntake.findUnique({
+        where: { branchId_requestKey: key },
+      });
+      if (previous) {
+        if (previous.requestHash !== requestHash)
+          throw new ConflictException('سبق استخدام طلب الحفظ.');
+        return previous;
+      }
+      const lines = [];
+      for (const [index, line] of input.lines.entries()) {
+        const { product: definition, productId, ...details } = line;
+        let product = productId
+          ? await tx.pharmacyProduct.findFirst({ where: { ...scope, id: productId } })
+          : null;
+        if (definition) {
+          const normalize = (value: string) =>
+            value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+          const candidates = await tx.pharmacyProduct.findMany({
+            where: {
+              ...scope,
+              OR: [
+                { name: { equals: definition.name, mode: 'insensitive' } },
+                ...(definition.barcode ? [{ barcode: definition.barcode }] : []),
+              ],
+            },
+          });
+          const same = (candidate: (typeof candidates)[number]) =>
+            (['name', 'scientificName', 'strength', 'form', 'size', 'category'] as const).every(
+              (field) => normalize(candidate[field]) === normalize(definition[field]),
+            );
+          const barcodeMatch = candidates.find(
+            (candidate) => candidate.barcode === definition.barcode,
+          );
+          if (barcodeMatch && !same(barcodeMatch))
+            throw new ConflictException('الباركود مرتبط بصنف بمواصفات مختلفة.');
+          const matches = candidates.filter(same);
+          product = barcodeMatch ?? (matches.length === 1 ? matches[0] : null);
+          if (
+            matches.length &&
+            (!product || (definition.barcode && product.barcode !== definition.barcode))
+          )
+            throw new ConflictException('يوجد صنف مطابق. اختره من نتائج البحث وراجع الباركود.');
+          if (!product) {
+            checkUnits(definition);
+            product = await tx.pharmacyProduct.create({
+              data: {
+                ...scope,
+                ...definition,
+                barcode: definition.barcode || 'INT-' + randomUUID(),
+              },
+            });
+            await audit(tx, s.organizationId, s.user.id, 'pharmacy.product.created', product.id);
+          }
+        }
+        if (!product) throw new ForbiddenException();
+        if (!product.active || (line.version !== undefined && line.version !== product.version))
+          throw new ConflictException('راجع حالة الصنف ووحداته ثم أعد المحاولة.');
+        const unit = unitFor(product, line.unit);
+        const batch = line.batch || 'INT-' + input.requestKey + '-' + (index + 1);
+        if (input.purchase) {
+          if (line.unitCost === undefined)
+            throw new BadRequestException('أدخل تكلفة الشراء لكل بند.');
+          lines.push({ ...details, productId: product.id, batch, unitCost: line.unitCost });
+        } else {
+          if (line.bonus || line.discount)
+            throw new BadRequestException('البونص والخصم متاحان لفاتورة الشراء.');
+          const stock = await tx.pharmacyBatch.create({
+            data: {
+              ...scope,
+              productId: product.id,
+              batch,
+              expiresOn: line.expiresOn,
+              quantity: 0,
+              unitCost: line.unitCost ?? 0,
+              costKnown: line.unitCost !== undefined,
+            },
+          });
+          await stockMovement(
+            tx,
+            s,
+            stock,
+            bounded(line.quantity * unit.factor),
+            'opening',
+            'رصيد افتتاحي',
+            input.requestKey,
+          );
+        }
+      }
+      let invoiceId: string | undefined;
+      if (input.purchase) {
+        const { channel, representative, newSupplier, ...purchase } = input.purchase;
+        const contactId = newSupplier
+          ? (
+              await tx.systemContact.create({
+                data: {
+                  ...scope,
+                  ...newSupplier,
+                  kind: 'supplier',
+                  representative,
+                  supplierType: channel === 'direct' ? 'دايركت من الشركة' : 'مذخر',
+                },
+              })
+            ).id
+          : purchase.contactId;
+        const invoice = await this.purchase(
+          s,
+          {
+            ...purchase,
+            contactId,
+            requestKey: input.requestKey,
+            lines,
+            notes: [channel === 'direct' ? 'دايركت من الشركة' : 'عن طريق المذخر', representative]
+              .filter(Boolean)
+              .join('، '),
+          },
+          tx,
+        );
+        invoiceId = invoice.id;
+      }
+      const row = await tx.pharmacyStockIntake.create({
+        data: { ...scope, ...key, requestHash, invoiceId },
+      });
+      await audit(tx, s.organizationId, s.user.id, 'pharmacy.stock.intake', input.requestKey, {
+        branchId: s.branchId,
+      });
+      return row;
     });
   }
   async sale(s: SpecialistActor, body: unknown) {
@@ -303,6 +443,12 @@ export class PharmacyTrading {
           unit: unit.label,
           factor: unit.factor,
           baseQuantity: quantity,
+          ...(allocations.some(
+            (allocation) =>
+              p.batches.find((batch) => batch.id === allocation.batchId)?.costKnown === false,
+          )
+            ? { costKnown: false }
+            : {}),
         });
         costs.push({
           id,

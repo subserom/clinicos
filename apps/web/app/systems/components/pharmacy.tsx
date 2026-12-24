@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import PharmacyOperations from './pharmacy-ops';
+import StockIntake from './pharmacy-ops/stock-intake';
 import {
   invoiceNet,
   invoicePaid,
@@ -56,7 +57,6 @@ import {
   InvoiceList,
   InvoicePreview,
   receiptFields,
-  type Field,
 } from './shared';
 type Props = {
   data: SpecialistData;
@@ -79,20 +79,6 @@ const stockFilters = [
   ['low', 'مخزون منخفض'],
 ] as const;
 type StockFilter = (typeof stockFilters)[number][0];
-const productFields: Field[] = [
-  { name: 'name', label: 'الاسم التجاري' },
-  { name: 'scientificName', label: 'الاسم العلمي', required: false },
-  { name: 'strength', label: 'التركيز والشكل الدوائي', required: false },
-  { name: 'barcode', label: 'الباركود' },
-  {
-    name: 'unit',
-    label: 'وحدة البيع',
-    value: 'علبة',
-    options: ['علبة', 'شريط', 'حبة', 'عبوة'].map((v) => ({ value: v, label: v })),
-  },
-  { name: 'price', label: 'سعر وحدة البيع (د.ع)', type: 'number' },
-  { name: 'lowThreshold', label: 'حد تنبيه انخفاض المخزون', type: 'number', value: 5 },
-];
 export default function Pharmacy({
   data,
   view,
@@ -454,7 +440,7 @@ export default function Pharmacy({
                     },
                   },
                   {
-                    label: 'إضافة دواء',
+                    label: 'إضافة للمخزون',
                     icon: Plus,
                     run: () => {
                       openInventory('all');
@@ -1139,7 +1125,7 @@ export default function Pharmacy({
                           </button>
                           <button className="ui-button" onClick={() => setModal('product')}>
                             <Plus size={19} />
-                            إضافة دواء
+                            إضافة للمخزون
                           </button>
                         </div>
                       )}
@@ -1494,21 +1480,8 @@ export default function Pharmacy({
           salePane="shifts"
         />
       )}
-      {modal === 'product' && (
-        <EntryDialog
-          className="pharmacy-product-dialog"
-          title="إضافة دواء"
-          fields={productFields}
-          onClose={close}
-          onSave={async (d) => {
-            await api(base + '/products', {
-              ...d,
-              price: Number(d.price),
-              lowThreshold: Number(d.lowThreshold),
-            });
-            await done();
-          }}
-        />
+      {modal === 'product' && can('pharmacy.manage') && (
+        <StockIntake data={data} base={base} refresh={refresh} onClose={close} />
       )}
       {(modal === 'supplier' || modal === 'customer') && (
         <EntryDialog

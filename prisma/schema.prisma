@@ -101,6 +101,7 @@ model Branch {
   followUps FollowUp[]
   systemContacts SystemContact[]
   pharmacyProducts PharmacyProduct[]
+  pharmacyStockIntakes PharmacyStockIntake[]
   pharmacyHeldSales PharmacyHeldSale[]
   pharmacyOperationDrafts PharmacyOperationDraft[]
   systemInvoices SystemInvoice[]
@@ -588,7 +589,19 @@ model SystemContact {
   @@unique([organizationId,branchId,id])
   @@index([organizationId,branchId,kind])
 }
+model PharmacyStockIntake {
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  requestKey String @db.Uuid
+  requestHash String
+  invoiceId String? @db.Uuid
+  @@id([branchId,requestKey])
+}
 model PharmacyProduct {
+  category String @default("medicine")
+  form String @default("")
+  size String @default("")
   active Boolean @default(true)
   version Int @default(0)
   units Json @default("[]")
@@ -609,6 +622,7 @@ model PharmacyProduct {
   @@unique([branchId,barcode])
 }
 model PharmacyBatch {
+  costKnown Boolean @default(true)
   @@unique([organizationId,branchId,id])
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid

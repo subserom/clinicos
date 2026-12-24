@@ -155,7 +155,9 @@ export const pharmacyMovementQuery = z.strictObject({
   batchId: z.uuid().optional(),
   employee: z.string().trim().min(1).max(100).optional(),
   reference: z.string().trim().min(1).max(100).optional(),
-  kind: z.enum(['purchase', 'sale', 'sale_return', 'purchase_return', 'count']).optional(),
+  kind: z
+    .enum(['purchase', 'sale', 'sale_return', 'purchase_return', 'count', 'opening'])
+    .optional(),
   from: daySchema.optional(),
   to: daySchema.optional(),
 });

@@ -923,3 +923,63 @@ it('reports the return on its own Baghdad day even when the sale is outside the 
     expect(response.body.tables[0].totals).toEqual(expected);
   }
 });
+
+it('registers opening stock and supplier bonuses atomically without duplicating the product', async () => {
+  const { call, branch, buying } = await fixture();
+  const expiresOn = addDays(today, 90);
+  const opening = {
+    requestKey: randomUUID(),
+    lines: [
+      {
+        product: {
+          name: 'Intake syrup',
+          scientificName: 'Synthetic substance',
+          barcode: randomUUID(),
+          category: 'medicine',
+          form: 'شراب',
+          strength: '120 mg',
+          size: '60 mL',
+          unit: 'عبوة',
+          price: 3000,
+        },
+        quantity: 4,
+        expiresOn,
+      },
+    ],
+  };
+  await Promise.all([
+    call('post', '/stock-intake', opening).expect(201),
+    call('post', '/stock-intake', opening).expect(201),
+  ]);
+  const product = await s.db.pharmacyProduct.findFirstOrThrow({
+    where: { branchId: branch.id, name: 'Intake syrup' },
+    include: { batches: true },
+  });
+  expect(product.batches).toHaveLength(1);
+  expect(product.batches[0]).toMatchObject({ quantity: 4, costKnown: false });
+  const purchase = {
+    requestKey: randomUUID(),
+    purchase: {
+      contactId: buying.contactId,
+      day: today,
+      paid: 10_000,
+      channel: 'direct',
+      representative: 'Synthetic agent',
+    },
+    lines: [{ productId: product.id, expiresOn, quantity: 10, bonus: 2, unitCost: 2000 }],
+  };
+  const result = await call('post', '/stock-intake', purchase).expect(201);
+  await call('post', '/stock-intake', purchase).expect(201);
+  const invoice = await s.db.systemInvoice.findUniqueOrThrow({
+    where: { id: result.body.invoiceId },
+  });
+  expect(invoice.total).toBe(20_000);
+  expect(invoice.contactId).toBe(buying.contactId);
+  const batches = await s.db.pharmacyBatch.findMany({ where: { productId: product.id } });
+  expect(batches.reduce((quantity, batch) => quantity + batch.quantity, 0)).toBe(16);
+  expect(batches.reduce((cost, batch) => cost + batch.quantity * batch.unitCost, 0)).toBe(20_000);
+  await call('post', '/stock-intake', {
+    ...opening,
+    lines: [{ ...opening.lines[0], quantity: 8 }],
+  }).expect(409);
+});

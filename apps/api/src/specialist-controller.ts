@@ -604,6 +604,15 @@ export class SpecialistController {
       return row;
     });
   }
+  @Post('PharmaOS/:branch/stock-intake') async stockIntake(
+    @Req() req: Request,
+    @Param('branch') branch: string,
+    @Body() body: unknown,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'pharmacy.manage');
+    return new PharmacyTrading(this).intake(s, body);
+  }
   @Post('PharmaOS/:branch/purchases') async purchase(
     @Req() req: Request,
     @Param('branch') branch: string,
