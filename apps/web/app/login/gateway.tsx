@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import SystemIntro from './system-intro';
 import SignIn from '../components/auth/sign-in';
 import { selectedLoginPath } from '../components/systems/login-catalog';
 import type { labSpecialties, systems } from '../../../../packages/contracts/src/platform';
@@ -14,6 +15,7 @@ export default function Gateway({
   canonical?: boolean;
   invitation?: boolean;
 }) {
+  const [entering, setEntering] = useState(false);
   const [developer, setDeveloper] = useState(false),
     [invited, setInvited] = useState(invitation);
   useEffect(() => {
@@ -30,6 +32,10 @@ export default function Gateway({
     document.documentElement.lang = locale;
     localStorage.setItem('clinicos_language', locale);
   }, [locale]);
+  if (entering)
+    return (
+      <SystemIntro system={system} destination={selectedLoginPath(system, specialty, canonical)} />
+    );
   return (
     <SignIn
       invited={invited}
@@ -65,7 +71,7 @@ export default function Gateway({
         if (existing) await send('auth/login', { username, password });
         else await send('auth/signup', { name, username, password });
         await send('invitations/accept', { token });
-        location.assign(selectedLoginPath(system, specialty, canonical));
+        setEntering(true);
       }}
       onLogin={async (credentials) => {
         const result = await fetch('/api/auth/login', {
@@ -79,7 +85,7 @@ export default function Gateway({
           signal: AbortSignal.timeout(15000),
         });
         if (!result.ok) throw { status: result.status };
-        location.assign(selectedLoginPath(system, specialty, canonical));
+        setEntering(true);
       }}
     />
   );
