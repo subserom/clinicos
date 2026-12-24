@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { ensureCodespaceDatabase } from './codespace-database.mjs';
 import { ensurePrivateCodespace } from './private-codespace.mjs';
 
 if (process.env.NODE_ENV === 'production')
@@ -12,6 +13,12 @@ const environment = {
   NODE_ENV: 'development',
   PORT: process.env.WEB_PORT || '3000',
 };
+try {
+  await ensureCodespaceDatabase(environment);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
 const appOrigin = execFileSync(
   process.execPath,
   [
