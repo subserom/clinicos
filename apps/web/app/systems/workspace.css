@@ -525,6 +525,55 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-12) var(--space-16);
 }
+.pharmacy-product-dialog .ui-form fieldset.pharmacy-intake-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-16);
+  min-inline-size: 0;
+}
+.pharmacy-intake-search,
+.pharmacy-intake-fields {
+  display: grid;
+  align-items: end;
+  gap: var(--space-12);
+  min-inline-size: 0;
+}
+.pharmacy-intake-search {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.pharmacy-intake-search :is(input, .ui-button) {
+  min-block-size: 48px;
+}
+.pharmacy-intake-fields {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.pharmacy-intake-definition {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.pharmacy-intake-line label,
+.pharmacy-intake-line :is(input, select) {
+  min-inline-size: 0;
+}
+.pharmacy-intake-line :is(input, select) {
+  inline-size: 100%;
+}
+.pharmacy-intake-quantity {
+  margin: 0;
+  color: var(--muted);
+}
+@media (max-width: 640px) {
+  .pharmacy-intake-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  .pharmacy-intake-search {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pharmacy-intake-search .ui-button {
+    justify-self: start;
+  }
+}
 .pharmacy-intake-modes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

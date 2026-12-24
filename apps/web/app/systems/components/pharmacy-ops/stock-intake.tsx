@@ -304,28 +304,30 @@ export default function StockIntake({
           : units;
         const factor = product?.units?.find((unit) => unit.label === line.unit)?.factor ?? 1;
         return (
-          <fieldset key={line.key} className="ui-form full special-ops-fields">
+          <fieldset key={line.key} className="full pharmacy-intake-line">
             <legend>الصنف {index + 1}</legend>
-            <label>
-              بحث بالاسم أو الباركود
-              <input
-                aria-label="بحث بالاسم أو الباركود"
-                dir="auto"
-                value={line.search}
-                onKeyDown={(event) => {
-                  if (event.key === 'Enter') {
-                    event.preventDefault();
-                    scan(line);
+            <div className="pharmacy-intake-search">
+              <label>
+                بحث بالاسم أو الباركود
+                <input
+                  aria-label="بحث بالاسم أو الباركود"
+                  dir="auto"
+                  value={line.search}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault();
+                      scan(line);
+                    }
+                  }}
+                  onChange={(event) =>
+                    update(line.key, { search: event.target.value, productId: '' })
                   }
-                }}
-                onChange={(event) =>
-                  update(line.key, { search: event.target.value, productId: '' })
-                }
-              />
-            </label>
-            <button type="button" className="ui-button secondary" onClick={() => scan(line)}>
-              <ScanLine size={16} /> قراءة الباركود
-            </button>
+                />
+              </label>
+              <button type="button" className="ui-button secondary" onClick={() => scan(line)}>
+                <ScanLine size={16} /> قراءة الباركود
+              </button>
+            </div>
             {matches.length > 0 && (
               <div className="actions full">
                 {matches.map((p) => (
@@ -341,7 +343,7 @@ export default function StockIntake({
               </div>
             )}
             {!product && (
-              <>
+              <div className="pharmacy-intake-fields pharmacy-intake-definition">
                 <label>
                   الاسم التجاري
                   <input
@@ -417,84 +419,86 @@ export default function StockIntake({
                     onChange={(e) => update(line.key, { price: e.target.value })}
                   />
                 </label>
-              </>
+              </div>
             )}
-            <label>
-              {product ? 'وحدة الكمية' : 'وحدة الرصيد الأساسية'}
-              <select
-                value={line.unit}
-                onChange={(e) => update(line.key, { unit: e.target.value })}
-              >
-                {unitOptions.map((unit) => (
-                  <option key={unit}>{unit}</option>
-                ))}
-              </select>
-            </label>
-            {!product && line.unit === 'شريط' && (
-              <>
-                <label>
-                  عدد الشرائط بالعلبة
-                  <input
-                    type="number"
-                    min="2"
-                    max="1000"
-                    value={line.boxFactor}
-                    onChange={(e) => update(line.key, { boxFactor: e.target.value })}
-                  />
-                </label>
-                {line.boxFactor && (
+            <div className="pharmacy-intake-fields">
+              <label>
+                {product ? 'وحدة الكمية' : 'وحدة الرصيد الأساسية'}
+                <select
+                  value={line.unit}
+                  onChange={(e) => update(line.key, { unit: e.target.value })}
+                >
+                  {unitOptions.map((unit) => (
+                    <option key={unit}>{unit}</option>
+                  ))}
+                </select>
+              </label>
+              {!product && line.unit === 'شريط' && (
+                <>
                   <label>
-                    سعر العلبة
+                    عدد الشرائط بالعلبة
                     <input
                       type="number"
-                      min="0"
-                      required
-                      value={line.boxPrice}
-                      onChange={(e) => update(line.key, { boxPrice: e.target.value })}
+                      min="2"
+                      max="1000"
+                      value={line.boxFactor}
+                      onChange={(e) => update(line.key, { boxFactor: e.target.value })}
                     />
                   </label>
-                )}
-              </>
-            )}
-            <label>
-              {purchase ? 'الكمية المدفوعة' : 'الكمية'}
-              <input
-                type="number"
-                min="1"
-                max="100000"
-                required
-                value={line.quantity}
-                onChange={(e) => update(line.key, { quantity: e.target.value })}
-              />
-            </label>
-            <label>
-              الصلاحية
-              <input
-                type="date"
-                required
-                value={line.expiresOn}
-                onChange={(e) => update(line.key, { expiresOn: e.target.value })}
-              />
-            </label>
-            <label>
-              رقم التشغيلة (اختياري)
-              <input
-                value={line.batch}
-                onChange={(e) => update(line.key, { batch: e.target.value })}
-              />
-            </label>
-            <label>
-              تكلفة الوحدة الأساسية (د.ع)
-              <input
-                type="number"
-                min="0"
-                required={purchase}
-                value={line.unitCost}
-                onChange={(e) => update(line.key, { unitCost: e.target.value })}
-              />
-            </label>
+                  {line.boxFactor && (
+                    <label>
+                      سعر العلبة
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        value={line.boxPrice}
+                        onChange={(e) => update(line.key, { boxPrice: e.target.value })}
+                      />
+                    </label>
+                  )}
+                </>
+              )}
+              <label>
+                {purchase ? 'الكمية المدفوعة' : 'الكمية'}
+                <input
+                  type="number"
+                  min="1"
+                  max="100000"
+                  required
+                  value={line.quantity}
+                  onChange={(e) => update(line.key, { quantity: e.target.value })}
+                />
+              </label>
+              <label>
+                الصلاحية
+                <input
+                  type="date"
+                  required
+                  value={line.expiresOn}
+                  onChange={(e) => update(line.key, { expiresOn: e.target.value })}
+                />
+              </label>
+              <label>
+                رقم التشغيلة (اختياري)
+                <input
+                  value={line.batch}
+                  onChange={(e) => update(line.key, { batch: e.target.value })}
+                />
+              </label>
+              <label>
+                تكلفة الوحدة الأساسية (د.ع)
+                <input
+                  type="number"
+                  min="0"
+                  required={purchase}
+                  value={line.unitCost}
+                  onChange={(e) => update(line.key, { unitCost: e.target.value })}
+                />
+              </label>
+            </div>
             {purchase && (
-              <>
+              <div className="pharmacy-intake-fields">
                 <label>
                   طريقة البونص
                   <select
@@ -532,9 +536,9 @@ export default function StockIntake({
                     />
                   </label>
                 )}
-              </>
+              </div>
             )}
-            <p className="full">
+            <p className="pharmacy-intake-quantity">
               الداخل للمخزون: {(Number(line.quantity) + bonusOf(line)) * factor}{' '}
               {product?.unit ?? line.unit}
             </p>
@@ -564,7 +568,7 @@ export default function StockIntake({
           <input name="paid" type="number" min="0" max={total} defaultValue={0} required />
         </label>
       )}
-      <label>
+      <label className="check full">
         <input type="checkbox" name="continue" /> متابعة الإضافة بعد الحفظ
       </label>
     </EntryDialog>
