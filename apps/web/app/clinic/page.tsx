@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../login/system-intro';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Identity } from '../../../../packages/contracts/src';
@@ -85,36 +86,44 @@ export default async function ClinicPage({
       </main>
     );
   if (!selected || !site)
-    return accessibleOrganizations.length ? (
-      <ClinicPortfolio directory={directory} user={me.user} />
-    ) : (
-      <ClinicSelector directory={directory} />
+    return (
+      <>
+        <WorkspaceIntro system="ClinicOS" />
+        {accessibleOrganizations.length ? (
+          <ClinicPortfolio directory={directory} user={me.user} />
+        ) : (
+          <ClinicSelector directory={directory} />
+        )}
+      </>
     );
   const entry = z.uuid().safeParse(query.entry);
   const day = daySchema.safeParse(query.day);
   const kind =
     query.kind === 'receipt' || query.kind === 'expense_payment' ? query.kind : undefined;
   return (
-    <ClinicWorkspace
-      key={site.id}
-      identity={{ ...me, workspaces: allowed.filter((w) => w.id === selected!.id) }}
-      initialScreen={query.view}
-      initialDay={day.data}
-      initialEntry={entry.data}
-      initialKind={kind}
-      portfolioAvailable={
-        !singleReceptionClinic &&
-        (directory.organizations.length > 1 ||
-          selected.sites.length > 1 ||
-          selected.mode === 'separate')
-      }
-      selectedSite={{
-        organizationId: selected.id,
-        branchId: site.id,
-        name: site.name,
-        address: site.address,
-        surgicalOperations: site.surgicalOperations,
-      }}
-    />
+    <>
+      <WorkspaceIntro system="ClinicOS" />
+      <ClinicWorkspace
+        key={site.id}
+        identity={{ ...me, workspaces: allowed.filter((w) => w.id === selected!.id) }}
+        initialScreen={query.view}
+        initialDay={day.data}
+        initialEntry={entry.data}
+        initialKind={kind}
+        portfolioAvailable={
+          !singleReceptionClinic &&
+          (directory.organizations.length > 1 ||
+            selected.sites.length > 1 ||
+            selected.mode === 'separate')
+        }
+        selectedSite={{
+          organizationId: selected.id,
+          branchId: site.id,
+          name: site.name,
+          address: site.address,
+          surgicalOperations: site.surgicalOperations,
+        }}
+      />
+    </>
   );
 }

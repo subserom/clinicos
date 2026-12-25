@@ -10,7 +10,6 @@ import {
   Settings,
   Plus,
   X,
-  Layers,
   Menu,
   Search,
 } from 'lucide-react';
@@ -615,7 +614,7 @@ export default function Owner({ name }: { name: string }) {
         label="إدارة المنصة"
         brand={
           <a className="workspace-sidebar-brand" href="/owner">
-            <Layers aria-hidden="true" />
+            <SystemIcon />
             <span className="workspace-sidebar-label">ClinicOS</span>
           </a>
         }
@@ -685,7 +684,7 @@ export default function Owner({ name }: { name: string }) {
             <div className="stats-grid">
               {systems.map((v) => (
                 <section className="ui-card" key={v}>
-                  <SystemIcon system={v} />
+                  <SystemIcon />
                   <h2 dir="ltr">{v}</h2>
                   <b className="stat-value">{overview.counts[v]}</b>
                   <p>جهات نشطة</p>
@@ -799,7 +798,7 @@ export default function Owner({ name }: { name: string }) {
                       ملف الجهة
                     </h2>
                     <h2>
-                      <SystemIcon system={entity.system} />
+                      <SystemIcon />
                       {entity.name}
                     </h2>
                     <div className="details-list">
@@ -1618,7 +1617,7 @@ function EntityTable({
                 </button>
               </td>
               <td>
-                <SystemIcon system={e.system} />
+                <SystemIcon />
                 {e.system}
               </td>
               <td>

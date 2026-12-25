@@ -60,7 +60,7 @@ export default function ClinicSelector({ directory }: { directory: SiteDirectory
     <main className="clinic-picker" dir="rtl">
       <header>
         <a href="/" className="picker-brand">
-          <SystemIcon system="ClinicOS" /> ClinicOS
+          <SystemIcon /> ClinicOS
         </a>
         <a href="/">العودة للأنظمة</a>
       </header>

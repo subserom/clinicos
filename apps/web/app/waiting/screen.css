@@ -21,7 +21,8 @@
 .waiting-brand {
   display: flex;
   align-items: center;
-  gap: 0.5vw;
+  direction: ltr;
+  gap: 0.07em;
   font-size: clamp(14px, 1.45vw, 30px);
   font-weight: 850;
 }

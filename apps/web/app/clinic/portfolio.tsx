@@ -82,8 +82,8 @@ export default function ClinicPortfolio({
         identity={t('إدارة العيادات', 'Clinic management')}
         label={t('العيادات', 'Clinics')}
         brand={
-          <a className="clinic-brand workspace-sidebar-brand" href="/">
-            <SystemIcon system="ClinicOS" />
+          <a className="workspace-sidebar-brand" href="/">
+            <SystemIcon />
             <span className="workspace-sidebar-label">ClinicOS</span>
           </a>
         }

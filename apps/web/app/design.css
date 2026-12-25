@@ -142,9 +142,15 @@ a:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 .os-icon {
-  width: 1.5em;
-  height: 1.5em;
+  display: inline-block;
+  width: 1.65em;
+  height: auto;
   flex-shrink: 0;
+  vertical-align: middle;
+  color: #102b3a;
+}
+:root:is([data-theme='dark'], [data-theme='glass-dark']) .os-icon {
+  color: #fff;
 }
 .admin-shell {
   min-height: 100svh;

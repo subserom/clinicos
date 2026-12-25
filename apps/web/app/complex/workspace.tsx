@@ -314,7 +314,7 @@ export default function ComplexWorkspace({
         >
           <Menu />
         </button>
-        <SystemIcon system="ClinicOS+" />
+        <SystemIcon />
         <div>
           <strong>{data.organization.name}</strong>
           <small>{data.organization.governorate}</small>
@@ -336,7 +336,7 @@ export default function ComplexWorkspace({
         label="تنقل المجمع"
         brand={
           <a className="workspace-sidebar-brand" href="/complex">
-            <SystemIcon system="ClinicOS+" />
+            <SystemIcon />
             <span className="workspace-sidebar-label">ClinicOS+</span>
           </a>
         }

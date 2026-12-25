@@ -157,7 +157,7 @@ export default function VetWorkspace({
             className="workspace-sidebar-brand"
             onClick={() => setDrawer(false)}
           >
-            <SystemIcon system="VetOS" />
+            <SystemIcon />
             <span className="workspace-sidebar-label">VetOS</span>
           </Link>
         }
@@ -199,7 +199,7 @@ export default function VetWorkspace({
         >
           <Menu />
         </button>
-        <SystemIcon system="VetOS" />
+        <SystemIcon />
         <div>
           <strong>{settings.name}</strong>
           <small>{settings.city}</small>

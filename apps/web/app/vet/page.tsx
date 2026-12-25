@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../login/system-intro';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
@@ -12,7 +13,16 @@ export const metadata: Metadata = { title: 'VetOS | النظام البيطري'
 export default async function VetPage({
   searchParams,
 }: {
-  searchParams: Promise<{ org?: string; branch?: string; view?: string; day?: string; entry?: string; animalId?: string; ownerId?: string; visitId?: string }>;
+  searchParams: Promise<{
+    org?: string;
+    branch?: string;
+    view?: string;
+    day?: string;
+    entry?: string;
+    animalId?: string;
+    ownerId?: string;
+    visitId?: string;
+  }>;
 }) {
   const me: Identity | null = await identity();
   if (!me || me.user.mustChangePassword) redirect('/login/vetos');
@@ -52,14 +62,17 @@ export default async function VetPage({
   const clinic: VetClinic = await response.json();
 
   return (
-    <VetWorkspace
-      key={selected.branchId}
-      user={me.user}
-      clinic={clinic}
-      selected={selected}
-      options={options}
-      requestedView={view}
-      navigationParams={{ day, entry, animalId, ownerId, visitId }}
-    />
+    <>
+      <WorkspaceIntro system="VetOS" />
+      <VetWorkspace
+        key={selected.branchId}
+        user={me.user}
+        clinic={clinic}
+        selected={selected}
+        options={options}
+        requestedView={view}
+        navigationParams={{ day, entry, animalId, ownerId, visitId }}
+      />
+    </>
   );
 }

@@ -48,7 +48,7 @@ body .workspace-sidebar-heading .workspace-sidebar-brand {
   justify-content: center;
   align-items: center;
   direction: ltr;
-  gap: 10px;
+  gap: 0.07em;
   color: var(--ink);
   font-size: var(--type-h3);
   font-weight: 800;
@@ -56,16 +56,6 @@ body .workspace-sidebar-heading .workspace-sidebar-brand {
   padding: 0;
   text-decoration: none;
   white-space: nowrap;
-}
-body .workspace-sidebar-heading .workspace-sidebar-brand > svg {
-  flex: none;
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  background: var(--green);
-  border-radius: var(--radius-sm);
-  color: var(--on-primary);
 }
 .workspace-sidebar .workspace-sidebar-name {
   display: -webkit-box;
@@ -341,7 +331,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
   .workspace-sidebar .workspace-sidebar-heading {
     padding-block-end: calc(8px + 4px * var(--workspace-sidebar-open, 1));
   }
-  body .workspace-sidebar :is(.workspace-sidebar-brand, .workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
+  body .workspace-sidebar :is(.workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
     gap: calc(12px * var(--workspace-sidebar-open, 1));
     justify-content: center;
   }
@@ -400,7 +390,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
       width var(--workspace-resize-duration) ease-out,
       padding-inline var(--workspace-resize-duration) ease-out;
   }
-  .workspace-sidebar :is(.workspace-sidebar-brand, .workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
+  .workspace-sidebar :is(.workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
     transition:
       gap var(--workspace-resize-duration) ease-out,
       padding-inline var(--workspace-resize-duration) ease-out;

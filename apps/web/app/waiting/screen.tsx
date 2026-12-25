@@ -79,7 +79,7 @@ export default function WaitingDisplay({
     <main className="waiting-screen" dir="rtl">
       <header className="waiting-header">
         <div className="waiting-brand">
-          <SystemIcon system={data.system} />
+          <SystemIcon />
           <span dir="ltr">{data.system}</span>
         </div>
         <div className="waiting-title">

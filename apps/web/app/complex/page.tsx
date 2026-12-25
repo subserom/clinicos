@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../login/system-intro';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { identity as getIdentity } from '../components/ui/server-identity';
@@ -54,13 +55,16 @@ export default async function Page({
     !initial.owner &&
     !initial.permissions.some((p) => ['finance.manage', 'pharmacy.manage'].includes(p));
   return (
-    <ComplexWorkspace
-      key={workspace.id}
-      identity={me}
-      initial={initial}
-      organizationId={workspace.id}
-      initialView={denied || inventoryDenied ? 'overview' : q.view}
-      denied={denied || inventoryDenied}
-    />
+    <>
+      <WorkspaceIntro system="ClinicOS+" />
+      <ComplexWorkspace
+        key={workspace.id}
+        identity={me}
+        initial={initial}
+        organizationId={workspace.id}
+        initialView={denied || inventoryDenied ? 'overview' : q.view}
+        denied={denied || inventoryDenied}
+      />
+    </>
   );
 }

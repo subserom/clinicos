@@ -174,10 +174,8 @@ body .clinic-back {
   direction: rtl;
   min-width: 0;
 }
-.workspace-heading > svg {
-  flex-shrink: 0;
-  width: 25px;
-  height: 25px;
+.workspace-heading > .os-icon {
+  width: 40px;
 }
 .workspace-heading strong,
 .workspace-heading small {

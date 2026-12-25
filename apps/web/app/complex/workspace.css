@@ -26,8 +26,7 @@
   font-weight: 750;
 }
 .cx-topbrand .os-icon {
-  width: 29px;
-  height: 29px;
+  width: 43px;
 }
 .cx-topbrand span {
   overflow: hidden;
@@ -415,8 +414,7 @@ html[data-theme^='glass'] .cx-button:not(.secondary) {
     font-size: 12px;
   }
   .cx-topbrand .os-icon {
-    width: 24px;
-    height: 24px;
+    width: 36px;
   }
 }
 @media (max-width: 550px) {
@@ -452,8 +450,7 @@ html[data-theme^='glass'] .cx-button:not(.secondary) {
     right: 13px;
   }
   .cx-topbrand .os-icon {
-    width: 22px;
-    height: 22px;
+    width: 33px;
   }
   .cx-heading time {
     font-size: 12px;

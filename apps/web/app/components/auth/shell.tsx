@@ -22,7 +22,7 @@ const signInScenes: Record<LoginSystem, StaticImageData> = {
 export function AuthBrand({ system = 'ClinicOS' }: { system?: LoginSystem }) {
   return (
     <span className={styles.brand} dir="ltr">
-      <SystemIcon system={system} />
+      <SystemIcon />
       {system}
     </span>
   );

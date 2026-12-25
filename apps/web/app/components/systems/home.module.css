@@ -33,35 +33,10 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  flex-direction: row-reverse;
-  gap: var(--space-12);
-  color: var(--ink);
-  text-decoration: none;
-  font-size: clamp(24px, 3vw, 44px);
-  font-weight: 800;
-  line-height: 1.2;
+  min-height: 44px;
+  font-size: clamp(30px, 3vw, 44px);
 }
-.cross {
-  width: 0.9em;
-  height: 0.9em;
-  position: relative;
-  flex-shrink: 0;
-}
-.cross::before,
-.cross::after {
-  content: '';
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 100%;
-  height: 33%;
-  transform: translate(-50%, -50%);
-  background: var(--green);
-  border-radius: var(--radius-sm);
-}
-.cross::after {
-  width: 33%;
-  height: 100%;
-}
+
 .login {
   display: grid;
   place-items: center;
@@ -120,8 +95,8 @@
   color: var(--ink);
 }
 .icon svg {
-  width: 74%;
-  height: 74%;
+  width: 88%;
+  height: auto;
 }
 .card h2 {
   margin: var(--space-12) 0 0;
@@ -200,7 +175,7 @@
     border-radius: var(--radius);
   }
   .icon {
-    width: 32px;
+    width: 44px;
   }
   .card h2 {
     font-size: 19px;

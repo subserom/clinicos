@@ -232,7 +232,7 @@ export default function SpecialistWorkspace({
         label={'تنقل ' + system}
         brand={
           <a className="workspace-sidebar-brand" href="/">
-            <SystemIcon system={system} />
+            <SystemIcon />
             <span className="workspace-sidebar-label">{system}</span>
           </a>
         }
@@ -283,7 +283,7 @@ export default function SpecialistWorkspace({
           </div>
         ) : (
           <>
-            <SystemIcon system={system} />
+            <SystemIcon />
             <div>
               <strong>{data.organization.name}</strong>
               <small>

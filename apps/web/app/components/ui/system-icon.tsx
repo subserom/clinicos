@@ -1,58 +1,34 @@
-import { Cross, PawPrint, Pill } from 'lucide-react';
+import type { SVGProps } from 'react';
+
+const turquoise = '#00bfae';
+
 export function SystemIcon({
-  system,
-  className = 'os-icon',
-}: {
-  system: string;
-  className?: string;
-}) {
-  if (system === 'ClinicOS')
-    return <Cross className={className} strokeWidth={1.6} aria-hidden="true" />;
-  if (system === 'PharmaOS')
-    return <Pill className={className} strokeWidth={1.6} aria-hidden="true" />;
-  if (system === 'VetOS')
-    return <PawPrint className={className} strokeWidth={1.6} aria-hidden="true" />;
+  onTrace,
+  ...props
+}: Pick<SVGProps<SVGSVGElement>, 'width' | 'height' | 'fill'> & { onTrace?: () => void }) {
   return (
     <svg
-      className={className}
-      viewBox="0 0 100 100"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="6.67"
-      strokeLinecap="round"
-      strokeLinejoin="round"
+      className="os-icon"
+      viewBox="0 0 820 430"
+      fill="currentColor"
       aria-hidden="true"
+      {...props}
     >
-      {system === 'ClinicOS+' ? (
-        <>
-          <rect x="31" y="8" width="38" height="80" rx="4" />
-          <path d="M31 37H8v51h84V37H69M50 18v14m-7-7h14M44 88V72h12v16" />
-          {[17, 40, 54, 77].map((x) =>
-            [43, 57].map((y) => (
-              <rect
-                key={`${x}-${y}`}
-                x={x}
-                y={y}
-                width="6"
-                height="7"
-                rx="1"
-                fill="currentColor"
-                stroke="none"
-              />
-            )),
-          )}
-        </>
-      ) : (
-        <>
-          <path d="M37 12h26M40 13v23L17 79c-3 6 1 11 8 11h50c7 0 11-5 8-11L60 36V13" />
-          <path
-            d="m34 64-9 18h50l-9-18c-5-7-11-8-16-3-5 5-11 1-16 3Z"
-            fill="currentColor"
-            stroke="none"
-          />
-          <circle cx="52" cy="53" r="3" fill="currentColor" />
-        </>
-      )}
+      <path
+        pathLength="1"
+        fill={turquoise}
+        color={turquoise}
+        onAnimationStart={onTrace}
+        d="M270 4C220 32 192 86 192 171H278Q316 171 328 153C323 204 284 250 232 250H192C192 335 222 393 285 422C187 404 119 335 119 250H1C16 192 52 171 88 171H116C116 91 178 22 270 4Z"
+      />
+      <path
+        pathLength="1"
+        d="M222 114C261 -45 431 -26 494 120C567 285 431 467 294 413C254 395 232 352 222 300C311 385 434 330 434 210C434 104 323 45 222 114Z"
+      />
+      <path
+        pathLength="1"
+        d="M810 118H735C725 54 620 65 620 115C620 175 819 150 819 293C819 468 524 465 524 290H610C622 369 731 355 731 302C731 220 532 264 532 120C532 -37 806 -42 810 118Z"
+      />
     </svg>
   );
 }

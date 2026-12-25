@@ -44,18 +44,12 @@
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-16);
+  gap: 0.07em;
   font-family: var(--signin-arabic), Arial, sans-serif;
   font-weight: 600;
   font-size: var(--type-title);
   letter-spacing: -1.8px;
   line-height: 1.1;
-}
-.brand :global(.os-icon) {
-  width: 39px;
-  height: 39px;
-  flex-shrink: 0;
-  color: var(--auth-ink);
 }
 .back {
   display: flex;
@@ -326,20 +320,16 @@
     padding: 23px var(--space-24) var(--space-20);
   }
   .header {
-    gap: 18px;
+    gap: var(--space-8);
     min-height: 38px;
   }
   .brand {
-    font-size: var(--type-h1);
-    gap: 10px;
-    letter-spacing: -1.2px;
-  }
-  .brand :global(.os-icon) {
-    width: 27px;
-    height: 27px;
+    font-size: clamp(20px, 10vw - 14px, var(--type-h1));
+    letter-spacing: -0.035em;
   }
   .back {
     font-size: var(--type-small);
+    white-space: normal;
     gap: 6px;
   }
   .back svg {
@@ -413,9 +403,6 @@
 @media (max-width: 360px) {
   .shell {
     padding-inline: 18px;
-  }
-  .brand {
-    font-size: var(--type-h2);
   }
   .back {
     font-size: var(--type-caption);
@@ -533,10 +520,6 @@
   }
   .header .brand {
     font-size: var(--type-h1);
-  }
-  .brand :global(.os-icon) {
-    width: 30px;
-    height: 30px;
   }
   .back,
   .forgot {

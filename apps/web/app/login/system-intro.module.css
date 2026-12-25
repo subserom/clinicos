@@ -44,16 +44,11 @@
 }
 
 .brand path {
-  fill: currentColor;
   stroke: currentColor;
   stroke-width: 6;
   stroke-linejoin: round;
   stroke-dasharray: 1;
   animation: trace 620ms ease-in-out both;
-}
-
-.brand .plus {
-  color: #00bfae;
 }
 
 .brand path:nth-child(2) {

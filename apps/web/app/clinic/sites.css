@@ -18,7 +18,7 @@
 .picker-brand {
   display: inline-flex;
   align-items: center;
-  gap: 12px;
+  gap: 0.07em;
   font-size: var(--type-h1);
   font-weight: 750;
   text-decoration: none;

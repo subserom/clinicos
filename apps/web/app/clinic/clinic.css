@@ -30,24 +30,6 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   overflow-y: auto;
   gap: 25px;
 }
-.clinic-brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 800;
-  font-size: var(--type-h2);
-  direction: ltr;
-}
-.clinic-brand svg {
-  background: var(--green);
-  border-radius: var(--radius-sm);
-  padding: 6px;
-  width: 39px;
-  height: 39px;
-}
 .clinic-identity {
   display: flex;
   flex-direction: column;

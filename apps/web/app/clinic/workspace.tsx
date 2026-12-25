@@ -267,8 +267,8 @@ export default function ClinicWorkspace({
         identity={clinicName}
         label="التنقل داخل العيادة"
         brand={
-          <a className="clinic-brand workspace-sidebar-brand" href="/">
-            <SystemIcon system={workspace.system || 'ClinicOS'} />
+          <a className="workspace-sidebar-brand" href="/">
+            <SystemIcon />
             <span className="workspace-sidebar-label">{workspace.system || 'ClinicOS'}</span>
           </a>
         }
