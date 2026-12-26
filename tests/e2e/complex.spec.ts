@@ -1,3 +1,4 @@
+import { expectAlignedControls } from './control-alignment';
 import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect, type Page } from '@playwright/test';
@@ -51,6 +52,7 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
     await save(page);
   }
   await nav(page, 'الاستقبال المشترك');
+  await expectAlignedControls(page.locator('.cx-toolbar').first().locator('.cx-search, button'), 3);
   await page.getByRole('button', { name: 'تسجيل مراجع جديد', exact: true }).click();
   await dialog.getByLabel('اسم المراجع', { exact: true }).fill('مراجع تجريبي موحد');
   await dialog.getByLabel('الهاتف', { exact: true }).fill('000');
@@ -196,6 +198,11 @@ test('ClinicOS+ manages shared reception, doctor queues, internal lab requests, 
       'إعدادات المجمع',
     ]) {
       await nav(page, label);
+      if (label === 'سجل النشاط')
+        await expectAlignedControls(
+          page.locator('.cx-toolbar').first().locator('.cx-search, input[type="date"], select'),
+          5,
+        );
       await expect(page.getByRole('heading', { level: 1 })).toHaveText(label);
       expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(
         false,

@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLabOperations } from './lab-ops/use-operations';
 import Appointments from './lab-ops/appointments';
 import LabRequestDialog from './lab-ops/request-dialog';
@@ -81,12 +81,22 @@ export default function Laboratory({
     ['lab.requests', 'lab.results', 'lab.approve'].some(can),
   );
   const today = baghdadDay(),
-    requests = data.requests,
-    filter = requests.filter(
+    requests = data.requests;
+  const filter = useMemo(() => {
+    const query = search.toLowerCase();
+    return requests.filter(
       (r) =>
-        (r.reference + ' ' + r.service + ' ' + r.id).toLowerCase().includes(search.toLowerCase()) &&
-        (status === 'all' || r.status === status),
+        (status === 'all' || r.status === status) &&
+        (!query || (r.reference + ' ' + r.service + ' ' + r.id).toLowerCase().includes(query)),
     );
+  }, [requests, search, status]);
+  const requestsToday = useMemo(
+    () =>
+      view === 'overview'
+        ? requests.filter((r) => baghdadDay(new Date(r.createdAt)) === today).length
+        : 0,
+    [view, requests, today],
+  );
   const current = requests.find((r) => r.id === selected),
     state = (s: string) => stageLabels[specialty]?.[s] || labStates[s],
     canResults = can('lab.results') || can('lab.approve');
@@ -242,7 +252,7 @@ export default function Laboratory({
             items={[
               {
                 label: 'طلبات اليوم',
-                value: requests.filter((r) => baghdadDay(new Date(r.createdAt)) === today).length,
+                value: requestsToday,
               },
               {
                 label: 'قيد الإجراء',
@@ -279,7 +289,7 @@ export default function Laboratory({
               onChange={setSearch}
               label="ابحث برمز المراجع أو الخدمة أو الطلب"
             />
-            <label>
+            <label className="field">
               حالة الطلب
               <select value={status} onChange={(e) => setStatus(e.target.value)}>
                 <option value="all">كل الحالات</option>

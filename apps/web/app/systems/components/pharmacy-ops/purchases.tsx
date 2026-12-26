@@ -660,7 +660,7 @@ export function PharmacyPurchases({
                   ]}
                 />
                 <section className="ui-card control-stack">
-                  <div className="special-toolbar">
+                  <div className="special-toolbar pharmacy-purchase-filters">
                     <SearchBox
                       label="رقم الفاتورة أو اسم المورد"
                       value={search}
@@ -705,26 +705,29 @@ export function PharmacyPurchases({
                         }}
                       />
                     </label>
-                    <ExportButton rows={periodRows} />
-                    {!suppliers.length && (
+                    <div className="actions compact">
+                      {' '}
+                      <ExportButton rows={periodRows} />
+                      {!suppliers.length && (
+                        <button
+                          type="button"
+                          className="ui-button secondary"
+                          onClick={() => addSupplier(true)}
+                        >
+                          إضافة مورد
+                        </button>
+                      )}
                       <button
                         type="button"
-                        className="ui-button secondary"
-                        onClick={() => addSupplier(true)}
+                        className="ui-button"
+                        disabled={
+                          !suppliers.length || !data.products.some((row) => row.active !== false)
+                        }
+                        onClick={() => onPane('new')}
                       >
-                        إضافة مورد
+                        فاتورة شراء جديدة
                       </button>
-                    )}
-                    <button
-                      type="button"
-                      className="ui-button"
-                      disabled={
-                        !suppliers.length || !data.products.some((row) => row.active !== false)
-                      }
-                      onClick={() => onPane('new')}
-                    >
-                      فاتورة شراء جديدة
-                    </button>
+                    </div>{' '}
                   </div>
                   {drafts.length > 0 && (
                     <section className="control-stack">

@@ -1,5 +1,6 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -30,22 +31,27 @@ import WorkspaceHeading from '../components/ui/workspace-heading';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import { SystemIcon } from '../components/ui/system-icon';
 import { VetClinicFields, vetApi, vetError } from './clinic-fields';
-import VetTeam from './team';
-import VetRecords from './records';
-import VetTemplateSettingsPanel from './visit-template-settings';
-import VetQueue, { VetWaitingRoom } from './queue';
-import VetWorkbench from './workbench';
-import VetPrevention from './prevention';
-import VetStock from './stock';
-import VetSurgery from './surgery';
-import VetFarms from './farms';
-import VetFinance from './finance';
 import VetReports, { VetOverviewMetrics } from './reports';
 import { farmClinicTypes } from '../../../../packages/contracts/src/vet-farms';
 import { VetExamBell } from './exams';
 import '../clinic/clinic.css';
 import '../systems/workspace.css';
+import '../clinic/workbench.css';
+import './records/records.css';
 import './workspace.css';
+
+// Keep infrequently used clinical, administrative and billing forms out of initial navigation.
+const VetTeam = dynamic(() => import('./team'));
+const VetRecords = dynamic(() => import('./records'));
+const VetTemplateSettingsPanel = dynamic(() => import('./visit-template-settings'));
+const VetQueue = dynamic(() => import('./queue'));
+const VetWaitingRoom = dynamic(() => import('./queue').then((module) => module.VetWaitingRoom));
+const VetWorkbench = dynamic(() => import('./workbench'));
+const VetPrevention = dynamic(() => import('./prevention'));
+const VetStock = dynamic(() => import('./stock'));
+const VetSurgery = dynamic(() => import('./surgery'));
+const VetFarms = dynamic(() => import('./farms'));
+const VetFinance = dynamic(() => import('./finance'));
 
 const navigation = [
   { id: 'overview', Icon: Home, permission: 'workspace.view' },

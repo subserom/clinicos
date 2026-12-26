@@ -204,12 +204,56 @@
     margin: 0;
   }
   .card:has(.description) h2 {
-    text-align: start;
+    /* The system name is LTR inside an Arabic grid column. */
+    justify-self: start;
   }
   .card:has(.description) .choose {
     grid-column: 3;
     grid-row: 1 / span 3;
     margin: 0;
+  }
+}
+
+@media (max-width: 480px) and (max-height: 700px) {
+  .page {
+    padding-block-end: var(--space-8);
+  }
+  .intro h1 {
+    font-size: clamp(20px, 6vw, 24px);
+  }
+  .intro p {
+    margin-block-start: var(--space-4);
+    line-height: 1.45;
+  }
+  .card p {
+    line-height: 1.45;
+  }
+  .card:not(:has(.description)) .icon {
+    width: 40px;
+  }
+  .card:not(:has(.description)) p {
+    margin-block-end: var(--space-4);
+  }
+}
+
+@media (max-width: 360px) {
+  .page {
+    padding-inline: var(--space-8);
+  }
+  .systems {
+    gap: var(--space-8);
+  }
+  .card:not(:has(.description)) p {
+    font-size: 13px;
+  }
+  .card:has(.description) {
+    column-gap: var(--space-4);
+  }
+  .card:has(.description) .icon {
+    width: 36px;
+  }
+  .card:has(.description) .choose {
+    padding-inline: 5px;
   }
 }
 
@@ -225,8 +269,6 @@
   color: var(--glass-icon);
   box-shadow: var(--shadow);
   transform: translateY(-3px);
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  backdrop-filter: blur(var(--glass-blur));
 }
 :global(html[data-theme^='glass']) .icon svg {
   filter: drop-shadow(0 2px 1px var(--glass-edge));

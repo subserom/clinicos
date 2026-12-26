@@ -6,6 +6,7 @@ import { provisionTestClient } from './client-fixture';
 import { reportGo, openNotifications } from './clinic-report-fixture';
 import { baghdadDay, addDays } from '../../packages/config/src/clinic-time';
 import { setTheme } from './theme-helper';
+import { expectAlignedControls } from './control-alignment';
 import { database } from '../../apps/api/src/database';
 test.beforeEach(async ({ page }) => {
   page.setDefaultTimeout(12000);
@@ -203,6 +204,12 @@ test('LabOS publishes a versioned manual report, books a capacity-limited appoin
   await specialistNav(page, 'المواعيد');
   await page.getByLabel('اسم أو رمز صاحب الموعد', { exact: true }).fill('مراجع صناعي للمختبر');
   await page.getByLabel('خدمة الموعد', { exact: true }).selectOption(version.id);
+  await expectAlignedControls(
+    page
+      .getByLabel('وقت الموعد', { exact: true })
+      .or(page.getByRole('button', { name: 'حفظ الموعد', exact: true })),
+    2,
+  );
   await page.getByRole('button', { name: 'حفظ الموعد', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: 'مراجع صناعي للمختبر' })).toContainText(
     'محجوز',

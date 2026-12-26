@@ -2,7 +2,12 @@
 import { useEffect, useState, type ReactNode, type InputHTMLAttributes } from 'react';
 import { baghdadDay } from '../../../../packages/config/src/clinic-time';
 export { baghdadDay, addDays } from '../../../../packages/config/src/clinic-time';
-export type Api = <T>(path: string, body?: unknown, method?: string) => Promise<T>;
+export type Api = <T>(
+  path: string,
+  body?: unknown,
+  method?: string,
+  signal?: AbortSignal,
+) => Promise<T>;
 export type Patient = {
   id: string;
   fileNumber: number;
@@ -211,12 +216,15 @@ export type Actions = {
   book: (patient?: Patient, followUp?: FollowUp) => void;
   can: (permission: string) => boolean;
 };
-export const num = (value: number) => new Intl.NumberFormat('ar-IQ').format(value);
+const numberFormat = new Intl.NumberFormat('ar-IQ');
+const dateFormat = new Intl.DateTimeFormat('ar-IQ', {
+  dateStyle: 'medium',
+  timeZone: 'Asia/Baghdad',
+});
+export const num = (value: number) => numberFormat.format(value);
 export const money = (value: number) => `${num(value)} د.ع`;
 export const date = (value: string) =>
-  new Intl.DateTimeFormat('ar-IQ', { dateStyle: 'medium', timeZone: 'Asia/Baghdad' }).format(
-    new Date(value.length === 10 ? value + 'T12:00:00+03:00' : value),
-  );
+  dateFormat.format(new Date(value.length === 10 ? value + 'T12:00:00+03:00' : value));
 export const statuses: Record<string, string> = {
   booked: 'بانتظار الحضور',
   arrived: 'بانتظار الكشف',
@@ -289,23 +297,34 @@ export function describeError(error: unknown): string {
     'تعذّر الاتصال أو حفظ العملية. لم يتم تأكيد الحفظ؛ حاول مجدداً.'
   );
 }
+// Suppress outdated rows immediately while coalescing keystrokes into one lookup.
+export function useSearchReady(query: string) {
+  const [settled, setSettled] = useState(query);
+  useEffect(() => {
+    if (!query) {
+      setSettled('');
+      return;
+    }
+    const timer = setTimeout(() => setSettled(query), 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+  return !query || settled === query;
+}
 export function useLoad<T>(api: Api, path: string, tick: number = 0, keepKey = path) {
   const [loaded, setLoaded] = useState<{ path: string; key: string; value: T }>();
   const [error, setError] = useState('');
   useEffect(() => {
-    if (!path) return;
-    let alive = true;
     setError('');
-    void api<T>(path)
+    if (!path) return;
+    const controller = new AbortController();
+    void api<T>(path, undefined, undefined, controller.signal)
       .then((value) => {
-        if (alive) setLoaded({ path, key: keepKey, value });
+        if (!controller.signal.aborted) setLoaded({ path, key: keepKey, value });
       })
       .catch((e) => {
-        if (alive) setError(describeError(e));
+        if (!controller.signal.aborted) setError(describeError(e));
       });
-    return () => {
-      alive = false;
-    };
+    return () => controller.abort();
   }, [api, path, tick, keepKey]);
   return {
     value: loaded?.key === keepKey ? loaded.value : undefined,

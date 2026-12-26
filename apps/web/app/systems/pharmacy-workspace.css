@@ -74,6 +74,9 @@ html[data-theme='glass-dark'] .special-main[data-system='PharmaOS'] {
     grid-auto-flow: row;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+  .pharmacy-workspace-tabs > .workspace-settings-tabs button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
   .pharmacy-workspace-tabs > .workspace-settings-tabs button {
     font-size: var(--type-caption);
   }
@@ -324,6 +327,22 @@ body .workspace-content .pharmacy-report-heading h1 {
 .pharmacy-report-heading .actions {
   margin: 0;
 }
+.pharmacy-purchase-filters > .actions {
+  flex: 1 1 auto;
+  justify-content: end;
+}
+.pharmacy-purchase-filters > .actions > .ui-button {
+  min-block-size: var(--special-control-size);
+  padding-block: var(--space-8);
+}
+@media (max-width: 640px) {
+  .special-toolbar.pharmacy-purchase-filters > .special-search + .field {
+    flex-basis: 100%;
+  }
+  .pharmacy-purchase-filters > .actions > .ui-button {
+    flex: 1 1 auto;
+  }
+}
 .pharmacy-report-filters {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
@@ -456,9 +475,10 @@ body .workspace-content .pharmacy-report-heading h1 {
   flex: 1;
   min-inline-size: 0;
 }
-.pharmacy-search-row .pharmacy-scan {
-  flex: 0 0 44px;
-  min-block-size: 44px;
+.pharmacy-search-row .pharmacy-scan,
+.pharmacy-customer-line > .icon-button {
+  flex: 0 0 var(--special-control-size);
+  min-block-size: var(--special-control-size);
   color: var(--pharmacy-accent);
   background: var(--surface);
 }
@@ -681,5 +701,12 @@ body .workspace-content .pharmacy-report-heading h1 {
   }
   .pharmacy-record-layout {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .pharmacy-filter-pills {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }

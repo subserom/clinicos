@@ -31,6 +31,62 @@
   gap: 16px;
   margin-bottom: 24px;
 }
+.special-main,
+.pharmacy-product-dialog {
+  --special-control-size: 48px;
+}
+.special-toolbar > :is(h2, .actions),
+.control-stack > .special-toolbar {
+  margin-block: 0;
+}
+.special-toolbar:has(> .field, > .special-search) {
+  align-items: end;
+  gap: var(--space-12);
+}
+.special-toolbar > .field {
+  display: grid;
+  gap: var(--space-8);
+  min-inline-size: 0;
+}
+.special-main
+  :is(
+    .special-toolbar,
+    .pharmacy-report-filters,
+    .pharmacy-customer-line,
+    .pharmacy-period-fields,
+    .special-context
+  )
+  > .field
+  > :is(select, input),
+.special-main .special-context > label > select,
+.special-main
+  :is(.special-toolbar, .pharmacy-report-filters, .pharmacy-section-actions)
+  > .ui-button,
+.pharmacy-product-dialog .pharmacy-intake-line :is(input, select, .ui-button) {
+  min-block-size: var(--special-control-size);
+  padding-block: var(--space-8);
+  line-height: 1.45;
+}
+.special-main
+  :is(.special-toolbar, .pharmacy-report-filters, .pharmacy-customer-line, .pharmacy-period-fields)
+  > .field
+  > :is(select, input) {
+  inline-size: 100%;
+  block-size: var(--special-control-size);
+}
+@media (max-width: 640px) {
+  .special-toolbar:has(> .special-search, > .field) > .special-search {
+    flex-basis: 100%;
+  }
+  .special-toolbar > .field,
+  .special-toolbar:has(> .special-search, > .field) > .ui-button {
+    flex: 1 1 135px;
+  }
+  .special-main .special-toolbar:has(> .special-search) > .ui-button {
+    font-size: var(--type-small);
+    padding-inline: var(--space-8);
+  }
+}
 .special-header {
   border-bottom: 1px solid var(--border);
   padding-bottom: 22px;
@@ -139,9 +195,19 @@
   border-radius: var(--radius-sm);
   padding: 0 13px;
   flex: 1;
-  min-width: 180px;
+  min-width: min(180px, 100%);
+  min-block-size: var(--special-control-size, 48px);
+}
+.special-search:focus-within {
+  outline: 2px solid var(--focus-ring, var(--mint));
+  outline-offset: 2px;
+}
+.special-search input:focus-visible {
+  outline: none;
 }
 .special-search input {
+  padding: 0;
+  block-size: calc(var(--special-control-size, 48px) - 2px);
   border: 0;
   background: transparent;
   width: 100%;
@@ -475,12 +541,33 @@
   align-items: center;
   flex-wrap: wrap;
 }
+.special-operations .ui-card > label:has(> select) {
+  display: grid;
+  gap: var(--space-8);
+  max-inline-size: 18rem;
+}
+.special-operations .ui-card > label > select {
+  min-inline-size: 0;
+  min-block-size: var(--special-control-size);
+}
 .special-cart-line select {
   max-width: 100%;
 }
 .special-operations .ui-form {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
+}
+.special-main .special-operations .ui-form > .ui-button {
+  align-self: end;
+  min-block-size: var(--special-control-size);
+  padding-block: var(--space-8);
+  line-height: 1.45;
+}
+.special-main .special-operations .ui-form > label > :is(select, input:not([type='checkbox'], [type='radio'], [type='file'])) {
+  min-inline-size: 0;
+  inline-size: 100%;
+  block-size: var(--special-control-size);
+  padding-block: var(--space-8);
 }
 .special-operations fieldset.ui-form {
   display: grid;

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import PharmacyOperations from './pharmacy-ops';
 import StockIntake from './pharmacy-ops/stock-intake';
 import {
@@ -70,8 +70,42 @@ type Props = {
   onDraftChange: (hasDraft: boolean) => void;
   ready: boolean;
 };
-const stock = (p: SpecialistProduct) =>
-  p.batches.filter((b) => b.expiresOn >= baghdadDay()).reduce((v, b) => v + b.quantity, 0);
+// Refresh inventory at the same time as the server snapshot, or when the Baghdad day changes.
+function indexCatalog(products: SpecialistProduct[], today: string) {
+  const near = addDays(today, 90);
+  const byId = new Map<string, SpecialistProduct>();
+  const available = new Map<string, number>();
+  const searchText = new Map<string, string>();
+  const nearExpiry = new Set<string>();
+  const expired = new Set<string>();
+  const low: SpecialistProduct[] = [];
+  let expiredBatches = 0;
+  for (const p of products) {
+    byId.set(p.id, p);
+    searchText.set(p.id, [p.name, p.scientificName, p.barcode, p.strength].join(' ').toLowerCase());
+    let quantity = 0;
+    for (const batch of p.batches) {
+      if (batch.expiresOn >= today) {
+        quantity += batch.quantity;
+        if (batch.quantity > 0 && batch.expiresOn <= near) nearExpiry.add(p.id);
+      } else if (batch.quantity > 0) {
+        expired.add(p.id);
+        expiredBatches++;
+      }
+    }
+    available.set(p.id, quantity);
+    if (quantity <= p.lowThreshold) low.push(p);
+  }
+  return {
+    byId,
+    searchText,
+    nearExpiry,
+    expired,
+    expiredBatches,
+    low,
+    stock: (p: SpecialistProduct) => available.get(p.id) ?? 0,
+  };
+}
 const stockFilters = [
   ['all', 'الكل'],
   ['expired', 'منتهي الصلاحية'],
@@ -140,28 +174,21 @@ export default function Pharmacy({
   }, [modal, onDraftChange]);
   const selectedUnit = (p: SpecialistProduct, unit?: string) =>
     p.units?.find((u) => u.label === unit) || { label: p.unit, factor: 1, price: p.price };
-  const contacts = data.contacts,
-    products = data.products,
-    customers = contacts.filter((c) => c.kind === 'customer'),
-    suppliers = contacts.filter((c) => c.kind === 'supplier');
-  const purchases = data.invoices.filter((i) => i.kind === 'purchase'),
-    sales = data.invoices.filter((i) => i.kind === 'sale'),
-    heldSales = data.heldSales || [],
+  const { contacts, products } = data;
+  const customers = useMemo(() => contacts.filter((c) => c.kind === 'customer'), [contacts]);
+  const contactNames = useMemo(() => new Map(contacts.map((c) => [c.id, c.name])), [contacts]);
+  const sales = useMemo(() => data.invoices.filter((i) => i.kind === 'sale'), [data.invoices]);
+  const heldSales = data.heldSales || [],
     selectedHeld = heldSales.find((h) => h.id === selectedHeldId) || null;
-  const today = baghdadDay(),
-    near = addDays(today, 90),
-    total = cart.reduce(
-      (v, l) =>
-        v +
-        selectedUnit(
-          products.find((p) => p.id === l.id)!,
-          l.unit,
-        ).price *
-          l.quantity,
-      0,
-    );
+  const today = baghdadDay();
+  const catalog = useMemo(() => indexCatalog(products, today), [products, today]);
+  const { byId, stock } = catalog;
+  const total = cart.reduce(
+    (v, l) => v + selectedUnit(byId.get(l.id)!, l.unit).price * l.quantity,
+    0,
+  );
   const cartUnavailable = cart.some((line) => {
-    const product = products.find((row) => row.id === line.id);
+    const product = byId.get(line.id);
     if (!product || product.active === false) return true;
     const unit = selectedUnit(product, line.unit);
     return (
@@ -176,22 +203,20 @@ export default function Pharmacy({
     setModal('sale');
   };
   const isLow = (p: SpecialistProduct) => stock(p) <= p.lowThreshold;
-  const isNearExpiry = (p: SpecialistProduct) =>
-    p.batches.some((b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near);
-  const isExpired = (p: SpecialistProduct) =>
-    p.batches.some((b) => b.quantity > 0 && b.expiresOn < today);
-  const search = view === 'sales' ? salesSearch : stockSearch;
+  const search = (view === 'sales' ? salesSearch : stockSearch).toLowerCase();
   const stockFilter = view === 'sales' ? catalogFilter : filter;
-  const filtered = products.filter(
-    (p) =>
-      (view !== 'sales' || p.active !== false) &&
-      (p.name + ' ' + p.scientificName + ' ' + p.barcode + ' ' + p.strength)
-        .toLowerCase()
-        .includes(search.toLowerCase()) &&
-      (stockFilter === 'all' ||
-        (stockFilter === 'low' && p.active !== false && isLow(p)) ||
-        (stockFilter === 'expiry' && isNearExpiry(p)) ||
-        (stockFilter === 'expired' && isExpired(p))),
+  const filtered = useMemo(
+    () =>
+      products.filter(
+        (p) =>
+          (view !== 'sales' || p.active !== false) &&
+          (!search || catalog.searchText.get(p.id)?.includes(search)) &&
+          (stockFilter === 'all' ||
+            (stockFilter === 'low' && p.active !== false && catalog.stock(p) <= p.lowThreshold) ||
+            (stockFilter === 'expiry' && catalog.nearExpiry.has(p.id)) ||
+            (stockFilter === 'expired' && catalog.expired.has(p.id))),
+      ),
+    [catalog, products, search, stockFilter, view],
   );
   const currentInventoryPage = Math.min(
     inventoryPage,
@@ -218,10 +243,7 @@ export default function Pharmacy({
     cart.map((line) => ({
       productId: line.id,
       quantity: line.quantity,
-      unit: selectedUnit(
-        products.find((p) => p.id === line.id)!,
-        line.unit,
-      ).label,
+      unit: selectedUnit(byId.get(line.id)!, line.unit).label,
     }));
   const holdInvoice = async () => {
     if (!cart.length || holdInFlight.current) return;
@@ -258,7 +280,7 @@ export default function Pharmacy({
     const next: { id: string; quantity: number; unit: string }[] = [];
     const changed: string[] = [];
     for (const line of held.lines) {
-      const product = products.find((p) => p.id === line.productId);
+      const product = byId.get(line.productId);
       if (!product || product.active === false) {
         window.alert('أحد أصناف الفاتورة لم يعد متاحاً. راجع المخزون أولاً.');
         return;
@@ -317,7 +339,7 @@ export default function Pharmacy({
     await refresh();
     close();
   };
-  const contactName = (id: string | null) => contacts.find((c) => c.id === id)?.name || 'زبون نقدي';
+  const contactName = (id: string | null) => (id && contactNames.get(id)) || 'زبون نقدي';
   const openReceipt = (i: SpecialistInvoice) => {
     setReceipt(i);
     setModal('receipt');
@@ -339,10 +361,6 @@ export default function Pharmacy({
       }}
     />
   );
-  const activeProducts = products.filter((p) => p.active !== false);
-  const lowProducts = activeProducts.filter(isLow);
-  const nearExpiryProducts = products.filter(isNearExpiry);
-  const expiredProducts = products.filter(isExpired);
   const canViewInventory = can('pharmacy.manage') || can('pharmacy.sell');
   const openInventory = (next: StockFilter) => {
     setStockSearch('');
@@ -353,22 +371,29 @@ export default function Pharmacy({
   };
   const invoiceInPeriod = (day: string) =>
     (!invoiceFrom || day >= invoiceFrom) && (!invoiceTo || day <= invoiceTo);
-  const matchingHeld = heldSales.filter(
-    (row) =>
-      invoiceInPeriod(baghdadDay(new Date(row.updatedAt))) &&
-      ('HLD-' + row.id.slice(0, 8) + ' ' + contactName(row.contactId))
-        .toLowerCase()
-        .includes(invoiceSearch.trim().toLowerCase()),
-  );
-  const matchingSales = sales.filter(
-    (i) =>
-      invoiceInPeriod(i.day) &&
-      (invoiceFilter !== 'credit' || invoiceBalance(i) > 0) &&
-      (invoiceFilter !== 'complete' || invoiceBalance(i) === 0) &&
-      (i.reference + ' ' + contactName(i.contactId))
-        .toLowerCase()
-        .includes(invoiceSearch.trim().toLowerCase()),
-  );
+  const invoiceListOpen = view === 'sales' && saleTab === 'invoices';
+  const matchingHeld =
+    !invoiceListOpen || invoiceFilter !== 'held'
+      ? []
+      : heldSales.filter(
+          (row) =>
+            invoiceInPeriod(baghdadDay(new Date(row.updatedAt))) &&
+            ('HLD-' + row.id.slice(0, 8) + ' ' + contactName(row.contactId))
+              .toLowerCase()
+              .includes(invoiceSearch.trim().toLowerCase()),
+        );
+  const matchingSales =
+    !invoiceListOpen || invoiceFilter === 'held'
+      ? []
+      : sales.filter(
+          (i) =>
+            invoiceInPeriod(i.day) &&
+            (invoiceFilter !== 'credit' || invoiceBalance(i) > 0) &&
+            (invoiceFilter !== 'complete' || invoiceBalance(i) === 0) &&
+            (i.reference + ' ' + contactName(i.contactId))
+              .toLowerCase()
+              .includes(invoiceSearch.trim().toLowerCase()),
+        );
   const currentInvoicePage = Math.min(
     invoicePage,
     Math.max(0, Math.ceil(matchingSales.length / 10) - 1),
@@ -559,8 +584,10 @@ export default function Pharmacy({
                                 }
                                 const code = salesSearch.trim().toLowerCase();
                                 const match =
-                                  activeProducts.find(
-                                    (product) => product.barcode.toLowerCase() === code,
+                                  products.find(
+                                    (product) =>
+                                      product.active !== false &&
+                                      product.barcode.toLowerCase() === code,
                                   ) || (filtered.length === 1 ? filtered[0] : undefined);
                                 if (!match || !stock(match)) return;
                                 event.preventDefault();
@@ -705,7 +732,7 @@ export default function Pharmacy({
                           </div>
                           {cart.length ? (
                             cart.map((l) => {
-                              const p = products.find((p) => p.id === l.id)!,
+                              const p = byId.get(l.id)!,
                                 unit = selectedUnit(p, l.unit);
                               return (
                                 <div className="special-cart-line" key={l.id}>
@@ -884,7 +911,7 @@ export default function Pharmacy({
                     <section className="ui-card">
                       <div className="special-toolbar">
                         <h2>الفواتير</h2>
-                        <label>
+                        <label className="field">
                           الحالة
                           <select
                             aria-label="تصفية الفواتير حسب الحالة"
@@ -1012,10 +1039,7 @@ export default function Pharmacy({
                           <p>حُفظت: {date(selectedHeld.createdAt)}</p>
                           {selectedHeld.lines.map((line, index) => (
                             <div className="special-cart-line" key={index}>
-                              <b>
-                                {products.find((p) => p.id === line.productId)?.name ||
-                                  'صنف غير متاح'}
-                              </b>
+                              <b>{byId.get(line.productId)?.name || 'صنف غير متاح'}</b>
                               <span>
                                 {line.quantity} × {line.unit} · {money(line.price * line.quantity)}
                               </span>
@@ -1167,14 +1191,16 @@ export default function Pharmacy({
                     </div>
                     {showPurchaseList && can('pharmacy.manage') && (
                       <PharmacyPurchaseList
-                        rows={lowProducts.map((product) => ({
-                          id: product.id,
-                          name: product.name,
-                          barcode: product.barcode,
-                          unit: product.unit,
-                          available: stock(product),
-                          threshold: product.lowThreshold,
-                        }))}
+                        rows={catalog.low
+                          .filter((p) => p.active !== false)
+                          .map((product) => ({
+                            id: product.id,
+                            name: product.name,
+                            barcode: product.barcode,
+                            unit: product.unit,
+                            available: stock(product),
+                            threshold: product.lowThreshold,
+                          }))}
                       />
                     )}
                     <Stats
@@ -1182,23 +1208,17 @@ export default function Pharmacy({
                         { label: 'إجمالي الأصناف', value: products.length },
                         {
                           label: 'مخزون منخفض',
-                          value: products.filter((p) => stock(p) <= p.lowThreshold).length,
+                          value: catalog.low.length,
                           warning: true,
                         },
                         {
                           label: 'قرب انتهاء الصلاحية',
-                          value: products.filter((p) =>
-                            p.batches.some(
-                              (b) => b.quantity > 0 && b.expiresOn >= today && b.expiresOn <= near,
-                            ),
-                          ).length,
+                          value: catalog.nearExpiry.size,
                           warning: true,
                         },
                         {
                           label: 'تشغيلات منتهية',
-                          value: products
-                            .flatMap((p) => p.batches)
-                            .filter((b) => b.quantity > 0 && b.expiresOn < today).length,
+                          value: catalog.expiredBatches,
                           warning: true,
                         },
                       ]}
@@ -1218,7 +1238,7 @@ export default function Pharmacy({
                             }}
                             label="ابحث عن صنف بالاسم أو الباركود"
                           />
-                          <label>
+                          <label className="field">
                             حالة المخزون
                             <select
                               value={filter}
@@ -1563,7 +1583,7 @@ export default function Pharmacy({
                 productId: l.id,
                 quantity: l.quantity,
                 unit: l.unit,
-                version: products.find((p) => p.id === l.id)?.version,
+                version: byId.get(l.id)?.version,
               })),
             })) as SpecialistInvoice;
             setCart([]);

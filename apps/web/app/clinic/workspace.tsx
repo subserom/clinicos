@@ -140,9 +140,14 @@ export default function ClinicWorkspace({
   useEffect(() => {
     document.documentElement.dir = 'rtl';
     setReady(true);
-    const poll = setInterval(() => setTick((v) => v + 1), 15000);
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setTick((v) => v + 1);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    const poll = setInterval(refresh, 15000);
     return () => {
       clearInterval(poll);
+      document.removeEventListener('visibilitychange', refresh);
     };
   }, []);
   useEffect(() => {
@@ -151,11 +156,12 @@ export default function ClinicWorkspace({
   }, [selectedSite, workspace.system, identity.user.id]);
   const prefix = `/api/organizations/${org}/clinic/${branch}`;
   const api = useCallback<Api>(
-    async (path, body, method) => {
+    async (path, body, method, signal) => {
+      const timeout = AbortSignal.timeout(path.startsWith('intercom') ? 4500 : 15000);
       const res = await fetch(`${prefix}/${path}`, {
         method: method || (body === undefined ? 'GET' : 'POST'),
         cache: 'no-store',
-        signal: AbortSignal.timeout(path.startsWith('intercom') ? 4500 : 15000),
+        signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers:
           body === undefined ? {} : { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' },
         body: body === undefined ? undefined : JSON.stringify(body),

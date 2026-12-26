@@ -1,5 +1,13 @@
 'use client';
-import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import SidebarAccount, { type SidebarAccountProps } from './sidebar-account';
 
 const compactWidth = 76;
@@ -32,6 +40,7 @@ export default function WorkspaceSidebar({
   const [modal, setModal] = useState(false);
   const [compact, setCompact] = useState(false);
   const [dragWidth, setDragWidth] = useState<number | null>(null);
+  const dragFrame = useRef<number | undefined>(undefined);
   const drag = useRef<{
     id: number;
     startX: number;
@@ -43,15 +52,17 @@ export default function WorkspaceSidebar({
   const navigationId = useId();
   const english = account.language === 'en';
   const resizeLabel = english ? 'Resize sidebar' : 'تغيير عرض القائمة';
-  useEffect(() => {
+  useLayoutEffect(() => {
     const saved = localStorage.getItem(widthKey);
-    if (saved && Number.isFinite(Number(saved))) setCompact(Number(saved) < previousCompactThreshold);
+    if (saved && Number.isFinite(Number(saved)))
+      setCompact(Number(saved) < previousCompactThreshold);
     else setCompact(localStorage.getItem('clinicos_sidebar_compact') === 'true');
     return () => {
+      if (dragFrame.current !== undefined) cancelAnimationFrame(dragFrame.current);
       document.body.style.removeProperty('--workspace-user-sidebar-width');
     };
   }, []);
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.body.style.setProperty('--workspace-user-sidebar-width', `${visibleWidth}px`);
   }, [visibleWidth]);
   function saveCompact(next: boolean) {
@@ -61,6 +72,7 @@ export default function WorkspaceSidebar({
   function finishDrag(pointerId: number, clientX?: number) {
     const state = drag.current;
     if (!state || state.id !== pointerId) return;
+    if (dragFrame.current !== undefined) cancelAnimationFrame(dragFrame.current);
     drag.current = null;
     setDragWidth(null);
     if (clientX === undefined) return;
@@ -148,9 +160,12 @@ export default function WorkspaceSidebar({
       className={`workspace-sidebar ${className}`}
       data-compact={compact || undefined}
       data-resizing={dragWidth !== null || undefined}
-      style={{
-        '--workspace-sidebar-open': (visibleWidth - compactWidth) / (expandedWidth - compactWidth),
-      } as CSSProperties}
+      style={
+        {
+          '--workspace-sidebar-open':
+            (visibleWidth - compactWidth) / (expandedWidth - compactWidth),
+        } as CSSProperties
+      }
       role={modal ? 'dialog' : undefined}
       aria-modal={modal || undefined}
       aria-label={modal ? label : undefined}
@@ -199,7 +214,9 @@ export default function WorkspaceSidebar({
           if (!state || state.id !== event.pointerId) return;
           const startWidth = state.compact ? compactWidth : expandedWidth;
           const distance = (event.clientX - state.startX) * state.direction;
-          setDragWidth(Math.min(expandedWidth, Math.max(compactWidth, startWidth + distance)));
+          const next = Math.min(expandedWidth, Math.max(compactWidth, startWidth + distance));
+          if (dragFrame.current !== undefined) cancelAnimationFrame(dragFrame.current);
+          dragFrame.current = requestAnimationFrame(() => setDragWidth(next));
         }}
         onPointerUp={(event) => finishDrag(event.pointerId, event.clientX)}
         onPointerCancel={(event) => finishDrag(event.pointerId)}

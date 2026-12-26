@@ -15,7 +15,7 @@ export default function ProductEditor({
   return (
     <section className="ui-card">
       <h3>تعديل الصنف والوحدات والأرشفة</h3>
-      <label>
+      <label className="field">
         الصنف المراد تعديله
         <select
           aria-label="الصنف المراد تعديله"

@@ -38,7 +38,17 @@ test('VetOS release views fit the clinic display and share the four themes', asy
     { width: 768, height: 1024 },
     { width: 390, height: 844 },
   ];
+  const controlRows: Record<string, string[]> = {
+    animals: ['.vet-record-filters :is(input, button)'],
+    queue: [
+      '.vet-reception .reception-filters :is(input, select)',
+      '.vet-queue-toolbar :is(.intercom-talk, a.ui-button)',
+    ],
+    stock: ['.ui-card > .actions:has(> .field) :is(input[type="search"], button.primary)'],
+    work: ['.vet-work-toolbar :is(.intercom-talk, button.ui-button)'],
+  };
   for (const view of [
+    'animals',
     'queue',
     'work',
     'vaccines',
@@ -53,6 +63,22 @@ test('VetOS release views fit the clinic display and share the four themes', asy
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     for (const size of sizes) {
       await page.setViewportSize(size);
+      for (const selector of controlRows[view] ?? []) {
+        const controls = page.locator(selector);
+        await expect(controls.nth(1)).toBeVisible();
+        const boxes = await controls.evaluateAll((nodes) =>
+          nodes.map((node) => {
+            const { top, height } = node.getBoundingClientRect();
+            return { top, height };
+          }),
+        );
+        for (const box of boxes) {
+          const message = selector + ' @ ' + size.width;
+          expect(Math.abs(box.height - boxes[0].height), message).toBeLessThanOrEqual(1);
+          if (size.width >= 768)
+            expect(Math.abs(box.top - boxes[0].top), message).toBeLessThanOrEqual(1);
+        }
+      }
       await expect
         .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
           message: view + '@' + size.width,

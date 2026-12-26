@@ -1,7 +1,7 @@
 'use client';
 import DestinationDialog from './destination-dialog';
 import { scheduleSlots } from '../../../../packages/contracts/src/schedules';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import {
@@ -47,6 +47,15 @@ import SettingsTabs from '../components/ui/settings-tabs';
 import DataExport from '../components/ui/data-export';
 import { EntryDialog, Empty, api, money, date, number } from '../systems/components/shared';
 import './workspace.css';
+const eventTime = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+  second: '2-digit',
+});
 const navigation = [
   ['overview', 'نظرة عامة', Home, 'workspace.view'],
   ['reception', 'الاستقبال المشترك', Users, 'queue.manage'],
@@ -86,6 +95,7 @@ export default function ComplexWorkspace({
   organizationId: string;
   denied?: boolean;
 }) {
+  const today = baghdadDay();
   const [data, setData] = useState(initial),
     [view, setView] = useState(
       initialView ??
@@ -109,8 +119,8 @@ export default function ComplexWorkspace({
     [filter, setFilter] = useState(''),
     [state, setState] = useState(''),
     [tab, setTab] = useState(''),
-    [from, setFrom] = useState(baghdadDay().slice(0, 7) + '-01'),
-    [to, setTo] = useState(baghdadDay());
+    [from, setFrom] = useState(today.slice(0, 7) + '-01'),
+    [to, setTo] = useState(today);
   const can = (p: string) => p === 'account.settings' || data.owner || data.permissions.includes(p),
     stock = can('finance.manage') || can('pharmacy.manage'),
     base = '/api/complex/' + organizationId;
@@ -151,21 +161,44 @@ export default function ComplexWorkspace({
     await refresh();
     close();
   };
-  const destName = (id?: string | null) =>
-    data.destinations.find((d) => d.id === id)?.name || 'عام';
-  const options = data.destinations
-    .filter((d) => d.active)
-    .map((d) => ({ value: d.id, label: d.name + (d.room ? ' — ' + d.room : '') }));
-  const personOptions = data.people.map((p) => ({
-    value: p.id,
-    label: p.name + ' — ملف ' + p.fileNumber,
-  }));
-  const filtered = data.destinations.filter((d) => (d.name + ' ' + d.specialty).includes(search));
-  const financial = data.ledger.filter(
-    (l) => l.day >= from && l.day <= to && (!filter || l.destinationId === filter),
+  const { destinations, branchNames, options } = useMemo(() => {
+    const destinations = new Map(data.destinations.map((d) => [d.id, d]));
+    const branchNames = new Map<string, string>();
+    for (const d of data.destinations) {
+      if (!branchNames.has(d.branchId)) branchNames.set(d.branchId, d.name);
+    }
+    const options = data.destinations
+      .filter((d) => d.active)
+      .map((d) => ({ value: d.id, label: d.name + (d.room ? ' — ' + d.room : '') }));
+    return { destinations, branchNames, options };
+  }, [data.destinations]);
+  const destName = (id?: string | null) => destinations.get(id ?? '')?.name || 'عام';
+  const fileNumbers = useMemo(
+    () => new Map(data.people.map((p) => [p.id, p.fileNumber])),
+    [data.people],
   );
-  const total = (kind: string) =>
-    financial.filter((l) => l.kind === kind).reduce((n, l) => n + l.amount, 0);
+  const { financial, receipts, expenses, byDestination } = useMemo(() => {
+    const financial =
+      active === 'accounts'
+        ? data.ledger.filter(
+            (l) => l.day >= from && l.day <= to && (!filter || l.destinationId === filter),
+          )
+        : [];
+    const byDestination = new Map<string, number>();
+    let receipts = 0,
+      expenses = 0;
+    for (const line of financial) {
+      if (line.kind === 'receipt') {
+        receipts += line.amount;
+        if (line.destinationId)
+          byDestination.set(
+            line.destinationId,
+            (byDestination.get(line.destinationId) ?? 0) + line.amount,
+          );
+      } else if (line.kind === 'expense') expenses += line.amount;
+    }
+    return { financial, receipts, expenses, byDestination };
+  }, [active, data.ledger, from, to, filter]);
   const openDepartment = (d: ComplexDestination) =>
     d.kind === 'pharmacy'
       ? can('pharmacy.sell') || can('pharmacy.manage')
@@ -600,15 +633,14 @@ export default function ComplexWorkspace({
                   )
                   .map((q) => [
                     number(q.number),
-                    q.person?.name ||
-                      'ملف ' + data.people.find((p) => p.id === q.personId)?.fileNumber,
+                    q.person?.name || 'ملف ' + fileNumbers.get(q.personId),
                     destName(q.destinationId),
-                    data.destinations.find((d) => d.id === q.destinationId)?.room || '—',
+                    destinations.get(q.destinationId)?.room || '—',
                     badge(q.status),
                     q.appointmentTime || 'تسلسل مباشر',
                     ['booked', 'arrived'].includes(q.status) && (
                       <div className="actions">
-                        {q.status === 'booked' && q.day === baghdadDay() && (
+                        {q.status === 'booked' && q.day === today && (
                           <button
                             className="cx-button secondary"
                             disabled={busy}
@@ -665,7 +697,13 @@ export default function ComplexWorkspace({
               )}
             </div>
             <div className="cx-columns">
-              <section>{doctors(filtered.filter((d) => d.kind === 'doctor'))}</section>
+              <section>
+                {doctors(
+                  data.destinations.filter(
+                    (d) => d.kind === 'doctor' && (d.name + ' ' + d.specialty).includes(search),
+                  ),
+                )}
+              </section>
               <section className="cx-panel">
                 <h2>تفاصيل الطبيب</h2>
                 {selected ? (
@@ -674,10 +712,7 @@ export default function ComplexWorkspace({
                     <p>{selected.specialty || 'لم يُحدد الاختصاص'}</p>
                     <p>الغرفة: {selected.room || 'غير محددة'}</p>
                     <p>الدوام: {selected.schedule || 'غير محدد'}</p>
-                    <p>
-                      المنتظرون:{' '}
-                      {number(data.destinations.find((d) => d.id === selected.id)?.waiting || 0)}
-                    </p>
+                    <p>المنتظرون: {number(destinations.get(selected.id)?.waiting || 0)}</p>
                     <div className="cx-stack">
                       {can('queue.manage') && (
                         <button className="cx-button" onClick={() => go('reception', selected.id)}>
@@ -779,13 +814,8 @@ export default function ComplexWorkspace({
                       roleNames[memberRole(m)],
                       m.organizationWide
                         ? 'جميع مواقع المجمع'
-                        : m.branches
-                            .map(
-                              (b) =>
-                                data.destinations.find((d) => d.branchId === b.branchId)?.name ||
-                                'موقع',
-                            )
-                            .join('، ') || 'بدون موقع',
+                        : m.branches.map((b) => branchNames.get(b.branchId) || 'موقع').join('، ') ||
+                          'بدون موقع',
                       badge(m.active && m.user.active ? 'ready' : 'stopped'),
                       <button className="cx-button secondary" onClick={() => setMember(m)}>
                         عرض
@@ -845,9 +875,9 @@ export default function ComplexWorkspace({
               </button>
             </div>
             <div className="cx-metrics three">
-              {metric('المقبوض', money(total('receipt')), Wallet)}
-              {metric('المصروفات', money(total('expense')), Wallet)}
-              {metric('الصافي النقدي', money(total('receipt') - total('expense')), Wallet)}
+              {metric('المقبوض', money(receipts), Wallet)}
+              {metric('المصروفات', money(expenses), Wallet)}
+              {metric('الصافي النقدي', money(receipts - expenses), Wallet)}
             </div>
             <Tabs
               values={['الإيرادات', 'المصروفات', 'المستحقات']}
@@ -885,13 +915,7 @@ export default function ComplexWorkspace({
               {data.destinations.map((d) => (
                 <div className="cx-row" key={d.id}>
                   <span>{d.name}</span>
-                  <strong>
-                    {money(
-                      financial
-                        .filter((l) => l.kind === 'receipt' && l.destinationId === d.id)
-                        .reduce((n, l) => n + l.amount, 0),
-                    )}
-                  </strong>
+                  <strong>{money(byDestination.get(d.id) ?? 0)}</strong>
                 </div>
               ))}
             </section>
@@ -969,7 +993,7 @@ export default function ComplexWorkspace({
                   headers={['الصنف', 'الموقع', 'الكمية', 'الحالة', 'حركة الصنف']}
                   rows={data.inventory.map((i) => [
                     i.name,
-                    data.destinations.find((d) => d.branchId === i.branchId)?.name,
+                    branchNames.get(i.branchId),
                     number(i.quantity),
                     badge(i.quantity <= i.lowThreshold ? 'مخزون منخفض' : 'ready'),
                     <button
@@ -1035,7 +1059,7 @@ export default function ComplexWorkspace({
                         (e.actorName + ' ' + (actionLabels[e.action] || e.action)).includes(search),
                     )
                     .map((e) => [
-                      new Date(e.createdAt).toLocaleString('ar-IQ', { timeZone: 'Asia/Baghdad' }),
+                      eventTime.format(new Date(e.createdAt)),
                       e.actorName,
                       actionLabels[e.action] || e.action,
                       destName(e.destinationId),
@@ -1247,7 +1271,14 @@ export default function ComplexWorkspace({
         <EntryDialog
           title="طلب داخلي جديد"
           fields={[
-            { name: 'personId', label: 'المراجع', options: personOptions },
+            {
+              name: 'personId',
+              label: 'المراجع',
+              options: data.people.map((p) => ({
+                value: p.id,
+                label: p.name + ' — ملف ' + p.fileNumber,
+              })),
+            },
             {
               name: 'fromId',
               label: 'العيادة المرسلة',
@@ -1349,10 +1380,7 @@ export default function ComplexWorkspace({
                     label: 'الصنف',
                     options: data.inventory.map((i) => ({
                       value: i.id,
-                      label:
-                        i.name +
-                        ' — ' +
-                        data.destinations.find((d) => d.branchId === i.branchId)?.name,
+                      label: i.name + ' — ' + branchNames.get(i.branchId),
                     })),
                   },
                   { name: 'toId', label: 'الموقع المستلم', options },

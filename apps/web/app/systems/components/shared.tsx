@@ -18,12 +18,15 @@ import { createPortal } from 'react-dom';
 import { X, Search, FileText, Printer, Download } from 'lucide-react';
 import type { SpecialistInvoice } from '../../../../../packages/contracts/src/specialist';
 import { baghdadDay } from '../../../../../packages/config/src/clinic-time';
-export const money = (n: number) => new Intl.NumberFormat('ar-IQ').format(n) + ' د.ع';
-export const number = (n: number) => new Intl.NumberFormat('ar-IQ').format(n);
+const amountFormatter = new Intl.NumberFormat('ar-IQ');
+const dayFormatter = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  dateStyle: 'medium',
+});
+export const number = (n: number) => amountFormatter.format(n);
+export const money = (n: number) => number(n) + ' د.ع';
 export const date = (day: string) =>
-  new Intl.DateTimeFormat('ar-IQ', { timeZone: 'Asia/Baghdad', dateStyle: 'medium' }).format(
-    new Date(day.length === 10 ? day + 'T12:00:00Z' : day),
-  );
+  dayFormatter.format(new Date(day.length === 10 ? day + 'T12:00:00Z' : day));
 export async function api(path: string, body?: unknown, method = 'POST', signal?: AbortSignal) {
   const r = await fetch(path, {
     method: body === undefined ? 'GET' : method,

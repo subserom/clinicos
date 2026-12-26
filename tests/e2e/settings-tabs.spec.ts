@@ -56,6 +56,8 @@ for (const [system, path, label, firstTab, otherTab] of systems) {
         getComputedStyle(node).direction === 'rtl' ? -1 : 1,
       );
       const dragSidebar = async (distance: number, expectWidthDuringDrag?: number) => {
+        // A restored width can be ready while the entry animation still covers the grip.
+        await grip.hover();
         const box = (await grip.boundingBox())!;
         const x = box.x + box.width / 2;
         const y = box.y + box.height / 2;

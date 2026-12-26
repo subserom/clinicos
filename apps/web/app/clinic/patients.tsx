@@ -16,6 +16,7 @@ import {
   Age,
   Status,
   useLoad,
+  useSearchReady,
   num,
   date,
   baghdadDay,
@@ -29,14 +30,17 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
     [creating, setCreating] = useState(false),
     [editing, setEditing] = useState(false),
     [duplicates, setDuplicates] = useState<Patient[]>([]);
+  const searchReady = useSearchReady(q);
   const { value: rows, error } = useLoad<Patient[]>(
     a.api,
-    `patients?q=${encodeURIComponent(q)}${day ? `&day=${day}` : ''}&page=${page}`,
+    searchReady
+      ? `patients?q=${encodeURIComponent(q)}${day ? `&day=${day}` : ''}&page=${page}`
+      : '',
     a.tick,
   );
   const { value: patient, error: detailError } = useLoad<Patient>(
     a.api,
-    selected ? `patients/${selected}` : 'patients?page=10000',
+    selected ? `patients/${selected}` : '',
     a.tick,
   );
   const createVisit = (p: Patient) =>
@@ -81,7 +85,7 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
       </div>
       <ErrorBox message={error || detailError} />
       <Panel title="مراجعة يوم سابق">
-        <div className="clinic-filters">
+        <div className="clinic-filters patient-date-filters">
           <button
             className="button secondary"
             onClick={() => {
@@ -161,7 +165,7 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
       <div className="clinic-patient-layout">
         <Panel title={`قائمة المرضى${day ? ' · ' + date(day) : ''}`}>
           <div className="table-wrap">
-            <table>
+            <table className="clinic-patient-directory">
               <thead>
                 <tr>
                   <th>المريض</th>
@@ -195,7 +199,7 @@ export default function PatientsPanel(a: Actions & { initialPatientId?: string }
               </tbody>
             </table>
           </div>
-          {!rows?.length && <Empty />}
+          {rows?.length === 0 && <Empty />}
           <Pages page={page} setPage={setPage} count={rows?.length || 0} />
         </Panel>
         <div>

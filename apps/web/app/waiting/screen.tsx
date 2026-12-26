@@ -2,7 +2,10 @@
 import { useEffect, useState } from 'react';
 import { Clock3, Maximize, ArrowRight } from 'lucide-react';
 import { SystemIcon } from '../components/ui/system-icon';
+import { useMinuteClock } from '../components/ui/use-minute-clock';
 import './screen.css';
+
+const numbers = new Intl.NumberFormat('ar-IQ');
 type DisplayData = {
   system: string;
   title: string;
@@ -30,14 +33,11 @@ export default function WaitingDisplay({
   combined: boolean;
 }) {
   const [data, setData] = useState(initial),
-    [now, setNow] = useState<Date | null>(null),
     [page, setPage] = useState(0),
     [error, setError] = useState(''),
     [denied, setDenied] = useState(false);
   useEffect(() => {
-    setNow(new Date());
-    const clock = setInterval(() => setNow(new Date()), 1000),
-      abort = new AbortController();
+    const abort = new AbortController();
     let pending = false;
     const update = async () => {
       if (pending) return;
@@ -66,7 +66,6 @@ export default function WaitingDisplay({
     const poll = setInterval(() => void update(), 10000),
       rotate = setInterval(() => setPage((p) => p + 1), 15000);
     return () => {
-      clearInterval(clock);
       clearInterval(poll);
       clearInterval(rotate);
       abort.abort();
@@ -74,7 +73,7 @@ export default function WaitingDisplay({
   }, [endpoint]);
   const count = Math.max(1, Math.ceil(data.rows.length / 14)),
     items = data.rows.slice((page % count) * 14, (page % count) * 14 + 14),
-    n = (v: number) => new Intl.NumberFormat('ar-IQ').format(v).padStart(2, '٠');
+    n = (v: number) => numbers.format(v).padStart(2, '٠');
   return (
     <main className="waiting-screen" dir="rtl">
       <header className="waiting-header">
@@ -86,19 +85,7 @@ export default function WaitingDisplay({
           <h1>{data.title}</h1>
           <p>{data.specialty}</p>
         </div>
-        <time dateTime={now?.toISOString()}>
-          <Clock3 />
-          {now
-            ? new Intl.DateTimeFormat('ar-IQ', {
-                weekday: 'long',
-                day: 'numeric',
-                month: 'long',
-                hour: '2-digit',
-                minute: '2-digit',
-                timeZone: 'Asia/Baghdad',
-              }).format(now)
-            : 'توقيت بغداد'}
-        </time>
+        <WaitingClock />
       </header>
       <section className="waiting-grid" aria-label="تسلسل المراجعين">
         {items.map((r) => (
@@ -152,5 +139,24 @@ export default function WaitingDisplay({
         </span>
       </footer>
     </main>
+  );
+}
+
+function WaitingClock() {
+  const now = useMinuteClock();
+  return (
+    <time dateTime={now?.toISOString()}>
+      <Clock3 />
+      {now
+        ? new Intl.DateTimeFormat('ar-IQ', {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+            hour: '2-digit',
+            minute: '2-digit',
+            timeZone: 'Asia/Baghdad',
+          }).format(now)
+        : 'توقيت بغداد'}
+    </time>
   );
 }

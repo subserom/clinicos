@@ -13,6 +13,7 @@ import {
   Field,
   ErrorBox,
   useLoad,
+  useSearchReady,
   baghdadDay,
   addDays,
   num,
@@ -63,9 +64,10 @@ export default function BookingForm({
     a.tick,
   );
   const scheduled = bookingMode === 'scheduled';
+  const searchReady = useSearchReady(query);
   const { value: patients, error } = useLoad<Patient[]>(
     a.api,
-    mode !== 'existing'
+    mode !== 'existing' || !searchReady
       ? ''
       : a.can('patients.manage')
         ? `patients?q=${encodeURIComponent(query)}`

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import {
   BellRing,
   CalendarDays,
@@ -33,6 +33,7 @@ import VetBookingForm, {
   type VetDoctor,
   type VetLocale,
 } from './booking-form';
+import { useVetPolling } from './use-vet-polling';
 import { vetApi, vetError } from './clinic-fields';
 
 type QueueAction = 'arrive' | 'call' | 'cancel' | 'no_show' | 'edit' | 'ticket';
@@ -46,17 +47,6 @@ type QueueProps = {
   mode: VetBookingMode;
   initial?: { day?: string; entry?: string; animalId?: string; ownerId?: string };
 };
-
-export function useVetPolling(interval = 5000) {
-  const [revision, refresh] = useState(0);
-  useEffect(() => {
-    const tick = setInterval(() => {
-      if (!document.hidden) refresh((count) => count + 1);
-    }, interval);
-    return () => clearInterval(tick);
-  }, [interval]);
-  return [revision, () => refresh((count) => count + 1)] as const;
-}
 
 export function VetIntercom({ base, doctor }: { base: string; doctor: boolean }) {
   const api = useCallback(

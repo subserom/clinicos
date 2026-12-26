@@ -1,18 +1,7 @@
 'use client';
 import SpecialtyOptions from '../components/ui/specialty-options';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  Home,
-  Building2,
-  Users,
-  CreditCard,
-  History,
-  Settings,
-  Plus,
-  X,
-  Menu,
-  Search,
-} from 'lucide-react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Home, Building2, Users, CreditCard, History, Settings, Plus, X, Menu } from 'lucide-react';
 import {
   systems,
   labLabels,
@@ -76,15 +65,22 @@ type Event = {
   createdAt: string;
 };
 type Config = typeof defaultConfig;
-const money = (v: number) =>
-  new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 0 }).format(v) + ' د.ع';
+const amounts = new Intl.NumberFormat('ar-IQ', { maximumFractionDigits: 0 });
+const calendar = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  dateStyle: 'medium',
+});
+const timestamp = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+const money = (v: number) => amounts.format(v) + ' د.ع';
 const date = (v: string | null) =>
   v
-    ? new Intl.DateTimeFormat('ar-IQ', {
-        timeZone: 'Asia/Baghdad',
-        dateStyle: 'medium',
-        ...(v.length > 10 ? { timeStyle: 'short' } : {}),
-      }).format(new Date(v.length === 10 ? v + 'T12:00:00Z' : v))
+    ? (v.length > 10 ? timestamp : calendar).format(
+        new Date(v.length === 10 ? v + 'T12:00:00Z' : v),
+      )
     : 'بدون انتهاء';
 const states: Record<string, string> = {
   active: 'نشط',
@@ -117,13 +113,20 @@ const tabs = [
   ['events', 'سجل النشاط', History],
   ['settings', 'الإعدادات', Settings],
 ] as const;
-async function api<T = any>(path: string, body?: unknown, method?: string): Promise<T> {
+async function api<T = any>(
+  path: string,
+  body?: unknown,
+  method?: string,
+  signal?: AbortSignal,
+): Promise<T> {
   const res = await fetch('/api/platform/' + path, {
     method: method || (body ? 'POST' : 'GET'),
     headers: body ? { 'Content-Type': 'application/json', 'X-Clinicos-CSRF': '1' } : {},
     body: body ? JSON.stringify(body) : undefined,
     cache: 'no-store',
-    signal: AbortSignal.timeout(20000),
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(20000)])
+      : AbortSignal.timeout(20000),
   });
   if (!res.ok)
     throw Error(
@@ -514,49 +517,73 @@ export default function Owner({ name }: { name: string }) {
       : entities.find((v) => v.id === (accountOrg || entities[0]?.id))?.system;
   const accountPermissions =
     accountSystem === vetSystem ? vetPermissions : permissions.filter((p) => !p.startsWith('vet.'));
-  const load = useCallback(async () => {
-    const q = new URLSearchParams({
-      search,
-      page: String(page),
-      ...(system ? { system } : {}),
-      ...(status && ['entities', 'billing'].includes(tab) ? { status } : {}),
-      ...(tab === 'accounts' && status ? { active: status } : {}),
-    });
-    const [cfg, ov] = await Promise.all([api<Config>('config'), api('overview')]);
-    setConfig(cfg);
-    setOverview(ov);
-    if (['overview', 'entities', 'billing', 'accounts'].includes(tab)) {
-      const data = await api<{ items: Entity[]; total: number }>(
-        'entities?' + (tab === 'accounts' ? '' : q.toString()),
-      );
-      setEntities(data.items);
-      setTotal(data.total);
-    }
-    if (tab === 'accounts') setAccounts(await api('accounts?' + q));
-    if (tab === 'events') {
-      const eq = new URLSearchParams({
-        search,
-        page: String(page),
-        ...(system ? { organizationId: system } : {}),
-        ...(actionFilter ? { action: actionFilter } : {}),
-        ...(from ? { from } : {}),
-      });
-      setEvents(await api('events?' + eq));
-    }
-    if (tab === 'settings') setSessions(await api('sessions'));
-  }, [tab, search, system, status, page, actionFilter, from]);
+  // Only list data depends on search. Keep the other reads independent of typing.
+  const [revision, setRevision] = useState(0);
   useEffect(() => {
-    let active = true;
-    const timer = setTimeout(() => {
-      load().catch((e) => {
-        if (active) setError(e.message);
-      });
-    }, 200);
-    return () => {
-      active = false;
-      clearTimeout(timer);
+    const controller = new AbortController();
+    const { signal } = controller;
+    const read = <T,>(path: string, apply: (value: T) => void) => {
+      void api<T>(path, undefined, undefined, signal)
+        .then((value) => {
+          if (!signal.aborted) apply(value);
+        })
+        .catch((error) => {
+          if (!signal.aborted) setError(error.message);
+        });
     };
-  }, [load]);
+    if (tab !== 'events' && tab !== 'accounts') read<Config>('config', setConfig);
+    if (tab === 'overview' || tab === 'billing') read('overview', setOverview);
+    if (tab === 'settings') read<any[]>('sessions', setSessions);
+    if (tab === 'events' || tab === 'accounts')
+      read<{ items: Entity[] }>('entities', (result) => setEntities(result.items));
+    return () => controller.abort();
+  }, [tab, revision]);
+
+  useEffect(() => {
+    if (tab === 'overview' || tab === 'settings') return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const load = async () => {
+      const q = new URLSearchParams({ search, page: String(page) });
+      if (tab === 'events') {
+        if (system) q.set('organizationId', system);
+        if (actionFilter) q.set('action', actionFilter);
+        if (from) q.set('from', from);
+        const result = await api<Event[]>('events?' + q, undefined, undefined, signal);
+        if (!signal.aborted) setEvents(result);
+        return;
+      }
+      if (system) q.set('system', system);
+      if (status) q.set(tab === 'accounts' ? 'active' : 'status', status);
+      if (tab === 'accounts') {
+        const result = await api<Account[]>('accounts?' + q, undefined, undefined, signal);
+        if (!signal.aborted) setAccounts(result);
+        return;
+      }
+      const result = await api<{ items: Entity[]; total: number }>(
+        'entities?' + q,
+        undefined,
+        undefined,
+        signal,
+      );
+      if (!signal.aborted) {
+        setEntities(result.items);
+        setTotal(result.total);
+      }
+    };
+    const timer = setTimeout(
+      () => {
+        void load().catch((error) => {
+          if (!signal.aborted) setError(error.message);
+        });
+      },
+      search ? 200 : 0,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [tab, search, system, status, page, actionFilter, from, revision]);
   const run = async (action: () => Promise<unknown>) => {
     if (pending.current) return;
     pending.current = true;
@@ -565,7 +592,7 @@ export default function Owner({ name }: { name: string }) {
     setSuccess('');
     try {
       await action();
-      await load();
+      setRevision((value) => value + 1);
       setSuccess('تم الحفظ بنجاح.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'تعذّر إكمال العملية');
@@ -724,7 +751,6 @@ export default function Owner({ name }: { name: string }) {
         {['entities', 'billing'].includes(tab) && (
           <>
             <div className="filters">
-              <Search size={19} />
               <input
                 dir="auto"
                 aria-label="البحث باسم الجهة أو الهاتف"
@@ -1387,10 +1413,19 @@ export default function Owner({ name }: { name: string }) {
                     </select>
                   </label>
                   <div className="form-grid">
-                    <Field label={formSystem === vetSystem ? vetText.ar.clinic : 'اسم الجهة'} name="name" />
+                    <Field
+                      label={formSystem === vetSystem ? vetText.ar.clinic : 'اسم الجهة'}
+                      name="name"
+                    />
                     <Field label="المحافظة" name="governorate" />
-                    <Field label={formSystem === vetSystem ? vetText.ar.phone : 'رقم التواصل'} name="phone" />
-                    <Field label={formSystem === vetSystem ? vetText.ar.doctor : 'اسم المسؤول الأول'} name="accountName" />
+                    <Field
+                      label={formSystem === vetSystem ? vetText.ar.phone : 'رقم التواصل'}
+                      name="phone"
+                    />
+                    <Field
+                      label={formSystem === vetSystem ? vetText.ar.doctor : 'اسم المسؤول الأول'}
+                      name="accountName"
+                    />
                     <Field label="اسم مستخدم المسؤول الأول" name="username" />
                     <Field
                       label="كلمة مرور — اتركها فارغة لتوليد مؤقتة"
@@ -1407,7 +1442,9 @@ export default function Owner({ name }: { name: string }) {
                           {vetText.ar.type}
                           <select name="clinicType" defaultValue="general">
                             {vetClinicTypes.map((type) => (
-                              <option key={type} value={type}>{vetText.ar.types[type]}</option>
+                              <option key={type} value={type}>
+                                {vetText.ar.types[type]}
+                              </option>
                             ))}
                           </select>
                         </label>
@@ -1430,7 +1467,9 @@ export default function Owner({ name }: { name: string }) {
                     required={false}
                   />
                   <Field label="رقم التواصل" name="phone" value={entity.phone} required={false} />
-                  {entity.system === 'ClinicOS' && <SpecialtyOptions name="specialty" defaultValue={entity.specialty} />}
+                  {entity.system === 'ClinicOS' && (
+                    <SpecialtyOptions name="specialty" defaultValue={entity.specialty} />
+                  )}
                   {entity.system === 'LabOS' && <LabChecks selected={entity.labSpecialties} />}
                 </>
               )}

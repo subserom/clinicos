@@ -22,6 +22,7 @@ import {
   Empty,
   Status,
   useLoad,
+  useSearchReady,
   num,
   date,
   baghdadDay,
@@ -63,12 +64,18 @@ export default function QueuePanel({
     [page, setPage] = useState(1),
     [serviceName, setServiceName] = useState(''),
     [formAssignmentId, setFormAssignmentId] = useState<string>();
+  const searchReady = useSearchReady(q);
   const filters = `schedule?day=${day}&q=${encodeURIComponent(q)}${status ? '&status=' + status : ''}${entry ? `&entry=${entry}` : ''}`;
   const {
     value: data,
     error,
     loading,
-  } = useLoad<Schedule>(a.api, `${filters}&page=${page}&throughPage=1`, a.tick, filters);
+  } = useLoad<Schedule>(
+    a.api,
+    searchReady ? `${filters}&page=${page}&throughPage=1` : '',
+    a.tick,
+    filters,
+  );
   const { value: followUps, error: followError } = useLoad<FollowUp[]>(a.api, 'follow-ups', a.tick);
   const startNext = () =>
     void a.run(async () => {

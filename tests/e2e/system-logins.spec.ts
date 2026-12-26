@@ -13,7 +13,11 @@ test('system chooser fits the viewport and shares the entry theme with sign-in',
           { width: 1366, height: 640 },
           { width: 1920, height: 1080 },
         ]
-      : [{ width: 390, height: 664 }];
+      : [
+          { width: 390, height: 664 },
+          { width: 360, height: 664 },
+          { width: 320, height: 664 },
+        ];
   const controls = page.getByRole('link', { name: /^اختيار نظام / });
   const bar = page.locator('.global-theme');
   await page.goto('/');
@@ -26,6 +30,14 @@ test('system chooser fits the viewport and shares the entry theme with sign-in',
       await expect(bar).toBeInViewport();
       for (const control of await controls.all()) {
         await expect(control).toBeInViewport({ ratio: 1 });
+      }
+      if (viewport.width <= 480) {
+        const card = page.getByRole('article', { name: 'VetOS' });
+        const edges = await card
+          .locator('h2, p')
+          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
+        expect(edges.length).toBeGreaterThan(1);
+        expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1);
       }
       expect(
         await page.evaluate(() => ({
