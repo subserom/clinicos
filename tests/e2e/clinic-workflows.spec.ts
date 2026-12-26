@@ -226,6 +226,9 @@ test('secretary registers and books; doctor autosaves, completes, consumes, bill
   await page.getByRole('button', { name: 'دفعة / خصم', exact: true }).click();
   await page.getByLabel('المبلغ المقبوض بالدينار', { exact: true }).fill('6000');
   await page.getByRole('button', { name: 'تسجيل الدفعة', exact: true }).click();
+  const paidReceipt = page.getByRole('dialog', { name: 'معاينة الوصل', exact: true });
+  await expect(paidReceipt.getByRole('img', { name: 'رمز QR للحجز' })).toBeVisible();
+  await paidReceipt.getByRole('button', { name: 'إغلاق المعاينة' }).click();
   await page.getByRole('button', { name: 'طباعة الوصل', exact: true }).click();
   await expect(
     page.getByRole('dialog', { name: 'معاينة الوصل', exact: true }).getByText(/٦٬٠٠٠/),

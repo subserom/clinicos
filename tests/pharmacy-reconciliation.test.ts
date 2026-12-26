@@ -6,7 +6,7 @@ import { createApp } from '../apps/api/src/app';
 import { ClinicService, createOrganization } from '../apps/api/src/service';
 import { hashPassword } from '../apps/api/src/security';
 import { requireTestDatabaseURL } from './test-database';
-import { baghdadDay } from '../packages/config/src/clinic-time';
+import { addDays, baghdadDay } from '../packages/config/src/clinic-time';
 let app: INestApplication, s: ClinicService;
 const today = baghdadDay();
 beforeAll(async () => {
@@ -117,6 +117,10 @@ async function fixture(
 }
 it('reconciles a legacy sale without changing originals, receipts or stock, then supports an accurately costed partial return', async () => {
   const f = await fixture();
+  await s.db.pharmacyBatch.update({
+    where: { id: f.batch.id },
+    data: { expiresOn: addDays(today, 30) },
+  });
   await s.db.systemReceipt.create({
     data: {
       ...f.scope,

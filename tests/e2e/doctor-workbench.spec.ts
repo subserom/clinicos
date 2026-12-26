@@ -210,6 +210,19 @@ test('doctor keeps visit drafts and result acknowledgements scoped while switchi
     await page.screenshot({ path: info.outputPath('workbench-compact-dark.png'), fullPage: true });
     await grip.press('End');
     await expect(grip).toHaveAttribute('aria-valuenow', '220');
+    await expect(page.locator('.workspace-sidebar')).toHaveCSS('width', '220px');
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight))
+      .toBe(0);
+    const sidebar = (await page.locator('.workspace-sidebar').boundingBox())!;
+    for (const selector of ['.global-theme', '.workbench-queue']) {
+      await expect
+        .poll(async () => {
+          const rect = (await page.locator(selector).boundingBox())!;
+          return rect.x + rect.width;
+        })
+        .toBeLessThan(sidebar.x);
+    }
   }
   await setTheme(page, 'glass-dark');
   await page.screenshot({ path: info.outputPath('workbench-glass-dark.png'), fullPage: true });

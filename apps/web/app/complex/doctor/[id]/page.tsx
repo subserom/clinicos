@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../../../login/system-intro';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { identity } from '../../../components/ui/server-identity';
@@ -21,19 +22,22 @@ export default async function Doctor({ params }: { params: Promise<{ id: string 
       d = data.destinations.find((d: any) => d.id === id && d.kind === 'doctor' && d.active);
     if (!d) continue;
     return (
-      <ClinicWorkspace
-        identity={{
-          ...me,
-          workspaces: [{ ...w, branches: w.branches.filter((b) => b.id === d.branchId) }],
-        }}
-        selectedSite={{
-          organizationId: w.id,
-          branchId: d.branchId,
-          name: d.name,
-          address: d.room,
-        }}
-        complexReturn={'/complex?org=' + w.id}
-      />
+      <>
+        <WorkspaceIntro system="ClinicOS+" />
+        <ClinicWorkspace
+          identity={{
+            ...me,
+            workspaces: [{ ...w, branches: w.branches.filter((b) => b.id === d.branchId) }],
+          }}
+          selectedSite={{
+            organizationId: w.id,
+            branchId: d.branchId,
+            name: d.name,
+            address: d.room,
+          }}
+          complexReturn={'/complex?org=' + w.id}
+        />
+      </>
     );
   }
   return (

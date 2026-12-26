@@ -184,8 +184,7 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
           ].map(([label, value, Icon]) => {
             const I = Icon as typeof Wallet;
             return (
-              <Panel title={String(label)} key={String(label)}>
-                <I size={22} />
+              <Panel title={String(label)} key={String(label)} action={<I size={22} />}>
                 <strong className="clinic-money">{money(Number(value))}</strong>
               </Panel>
             );
@@ -196,8 +195,7 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
             ['مرضى جدد في الفترة', a.newPatients],
             ['مرضى عائدون في الفترة', a.returningPatients],
           ].map(([label, value]) => (
-            <Panel title={String(label)} key={String(label)}>
-              <Users size={22} />
+            <Panel title={String(label)} key={String(label)} action={<Users size={22} />}>
               <strong className="clinic-big">{num(Number(value))}</strong>
             </Panel>
           ))}
@@ -210,8 +208,7 @@ export function ReportSummary({ report }: { report: ClinicalReport }) {
           </Panel>
         )}
         {a && (
-          <Panel title="متوسط انتظار الكشف">
-            <Clock size={22} />
+          <Panel title="متوسط انتظار الكشف" action={<Clock size={22} />}>
             <strong className="clinic-big">
               {a.averageWaitMinutes === null ? 'غير متاح' : num(a.averageWaitMinutes) + ' دقيقة'}
             </strong>

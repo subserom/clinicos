@@ -1,3 +1,4 @@
+import { expectAlignedControls } from './control-alignment';
 import { setTheme } from './theme-helper';
 import 'dotenv/config';
 import { test, expect } from '@playwright/test';
@@ -75,6 +76,7 @@ test('owner provisions a LabOS client, records partial payment, renews a suspend
   await dialog.getByRole('button', { name: 'حفظ', exact: true }).click();
   await expect(dialog).not.toBeVisible();
   await navigate('الجهات المشتركة');
+  await expectAlignedControls(page.locator('.filters').locator('input, select, button'), 4);
   await page.getByLabel('البحث باسم الجهة أو الهاتف').fill(entityName);
   await expect(page.getByRole('heading', { name: entityName, exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'إيقاف الوصول', exact: true }).click();

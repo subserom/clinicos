@@ -1,4 +1,5 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { BookingQr } from '../clinic/booking-ticket';
 import { FileText, Plus } from 'lucide-react';
 import {
   vetExpenseCategories,
@@ -35,12 +36,17 @@ type ListInvoice = {
 };
 type Invoice = ListInvoice & {
   clinicName: string;
+  organizationId: string;
+  branchId: string;
+  logo?: string;
+  appointments: { id: string; day: string; time: string | null; number: number }[];
   subtotalIqd: number;
   discountIqd: number;
   notes: string;
   lines: {
     id: string;
     label: string;
+    category: string;
     animalName?: string;
     quantity: string;
     unitPriceIqd: number;
@@ -110,21 +116,23 @@ export default function VetFinance({
   canDiscount,
   initialOwner,
   initialAnimal,
+  initialInvoice,
 }: {
   base: string;
   locale: VetLocale;
   canDiscount: boolean;
   initialOwner?: string;
   initialAnimal?: string;
+  initialInvoice?: string;
 }) {
   const t = (id: string) => vetFinanceText(locale, id);
   const [tab, setTab] = useState<'invoices' | 'expenses' | 'shifts'>('invoices'),
     [revision, refresh] = useState(0),
     [page, setPage] = useState(1);
   const [open, setOpen] = useState<
-    'invoice' | 'newInvoice' | 'expense' | 'openShift' | 'closeShift' | 'correctShift'
-  >();
-  const [invoiceId, setInvoiceId] = useState(''),
+    'invoice' | 'newInvoice' | 'expense' | 'openShift' | 'closeShift' | 'correctShift' | undefined
+  >(initialInvoice ? 'invoice' : undefined);
+  const [invoiceId, setInvoiceId] = useState(initialInvoice || ''),
     [shift, setShift] = useState<Shift>();
   const [ownerId, setOwner] = useState(initialOwner),
     [animalId, setAnimal] = useState(initialAnimal);
@@ -780,6 +788,16 @@ function InvoiceDialog({
   const path = base + '/invoices/' + id,
     data = useData<Invoice>(path, revision),
     invoice = data?.data;
+  const printVersion = useRef<number | null>(null);
+  const paper = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!invoice || invoice.version !== printVersion.current) return;
+    const frame = requestAnimationFrame(() => {
+      printVersion.current = null;
+      void print(size);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [invoice, size]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!action || !invoice) return;
@@ -794,7 +812,9 @@ function InvoiceDialog({
         : action === 'cancel'
           ? { reason: fields.get('notes') }
           : {};
-    if (await writer.save(path, 'PATCH', { action, version: invoice.version, ...extra })) {
+    const saved = await writer.save<ListInvoice>(path, 'PATCH', { action, version: invoice.version, ...extra });
+    if (saved) {
+      if (action === 'pay') printVersion.current = saved.version;
       refresh((n) => n + 1);
       setAction(undefined);
     }
@@ -802,7 +822,10 @@ function InvoiceDialog({
   async function print(mode: typeof size) {
     setSize(mode);
     await document.fonts.ready;
-    requestAnimationFrame(() => window.print());
+    await paper.current?.querySelector('img')?.decode().catch(() => {});
+    requestAnimationFrame(() => {
+      if (paper.current?.isConnected) window.print();
+    });
   }
   return (
     <WorkbenchDialog title={t('preview')} language={locale} busy={writer.busy} close={close}>
@@ -814,14 +837,20 @@ function InvoiceDialog({
               ? '@page{size:auto;margin:3mm}.vet-invoice-doc{max-width:76mm;font-size:10pt}'
               : '@page{size:A4;margin:12mm}'}
           </style>
-          <article className="workbench-print-body vet-certificate vet-invoice-doc">
+          <article ref={paper} className="workbench-print-body vet-certificate vet-invoice-doc">
+            {invoice.logo && (
+              <img src={invoice.logo} alt="" style={{ maxHeight: 65, maxWidth: 130 }} />
+            )}
             <h2>{invoice.clinicName}</h2>
+            {invoice.appointments.map((a) => (
+              <p key={a.id}>
+                {dateLabel(a.day, locale)} {a.time} · #{a.number}
+              </p>
+            ))}
             <p>
               {t('serial')} · <bdi>{invoice.serial}</bdi> · {dateLabel(invoice.day, locale)}
             </p>
-            <p>
-              {t('owner')} · {invoice.ownerName} · {t(invoice.status)}
-            </p>
+            <p>{t(invoice.status)}</p>
             <div className="table-wrap">
               <table>
                 <thead>
@@ -835,9 +864,9 @@ function InvoiceDialog({
                   {invoice.lines.map((line) => (
                     <tr key={line.id}>
                       <td>
-                        {line.label}
-                        {line.animalName && <small>{line.animalName}</small>}
-                        {line.notes && <small>{line.notes}</small>}
+                        {line.label === line.animalName || line.label === invoice.ownerName
+                          ? t(line.category)
+                          : line.label}
                       </td>
                       <td>{line.quantity}</td>
                       <td>{asMoney(locale, line.unitPriceIqd)}</td>
@@ -848,7 +877,23 @@ function InvoiceDialog({
                 </tbody>
               </table>
             </div>
-            {invoice.notes && <p>{invoice.notes}</p>}
+            <div style={{ width: '35mm', margin: 'auto' }}>
+              <BookingQr
+                label={locale === 'ar' ? 'رمز الفاتورة' : 'Invoice QR'}
+                value={
+                  new URL(
+                    '/vet?' +
+                      new URLSearchParams({
+                        org: invoice.organizationId,
+                        branch: invoice.branchId,
+                        view: 'accounts',
+                        entry: invoice.id,
+                      }),
+                    window.location.origin,
+                  ).href
+                }
+              />
+            </div>
             <p>
               {t('subtotalIqd')} · {asMoney(locale, invoice.subtotalIqd)} {t('iqd')} ·{' '}
               {t('discountIqd')} · {asMoney(locale, invoice.discountIqd)}

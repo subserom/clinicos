@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../../login/system-intro';
 import Link from 'next/link';
 import SpecialistWorkspace from '../workspace';
 import type { Identity } from '../../../../../packages/contracts/src';
@@ -68,14 +69,17 @@ export default async function SystemPage({
       if (response?.ok) {
         const initial: SpecialistData = await response.json();
         return (
-          <SpecialistWorkspace
-            key={system + branch.id + specialty}
-            identity={me}
-            system={system}
-            specialty={specialty}
-            initial={initial}
-            initialView={query.view || 'overview'}
-          />
+          <>
+            <WorkspaceIntro system={system} />
+            <SpecialistWorkspace
+              key={system + branch.id + specialty}
+              identity={me}
+              system={system}
+              specialty={specialty}
+              initial={initial}
+              initialView={query.view || 'overview'}
+            />
+          </>
         );
       }
       if (!response || response.status >= 500)
@@ -90,7 +94,7 @@ export default async function SystemPage({
   }
   return (
     <main className="ui-card" style={{ maxWidth: 650, margin: '70px auto', padding: 32 }}>
-      <SystemIcon system={system} />
+      <SystemIcon />
       <h1>{system}</h1>
       <h2>
         {system === 'LabOS' && !specialty ? 'اختر اختصاص المختبر' : 'الاختيار غير متاح لحسابك'}

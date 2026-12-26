@@ -96,6 +96,98 @@ async function fixture() {
     ).body;
   return { user, org, branch, call, p, buying, purchased, sale, ops };
 }
+it('persists held baskets without selling stock and consumes one on checkout exactly once', async () => {
+  const f = await fixture();
+  const payload = {
+    contactId: null,
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 2 }],
+  };
+  const held = (await f.call('post', '/held-sales', payload).expect(201)).body;
+  expect(held.lines[0]).toMatchObject({ price: 900, quantity: 2, version: 0 });
+  expect((await f.call('get', '').expect(200)).body.heldSales).toEqual([
+    expect.objectContaining({ id: held.id }),
+  ]);
+  expect(
+    (
+      await s.db.pharmacyBatch.findFirstOrThrow({
+        where: { branchId: f.branch.id },
+      })
+    ).quantity,
+  ).toBe(100);
+  expect(
+    await s.db.systemInvoice.count({
+      where: { branchId: f.branch.id, kind: 'sale' },
+    }),
+  ).toBe(0);
+  const updated = (
+    await f
+      .call('patch', '/held-sales/' + held.id, {
+        ...payload,
+        version: held.version,
+        lines: [{ ...payload.lines[0], quantity: 3 }],
+      })
+      .expect(200)
+  ).body;
+  expect(updated.lines[0].quantity).toBe(3);
+  await f.call('delete', '/held-sales/' + held.id, { version: held.version }).expect(409);
+  const saleRequest = {
+    contactId: null,
+    heldSaleId: held.id,
+    heldSaleVersion: updated.version,
+    requestKey: randomUUID(),
+    paid: 2700,
+    method: 'cash',
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 3, version: 0 }],
+  };
+  await f
+    .call('patch', '/held-sales/' + held.id, { ...payload, version: held.version })
+    .expect(409);
+  await f
+    .call('post', '/sales', {
+      ...saleRequest,
+      heldSaleVersion: held.version,
+      paid: 1800,
+      lines: [{ ...saleRequest.lines[0], quantity: 2 }],
+    })
+    .expect(409);
+  expect((await s.db.pharmacyHeldSale.findUniqueOrThrow({ where: { id: held.id } })).version).toBe(
+    updated.version,
+  );
+  const sold = (await f.call('post', '/sales', saleRequest).expect(201)).body;
+  expect(sold.total).toBe(2700);
+  expect(
+    (
+      await s.db.pharmacyBatch.findFirstOrThrow({
+        where: { branchId: f.branch.id },
+      })
+    ).quantity,
+  ).toBe(70);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
+  expect((await f.call('post', '/sales', saleRequest).expect(201)).body.id).toBe(sold.id);
+  await f.call('post', '/sales', { ...saleRequest, requestKey: randomUUID() }).expect(409);
+});
+it('keeps a held basket after failed checkout, and cancels only within the active branch', async () => {
+  const f = await fixture();
+  const held = (
+    await f
+      .call('post', '/held-sales', {
+        lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1 }],
+      })
+      .expect(201)
+  ).body;
+  await f
+    .call('post', '/sales', {
+      heldSaleId: held.id,
+      heldSaleVersion: held.version,
+      requestKey: randomUUID(),
+      paid: 1000,
+      lines: [{ productId: f.p.id, unit: 'شريط', quantity: 1, version: 0 }],
+    })
+    .expect(400);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(1);
+  await f.call('delete', '/held-sales/' + held.id, { version: held.version }).expect(200);
+  expect(await s.db.pharmacyHeldSale.count({ where: { id: held.id } })).toBe(0);
+});
 it('converts explicit units, snapshots actual FEFO cost, and refuses changed configurations', async () => {
   const f = await fixture();
   const sold = await f.sale();
@@ -129,6 +221,41 @@ it('converts explicit units, snapshots actual FEFO cost, and refuses changed con
   const summary = (await f.ops()).summary;
   expect(summary.profit).toBe(800);
   expect(summary.costOfGoods).toBe(1000);
+});
+it('records invoice discounts in the sale, stock movement and partial refund', async () => {
+  const f = await fixture();
+  const body = {
+    requestKey: randomUUID(),
+    discount: 200,
+    paid: 1600,
+    lines: [{ productId: f.p.id, unit: 'شريط', quantity: 2 }],
+  };
+  const sold = (await f.call('post', '/sales', body).expect(201)).body;
+  expect(sold.total).toBe(1600);
+  expect(sold.lines[0]).toMatchObject({ total: 1600, invoiceDiscount: 200, price: 900 });
+  const line = (await f.ops()).lines.find((l: { invoiceId: string }) => l.invoiceId === sold.id);
+  expect(line.netTotal).toBe(1600);
+  const filters = new URLSearchParams({
+    reference: sold.reference,
+    employee: 'Synthetic pharmacy operator',
+  });
+  const movement = (await f.call('get', '/operations/movements?' + filters).expect(200)).body;
+  expect(movement.rows).toEqual([
+    expect.objectContaining({ reference: sold.reference, quantity: -20 }),
+  ]);
+  await f
+    .call('post', '/operations/returns', {
+      requestKey: randomUUID(),
+      invoiceId: sold.id,
+      reason: 'Synthetic discounted return',
+      day: today,
+      method: 'cash',
+      disposition: 'restock',
+      refunded: 800,
+      lines: [{ lineId: line.id, quantity: 1 }],
+    })
+    .expect(201);
+  await f.call('post', '/sales', body).expect(201);
 });
 it('keeps originals immutable and serializes partial returns and cash refunds without duplicate effects', async () => {
   const f = await fixture(),
@@ -395,4 +522,464 @@ it('retains every authorized open cash shift beyond the bounded closed history',
   await f
     .call('post', '/operations/shifts/' + opened.id + '/close', { countedCash: 50, note: '' })
     .expect(201);
+});
+
+it('keeps purchase and count drafts separate from stock and finalizes both exactly once', async () => {
+  const f = await fixture();
+  const initial = await s.db.pharmacyBatch.findFirstOrThrow({
+    where: { branchId: f.branch.id, productId: f.p.id },
+  });
+  const purchaseId = randomUUID();
+  const purchase = {
+    contactId: f.buying.contactId,
+    supplierReference: 'SYNTHETIC-DISCOUNT',
+    paid: 100,
+    day: today,
+    discount: 3,
+    lines: [
+      {
+        productId: f.p.id,
+        unit: 'شريط',
+        version: 0,
+        batch: 'SYNTHETIC-BONUS',
+        expiresOn: addDays(today, 20),
+        quantity: 2,
+        bonus: 1,
+        unitCost: 10,
+        discount: 2,
+      },
+    ],
+  };
+  const path = '/operations/drafts/purchase';
+  const draft = (await f.call('post', path, { id: purchaseId, payload: purchase }).expect(201))
+    .body;
+  await f.call('post', path, { id: purchaseId, payload: purchase }).expect(201);
+  expect((await f.call('get', path).expect(200)).body).toHaveLength(1);
+  expect(await s.db.pharmacyBatch.count({ where: { branchId: f.branch.id } })).toBe(1);
+
+  const approval = {
+    ...purchase,
+    requestKey: randomUUID(),
+    draft: { id: purchaseId, version: draft.version },
+  };
+  const posted = (await f.call('post', '/purchases', approval).expect(201)).body;
+  expect(posted).toMatchObject({ total: 195, supplierReference: 'SYNTHETIC-DISCOUNT' });
+  expect((await f.call('post', '/purchases', approval).expect(201)).body.id).toBe(posted.id);
+  await f.call('post', '/purchases', { ...approval, requestKey: randomUUID() }).expect(409);
+  const layers = await s.db.pharmacyBatch.findMany({
+    where: { branchId: f.branch.id, batch: 'SYNTHETIC-BONUS' },
+  });
+  expect(layers.reduce((sum, row) => sum + row.quantity, 0)).toBe(30);
+  expect(layers.reduce((sum, row) => sum + row.quantity * row.unitCost, 0)).toBe(195);
+  expect((await f.call('get', path).expect(200)).body).toEqual([]);
+
+  const countId = randomUUID();
+  const count = {
+    reason: 'Synthetic counted balance',
+    lines: [{ batchId: initial.id, expected: initial.quantity, counted: initial.quantity + 1 }],
+  };
+  const saved = (
+    await f.call('post', '/operations/drafts/count', { id: countId, payload: count }).expect(201)
+  ).body;
+  expect((await s.db.pharmacyBatch.findUniqueOrThrow({ where: { id: initial.id } })).quantity).toBe(
+    initial.quantity,
+  );
+  const reconciliation = {
+    ...count,
+    requestKey: randomUUID(),
+    draft: { id: countId, version: saved.version },
+  };
+  const result = (await f.call('post', '/operations/counts', reconciliation).expect(201)).body;
+  expect((await f.call('post', '/operations/counts', reconciliation).expect(201)).body.id).toBe(
+    result.id,
+  );
+  await f
+    .call('post', '/operations/counts', { ...reconciliation, requestKey: randomUUID() })
+    .expect(409);
+  const movement = (await f.call('get', '/operations/movements?kind=count').expect(200)).body;
+  expect(movement.rows).toMatchObject([
+    { batchId: initial.id, quantity: 1, balanceAfter: initial.quantity + 1 },
+  ]);
+  expect(movement.total).toBe(1);
+
+  const totals = (
+    await f.call('get', '/operations/overview?from=' + today + '&to=' + today).expect(200)
+  ).body;
+  expect(totals).toMatchObject({ payables: 5095, sales: 0, received: 0, saleCount: 0 });
+  expect(totals.trend).toContainEqual({ day: today, kind: 'purchase', value: 5195 });
+});
+
+it('reconciles customer credit and branch reports with payments, idempotency and dated returns', async () => {
+  const f = await fixture();
+  const customer = await s.db.systemContact.findFirstOrThrow({
+    where: { branchId: f.branch.id, kind: 'customer' },
+  });
+  await f
+    .call('patch', '/operations/products/' + f.p.id, {
+      name: f.p.name,
+      barcode: f.p.barcode,
+      unit: 'حبة',
+      price: 5000,
+      units: [],
+      lowThreshold: 5,
+      version: 0,
+      active: true,
+    })
+    .expect(200);
+  const saleBody = {
+    requestKey: randomUUID(),
+    paid: 10000,
+    method: 'cash',
+    lines: [{ productId: f.p.id, quantity: 5 }],
+  };
+  await f.call('post', '/sales', saleBody).expect(400);
+  const invoice = (
+    await f.call('post', '/sales', { ...saleBody, contactId: customer.id }).expect(201)
+  ).body;
+  const receiptPath = '/invoices/' + invoice.id + '/receipts';
+  const payment = { requestKey: randomUUID(), amount: 5000, day: today, method: 'card' };
+  const retries = await Promise.all([
+    f.call('post', receiptPath, payment),
+    f.call('post', receiptPath, payment),
+  ]);
+  expect(retries.map((result) => result.status)).toEqual([201, 201]);
+  expect(retries[0].body.id).toBe(retries[1].body.id);
+  for (const amount of [-1, 0, 10001]) {
+    await f.call('post', receiptPath, { ...payment, amount, requestKey: randomUUID() }).expect(400);
+  }
+  for (const day of [addDays(today, -1), addDays(today, 1)]) {
+    await f.call('post', receiptPath, { ...payment, day, requestKey: randomUUID() }).expect(400);
+  }
+  await f.call('post', receiptPath, { ...payment, amount: 4000 }).expect(409);
+  const report = (tab: string, branch = f.branch.id, from = today, to = today) =>
+    f.call('get', '/operations/reports?' + new URLSearchParams({ tab, branch, from, to }));
+  const ledger = '/operations/customers/' + customer.id + '/statement';
+  const account = (await f.call('get', '/operations/customers').expect(200)).body;
+  expect(account.debts).toEqual([
+    expect.objectContaining({ total: 25000, paid: 15000, balance: 10000, status: 'partial' }),
+  ]);
+  const statement = (await f.call('get', ledger).expect(200)).body;
+  expect(statement.customer).toMatchObject({ creditTotal: 25000, paid: 15000, balance: 10000 });
+  expect(statement.rows.map((row: { balance: number }) => row.balance)).toEqual([
+    25000, 15000, 10000,
+  ]);
+  expect((await report('debts').expect(200)).body.tables[0].rows[0].cells.slice(2)).toEqual([
+    10000, 5000,
+  ]);
+
+  const line = (await f.ops()).lines.find(
+    (row: { invoiceId: string }) => row.invoiceId === invoice.id,
+  );
+  const returning = {
+    requestKey: randomUUID(),
+    invoiceId: invoice.id,
+    day: today,
+    reason: 'Synthetic partial return',
+    disposition: 'restock',
+    method: 'cash',
+    refunded: 5000,
+    lines: [{ lineId: line.id, quantity: 3 }],
+  };
+  await f.call('post', '/operations/returns', { ...returning, refunded: 0 }).expect(400);
+  await f.call('post', '/operations/returns', returning).expect(201);
+  const final = (await f.call('get', ledger).expect(200)).body;
+  expect(
+    final.rows
+      .slice(-2)
+      .map((row: { type: string; delta: number; balance: number }) => [
+        row.type,
+        row.delta,
+        row.balance,
+      ]),
+  ).toEqual([
+    ['return', -15000, -5000],
+    ['refund', 5000, 0],
+  ]);
+  expect(final.customer.balance).toBe(0);
+  expect((await report('sales').expect(200)).body.tables[0].totals).toEqual([
+    'الإجمالي',
+    25000,
+    15000,
+    10000,
+    1,
+  ]);
+  expect((await report('profit').expect(200)).body.tables[0].totals).toEqual([
+    'الإجمالي',
+    10000,
+    100,
+    9900,
+    0,
+  ]);
+  expect(
+    (await report('stock').expect(200)).body.tables[1].rows.some((row: { cells: string[] }) =>
+      row.cells.includes('مرتجع بيع'),
+    ),
+  ).toBe(true);
+  expect((await report('purchases').expect(200)).body.tables[0].totals).toEqual([
+    'الإجمالي',
+    null,
+    1,
+    5000,
+    0,
+    5000,
+  ]);
+  expect(
+    (await report('sales', f.branch.id, addDays(today, -1), addDays(today, -1)).expect(200)).body
+      .tables[0].rows,
+  ).toEqual([]);
+  await report('sales', f.branch.id, today, addDays(today, -1)).expect(400);
+
+  const old = await s.db.systemInvoice.create({
+    data: {
+      organizationId: f.org.id,
+      branchId: f.branch.id,
+      contactId: customer.id,
+      day: addDays(today, -1),
+      reference: 'SYNTHETIC-OLD',
+      kind: 'sale',
+      total: 1300,
+      lines: [{ name: 'Legacy', quantity: 1, price: 1300 }],
+      requestKey: randomUUID(),
+    },
+  });
+  await f
+    .call('post', '/invoices/' + old.id + '/receipts', {
+      ...payment,
+      amount: 300,
+      requestKey: randomUUID(),
+    })
+    .expect(201);
+  const debtReport = (await report('debts').expect(200)).body;
+  expect(debtReport.tables[0].rows[0].cells.slice(2)).toEqual([1000, 5300]);
+  await Promise.all([
+    f.call('post', '/invoices/' + old.id + '/receipts', {
+      ...payment,
+      amount: 1000,
+      requestKey: randomUUID(),
+    }),
+    f.call('post', '/invoices/' + old.id + '/receipts', {
+      ...payment,
+      amount: 1000,
+      requestKey: randomUUID(),
+    }),
+  ]).then((responses) =>
+    expect(responses.map((response) => response.status).sort()).toEqual([201, 400]),
+  );
+  const partial = (await report('profit', f.branch.id, addDays(today, -1), today).expect(200)).body;
+  expect(partial.metrics[3].value).toBe(1);
+  expect(partial.notes.join(' ')).toContain('الحساب جزئي');
+  expect((await report('sales').expect(200)).body.tables[0].totals).toEqual([
+    'الإجمالي',
+    25000,
+    15000,
+    10000,
+    1,
+  ]);
+});
+
+it('scopes finance branches and statements without allowing a viewer to collect a payment', async () => {
+  const f = await fixture();
+  const otherOrg = await fixture();
+  const other = await s.db.branch.create({
+    data: { organizationId: f.org.id, name: 'Synthetic second branch' },
+  });
+  const customer = (
+    await f
+      .call(
+        'post',
+        '/contacts',
+        { name: 'Synthetic second branch customer', kind: 'customer' },
+        other.id,
+      )
+      .expect(201)
+  ).body;
+  const invoice = await s.db.systemInvoice.create({
+    data: {
+      organizationId: f.org.id,
+      branchId: other.id,
+      contactId: customer.id,
+      day: today,
+      reference: 'SYNTHETIC-BRANCH-2',
+      kind: 'sale',
+      total: 2000,
+      lines: [],
+      requestKey: randomUUID(),
+    },
+  });
+  const report = (branch: string) =>
+    f.call(
+      'get',
+      '/operations/reports?' +
+        new URLSearchParams({ tab: 'debts', branch, from: today, to: today }),
+    );
+  expect((await report('all').expect(200)).body.tables[0].rows[0].customer.branchId).toBe(other.id);
+  expect((await report(f.branch.id).expect(200)).body.tables[0].rows).toEqual([]);
+  await report(otherOrg.branch.id).expect(403);
+  await f.call('get', '/operations/customers/' + customer.id + '/statement').expect(404);
+
+  const finance = await s.db.role.create({
+    data: {
+      organizationId: f.org.id,
+      name: 'Synthetic finance viewer',
+      permissions: ['workspace.view', 'finance.manage'],
+    },
+  });
+  const member = await s.db.membership.update({
+    where: { organizationId_userId: { organizationId: f.org.id, userId: f.user.id } },
+    data: { roleId: finance.id, organizationWide: false },
+  });
+  await s.db.membershipBranch.upsert({
+    where: { membershipId_branchId: { membershipId: member.id, branchId: other.id } },
+    create: { organizationId: f.org.id, membershipId: member.id, branchId: other.id },
+    update: {},
+  });
+  await s.db.membershipBranch.deleteMany({
+    where: { membershipId: member.id, branchId: { not: other.id } },
+  });
+  const branches = await f
+    .call('get', '/operations/reports/branches', undefined, other.id)
+    .expect(200);
+  expect(branches.body).toEqual([{ id: other.id, name: other.name }]);
+  await report(other.id).expect(403);
+  await f
+    .call(
+      'get',
+      '/operations/reports?tab=debts&branch=all&from=' + today + '&to=' + today,
+      undefined,
+      other.id,
+    )
+    .expect(403);
+  const view = await f.call('get', '/operations/customers', undefined, other.id).expect(200);
+  expect(view.body).toMatchObject({ balance: 2000, canReceivePayment: false });
+  await f
+    .call(
+      'post',
+      '/invoices/' + invoice.id + '/receipts',
+      {
+        requestKey: randomUUID(),
+        amount: 200,
+        day: today,
+        method: 'cash',
+      },
+      other.id,
+    )
+    .expect(403);
+});
+
+it('reports the return on its own Baghdad day even when the sale is outside the period', async () => {
+  const f = await fixture();
+  const previousDay = addDays(today, -1);
+  const customer = await s.db.systemContact.findFirstOrThrow({
+    where: { branchId: f.branch.id, kind: 'customer' },
+  });
+  const batch = await s.db.pharmacyBatch.findFirstOrThrow({ where: { branchId: f.branch.id } });
+  const historical = await s.db.systemInvoice.create({
+    data: {
+      organizationId: f.org.id,
+      branchId: f.branch.id,
+      contactId: customer.id,
+      day: previousDay,
+      reference: 'SYNTHETIC-YESTERDAY',
+      kind: 'sale',
+      total: 200,
+      lines: [{ name: f.p.name, quantity: 2, price: 100 }],
+      requestKey: randomUUID(),
+    },
+  });
+  const line = await s.db.pharmacyInvoiceLine.create({
+    data: {
+      organizationId: f.org.id,
+      branchId: f.branch.id,
+      invoiceId: historical.id,
+      productId: f.p.id,
+      position: 0,
+      quantity: 2,
+      unitLabel: 'حبة',
+      factor: 1,
+      unitPrice: 100,
+      cost: 100,
+      allocations: [{ batchId: batch.id, quantity: 2, unitCost: 50 }],
+    },
+  });
+  await f
+    .call('post', '/operations/returns', {
+      requestKey: randomUUID(),
+      invoiceId: historical.id,
+      day: today,
+      reason: 'Synthetic later return',
+      disposition: 'restock',
+      method: 'cash',
+      refunded: 0,
+      lines: [{ lineId: line.id, quantity: 1 }],
+    })
+    .expect(201);
+  for (const [tab, day, expected] of [
+    ['sales', previousDay, ['الإجمالي', 200, 0, 200, 1]],
+    ['sales', today, ['الإجمالي', 0, 100, -100, 0]],
+    ['profit', today, ['الإجمالي', -100, -50, -50, 0]],
+  ] as const) {
+    const query = new URLSearchParams({ tab, branch: f.branch.id, from: day, to: day });
+    const response = await f.call('get', '/operations/reports?' + query).expect(200);
+    expect(response.body.tables[0].totals).toEqual(expected);
+  }
+});
+
+it('registers opening stock and supplier bonuses atomically without duplicating the product', async () => {
+  const { call, branch, buying } = await fixture();
+  const expiresOn = addDays(today, 90);
+  const opening = {
+    requestKey: randomUUID(),
+    lines: [
+      {
+        product: {
+          name: 'Intake syrup',
+          scientificName: 'Synthetic substance',
+          barcode: randomUUID(),
+          category: 'medicine',
+          form: 'شراب',
+          strength: '120 mg',
+          size: '60 mL',
+          unit: 'عبوة',
+          price: 3000,
+        },
+        quantity: 4,
+        expiresOn,
+      },
+    ],
+  };
+  await Promise.all([
+    call('post', '/stock-intake', opening).expect(201),
+    call('post', '/stock-intake', opening).expect(201),
+  ]);
+  const product = await s.db.pharmacyProduct.findFirstOrThrow({
+    where: { branchId: branch.id, name: 'Intake syrup' },
+    include: { batches: true },
+  });
+  expect(product.batches).toHaveLength(1);
+  expect(product.batches[0]).toMatchObject({ quantity: 4, costKnown: false });
+  const purchase = {
+    requestKey: randomUUID(),
+    purchase: {
+      contactId: buying.contactId,
+      day: today,
+      paid: 10_000,
+      channel: 'direct',
+      representative: 'Synthetic agent',
+    },
+    lines: [{ productId: product.id, expiresOn, quantity: 10, bonus: 2, unitCost: 2000 }],
+  };
+  const result = await call('post', '/stock-intake', purchase).expect(201);
+  await call('post', '/stock-intake', purchase).expect(201);
+  const invoice = await s.db.systemInvoice.findUniqueOrThrow({
+    where: { id: result.body.invoiceId },
+  });
+  expect(invoice.total).toBe(20_000);
+  expect(invoice.contactId).toBe(buying.contactId);
+  const batches = await s.db.pharmacyBatch.findMany({ where: { productId: product.id } });
+  expect(batches.reduce((quantity, batch) => quantity + batch.quantity, 0)).toBe(16);
+  expect(batches.reduce((cost, batch) => cost + batch.quantity * batch.unitCost, 0)).toBe(20_000);
+  await call('post', '/stock-intake', {
+    ...opening,
+    lines: [{ ...opening.lines[0], quantity: 8 }],
+  }).expect(409);
 });

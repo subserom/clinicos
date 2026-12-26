@@ -17,6 +17,7 @@ export default defineConfig({
       testMatch: [
         '**/v1-hardening.spec.ts',
         '**/system-operations.spec.ts',
+        '**/pharma-workspace.spec.ts',
         '**/system-connections.spec.ts',
         '**/clinic-secretary.spec.ts',
       ],

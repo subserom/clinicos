@@ -26,6 +26,11 @@ export const vetBranchSchema = vetProvisionSchema.extend({
 });
 
 export const vetSettingsSchema = vetBranchSchema.extend({
+  logo: z
+    .string()
+    .max(18000)
+    .regex(/^(?:data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/=]+)?$/)
+    .optional(),
   timezone: settingsSchema.shape.timezone,
   locale: settingsSchema.shape.locale,
   theme: z.enum(vetThemes),

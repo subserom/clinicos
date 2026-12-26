@@ -33,6 +33,7 @@ test('provisions a veterinary clinic in the platform and opens its real workspac
     });
     await page.context().addCookies([{ name: 'clinicos_session', value: key, url: baseURL! }]);
     await page.goto('/owner');
+    await expect(page.locator('.workspace-sidebar-brand svg.os-icon')).toHaveCount(1);
     await page.getByRole('button', { name: 'إضافة جهة', exact: true }).click();
 
     const modal = page.getByRole('dialog');
@@ -65,7 +66,7 @@ test('provisions a veterinary clinic in the platform and opens its real workspac
     await expect(
       vet.getByText('إدارة الحيوانات والمواعيد والزيارات واللقاحات والعلاجات البيطرية.'),
     ).toBeVisible();
-    await expect(vet.locator('.lucide-paw-print')).toHaveCount(1);
+    await expect(vet.locator('svg.os-icon path')).toHaveCount(3);
     await vet.getByRole('link', { name: 'اختيار نظام VetOS' }).click();
     await expect(page).toHaveURL(/\/login\/vetos$/);
     await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
@@ -75,7 +76,7 @@ test('provisions a veterinary clinic in the platform and opens its real workspac
       page.getByRole('button', { name: 'تسجيل الدخول', exact: true }),
       'login',
     );
-    await expect(page).toHaveURL(/\/vet$/);
+    await page.waitForURL(/\/vet$/);
     await expect(page.getByRole('heading', { name: 'نظرة عامة' })).toBeVisible();
     await expect(page.getByText(name, { exact: true }).first()).toBeAttached();
     await expect(page.getByText('عيادة الحيوانات الأليفة', { exact: true })).toBeVisible();

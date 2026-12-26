@@ -1,3 +1,4 @@
+import { WorkspaceIntro } from '../../../login/system-intro';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { identity } from '../../../components/ui/server-identity';
@@ -41,18 +42,21 @@ export default async function Department({
     if (!r.ok) continue;
     const initial = await r.json();
     return (
-      <SpecialistWorkspace
-        identity={{
-          ...me,
-          workspaces: [{ ...w, system, branches: w.branches.filter((b) => b.id === d.branchId) }],
-        }}
-        system={system}
-        specialty={specialty as (typeof labSpecialties)[number]}
-        initial={initial}
-        initialView={q.view || 'overview'}
-        routeBase={'/complex/departments/' + id}
-        complexReturn={'/complex?org=' + w.id}
-      />
+      <>
+        <WorkspaceIntro system={system} />
+        <SpecialistWorkspace
+          identity={{
+            ...me,
+            workspaces: [{ ...w, system, branches: w.branches.filter((b) => b.id === d.branchId) }],
+          }}
+          system={system}
+          specialty={specialty as (typeof labSpecialties)[number]}
+          initial={initial}
+          initialView={q.view || 'overview'}
+          routeBase={'/complex/departments/' + id}
+          complexReturn={'/complex?org=' + w.id}
+        />
+      </>
     );
   }
   return (

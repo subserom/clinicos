@@ -101,6 +101,9 @@ model Branch {
   followUps FollowUp[]
   systemContacts SystemContact[]
   pharmacyProducts PharmacyProduct[]
+  pharmacyStockIntakes PharmacyStockIntake[]
+  pharmacyHeldSales PharmacyHeldSale[]
+  pharmacyOperationDrafts PharmacyOperationDraft[]
   systemInvoices SystemInvoice[]
   labRequests LabRequest[]
   inventory InventoryItem[]
@@ -117,6 +120,7 @@ model Branch {
   @@unique([organizationId, name, address])
 }
 model VetClinicProfile {
+  logo String @default("")
   branchId String @id @db.Uuid
   organizationId String @db.Uuid
   branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)
@@ -569,6 +573,11 @@ model PlatformPeriodEnd {
 }
 
 model SystemContact {
+  notes String @default("")
+  address String @default("")
+  representative String @default("")
+  alternatePhone String @default("")
+  supplierType String @default("")
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -581,7 +590,19 @@ model SystemContact {
   @@unique([organizationId,branchId,id])
   @@index([organizationId,branchId,kind])
 }
+model PharmacyStockIntake {
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
+  requestKey String @db.Uuid
+  requestHash String
+  invoiceId String? @db.Uuid
+  @@id([branchId,requestKey])
+}
 model PharmacyProduct {
+  category String @default("medicine")
+  form String @default("")
+  size String @default("")
   active Boolean @default(true)
   version Int @default(0)
   units Json @default("[]")
@@ -602,6 +623,7 @@ model PharmacyProduct {
   @@unique([branchId,barcode])
 }
 model PharmacyBatch {
+  costKnown Boolean @default(true)
   @@unique([organizationId,branchId,id])
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
@@ -614,7 +636,25 @@ model PharmacyBatch {
   unitCost Int
   @@index([branchId,productId,expiresOn])
 }
+/// A held POS basket is not an invoice and does not reserve stock or recognize revenue.
+model PharmacyHeldSale {
+  id String @id @default(uuid()) @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId,branchId], references: [organizationId,id], onDelete: Restrict)
+  contactId String? @db.Uuid
+  actorId String @db.Uuid
+  lines Json
+  version Int @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@unique([organizationId,branchId,id])
+  @@index([organizationId,branchId,createdAt])
+}
 model SystemInvoice {
+  supplierReference String?
+  receivedOn String?
+  notes String?
   id String @id @default(uuid()) @db.Uuid
   organizationId String @db.Uuid
   branchId String @db.Uuid
@@ -652,6 +692,7 @@ model SystemReceipt {
   @@unique([branchId,requestKey])
 }
 model PharmacyInvoiceLine {
+ netTotal Int?
  id String @id @default(uuid()) @db.Uuid
  organizationId String @db.Uuid
  branchId String @db.Uuid
@@ -2227,4 +2268,19 @@ model VetShiftCorrection {
   createdAt DateTime @default(now())
   @@unique([organizationId, branchId, shiftId, requestKey])
   @@unique([organizationId, branchId, shiftId, version])
+}
+
+model PharmacyOperationDraft {
+  id String @id @db.Uuid
+  organizationId String @db.Uuid
+  branchId String @db.Uuid
+  branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict, map: "PharmacyOperationDraft_branch_fkey")
+  kind String
+  actorId String @db.Uuid
+  payload Json
+  version Int @default(0)
+  finalizedId String? @db.Uuid
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  @@index([organizationId, branchId, kind, finalizedId, updatedAt], map: "PharmacyOperationDraft_scope_idx")
 }

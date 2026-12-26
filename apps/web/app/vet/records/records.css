@@ -6,6 +6,12 @@
   gap: var(--space-16);
   margin-block: var(--space-16);
 }
+.vet-record-filters {
+  align-items: end;
+}
+.vet-record-filters > .actions {
+  margin-block: 0;
+}
 .vet-record-filters .field {
   flex: 1;
   min-width: min(15rem, 100%);

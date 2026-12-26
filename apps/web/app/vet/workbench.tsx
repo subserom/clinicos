@@ -14,7 +14,8 @@ import { MedicalFormRenderer } from '../clinic/forms/renderer';
 import { WorkbenchDialog } from '../clinic/workbench-orders';
 import { queueText, type VetLocale } from './booking-form';
 import { vetError } from './clinic-fields';
-import { VetIntercom, useVetPolling } from './queue';
+import { VetIntercom } from './queue';
+import { useVetPolling } from './use-vet-polling';
 import { VetPreventionSummary } from './prevention';
 import { VetExamDialog, type VetExamNoticeData } from './exams';
 import VetPrescriptionDialog from './prescription';
@@ -33,7 +34,6 @@ import {
 } from './records/shared';
 import { VetVisitHistory, type VetVisitHistoryResult } from './visit-history';
 import { useVetVisitDraft } from './use-visit-draft';
-import '../clinic/workbench.css';
 
 const expandedGroups = new Set(['vetSection_history', 'vetSection_exam', 'vetSection_plan']);
 type Row = VetAppointmentRow & { visit: { id: string } | null };

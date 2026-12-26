@@ -7,7 +7,7 @@ import WorkspaceBar from './components/ui/workspace-bar';
 import './refinements.css';
 import './workspaces.css';
 export const metadata: Metadata = {
-  title: 'ClinicOS | مساحة العمل الصحية',
+  title: 'OS | منصة الأنظمة الصحية',
   description: 'Arabic-first healthcare organization workspace',
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {

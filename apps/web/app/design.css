@@ -142,9 +142,15 @@ a:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 .os-icon {
-  width: 1.5em;
-  height: 1.5em;
+  display: inline-block;
+  width: 1.65em;
+  height: auto;
   flex-shrink: 0;
+  vertical-align: middle;
+  color: #102b3a;
+}
+:root:is([data-theme='dark'], [data-theme='glass-dark']) .os-icon {
+  color: #fff;
 }
 .admin-shell {
   min-height: 100svh;
@@ -659,4 +665,36 @@ body .sidebar {
   .ui-form fieldset.special-schedule {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.admin-main .filters {
+  display: grid;
+  grid-template-columns: minmax(12rem, 2fr) repeat(2, minmax(0, 1fr)) minmax(10rem, auto);
+  align-items: end;
+}
+.admin-main .filters > label {
+  display: grid;
+  gap: var(--space-4);
+  font-size: var(--type-small);
+  min-width: 0;
+}
+.admin-main .filters :is(input, select, .ui-button) {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--workspace-field-height);
+  padding: 6px 10px;
+  font-size: var(--type-small);
+  line-height: 1.5;
+}
+.admin-main .filters :is(input, select) {
+  height: var(--workspace-field-height);
+}
+@media (max-width: 960px) {
+  .admin-main .filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .admin-main .filters > :is(input, label, .ui-button) { grid-column: 1/-1; }
+  .admin-main .filters { gap: var(--space-8); }
 }

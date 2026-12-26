@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "node scripts/start-dev.mjs",
+    "start": "node scripts/start-production.mjs",
     "build": "npm run build -w @clinicos/api && npm run build -w @clinicos/web",
     "typecheck": "tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && tsc -p tsconfig.tools.json",
     "test": "vitest run",

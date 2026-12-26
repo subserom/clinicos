@@ -1,21 +1,32 @@
 'use client';
+import JsBarcode from 'jsbarcode';
 import {
   invoiceNet,
   invoicePaid,
   invoiceBalance,
 } from '../../../../../packages/contracts/src/pharmacy-operations';
 import { csvCell } from '../../../../../packages/contracts/src/csv';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Ref,
+  type KeyboardEventHandler,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, FileText, Printer, Download } from 'lucide-react';
 import type { SpecialistInvoice } from '../../../../../packages/contracts/src/specialist';
 import { baghdadDay } from '../../../../../packages/config/src/clinic-time';
-export const money = (n: number) => new Intl.NumberFormat('ar-IQ').format(n) + ' د.ع';
-export const number = (n: number) => new Intl.NumberFormat('ar-IQ').format(n);
+const amountFormatter = new Intl.NumberFormat('ar-IQ');
+const dayFormatter = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  dateStyle: 'medium',
+});
+export const number = (n: number) => amountFormatter.format(n);
+export const money = (n: number) => number(n) + ' د.ع';
 export const date = (day: string) =>
-  new Intl.DateTimeFormat('ar-IQ', { timeZone: 'Asia/Baghdad', dateStyle: 'medium' }).format(
-    new Date(day.length === 10 ? day + 'T12:00:00Z' : day),
-  );
+  dayFormatter.format(new Date(day.length === 10 ? day + 'T12:00:00Z' : day));
 export async function api(path: string, body?: unknown, method = 'POST', signal?: AbortSignal) {
   const r = await fetch(path, {
     method: body === undefined ? 'GET' : method,
@@ -32,7 +43,12 @@ export async function api(path: string, body?: unknown, method = 'POST', signal?
     } catch {}
     if (r.status === 401) throw Error('انتهت الجلسة. سجّل الدخول مجدداً.');
     if (r.status === 403) throw Error('ما عندك صلاحية لهذا الإجراء أو الوصول موقوف.');
-    if ((r.status === 400 || r.status === 409) && typeof code === 'string' && /[\u0600-\u06ff]/u.test(code)) throw Error(code);
+    if (
+      (r.status === 400 || r.status === 409) &&
+      typeof code === 'string' &&
+      /[\u0600-\u06ff]/u.test(code)
+    )
+      throw Error(code);
     if (r.status === 409)
       throw Error(
         code === 'INSUFFICIENT_STOCK'
@@ -79,15 +95,21 @@ export function SearchBox({
   value,
   onChange,
   label = 'ابحث بالاسم أو رقم السجل',
+  inputRef,
+  onKeyDown,
 }: {
   value: string;
   onChange: (v: string) => void;
   label?: string;
+  inputRef?: Ref<HTMLInputElement>;
+  onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
 }) {
   return (
     <label className="special-search">
       <Search size={20} aria-hidden="true" />
       <input
+        ref={inputRef}
+        onKeyDown={onKeyDown}
         dir="auto"
         aria-label={label}
         placeholder={label}
@@ -102,8 +124,8 @@ export type Field = {
   label: string;
   type?: string;
   value?: string | number;
-  min?: number;
-  max?: number;
+  min?: number | string;
+  max?: number | string;
   required?: boolean;
   options?: { value: string; label: string }[];
 };
@@ -114,6 +136,8 @@ export function EntryDialog({
   className,
   onClose,
   onSave,
+  onDraft,
+  saveLabel = 'حفظ',
   notice,
 }: {
   title: string;
@@ -122,6 +146,8 @@ export function EntryDialog({
   className?: string;
   onClose: () => void;
   onSave: (data: Record<string, string>, key: string) => Promise<void>;
+  onDraft?: (data: Record<string, string>) => Promise<void>;
+  saveLabel?: string;
   notice?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null),
@@ -165,7 +191,9 @@ export function EntryDialog({
           setError('');
           const data = Object.fromEntries(new FormData(e.currentTarget)) as Record<string, string>;
           try {
-            await onSave(data, requestKey.current);
+            const submitter = (e.nativeEvent as SubmitEvent).submitter;
+            if (submitter?.getAttribute('value') === 'draft' && onDraft) await onDraft(data);
+            else await onSave(data, requestKey.current);
           } catch (err) {
             setError((err as Error).message);
           } finally {
@@ -225,8 +253,13 @@ export function EntryDialog({
         )}
         <div className="actions full">
           <button className="ui-button" disabled={busy}>
-            {busy ? 'جارٍ الحفظ…' : 'حفظ'}
+            {busy ? 'جارٍ الحفظ…' : saveLabel}
           </button>
+          {onDraft && (
+            <button className="ui-button secondary" type="submit" value="draft" disabled={busy}>
+              حفظ المسودة
+            </button>
+          )}
           <button className="ui-button secondary" type="button" disabled={busy} onClick={onClose}>
             إلغاء
           </button>
@@ -238,15 +271,21 @@ export function EntryDialog({
 export function InvoiceList({
   invoices,
   logo,
+  pharmacyName,
   onReceipt,
   contactName,
   receiptAllowed,
+  onSelect,
+  selectedId,
 }: {
   invoices: SpecialistInvoice[];
   logo?: string;
+  pharmacyName?: string;
   onReceipt?: (i: SpecialistInvoice) => void;
   contactName?: (id: string | null) => string;
   receiptAllowed?: (i: SpecialistInvoice) => boolean;
+  onSelect?: (i: SpecialistInvoice) => void;
+  selectedId?: string;
 }) {
   const [selected, setSelected] = useState<SpecialistInvoice | null>(null);
   return (
@@ -271,7 +310,10 @@ export function InvoiceList({
               {invoices.map((i) => {
                 const paid = invoicePaid(i);
                 return (
-                  <tr key={i.id}>
+                  <tr
+                    key={i.id}
+                    aria-selected={selectedId === undefined ? undefined : selectedId === i.id}
+                  >
                     <td>
                       <b dir="ltr">{i.reference}</b>
                       <small>
@@ -289,7 +331,10 @@ export function InvoiceList({
                     </td>
                     <td>
                       <div className="actions">
-                        <button className="ui-button secondary" onClick={() => setSelected(i)}>
+                        <button
+                          className="ui-button secondary"
+                          onClick={() => (onSelect || setSelected)(i)}
+                        >
                           تفاصيل
                         </button>
                         {onReceipt &&
@@ -312,6 +357,7 @@ export function InvoiceList({
         <InvoicePreview
           invoice={invoices.find((i) => i.id === selected.id) || selected}
           logo={logo}
+          pharmacyName={pharmacyName}
           onClose={() => setSelected(null)}
         />
       )}
@@ -323,19 +369,59 @@ export function PrintDocument({ children }: { children: ReactNode }) {
     ? null
     : createPortal(<article className="special-print-document">{children}</article>, document.body);
 }
-function InvoicePreview({
+function SaleBarcode({ reference }: { reference: string }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    if (svg.current)
+      JsBarcode(svg.current, reference, {
+        format: 'CODE128',
+        width: 2,
+        height: 72,
+        margin: 22,
+        displayValue: false,
+      });
+  }, [reference]);
+  return (
+    <svg
+      ref={svg}
+      role="img"
+      aria-label={'باركود الفاتورة ' + reference}
+      style={{ display: 'block', width: '55mm', maxWidth: '100%', height: 'auto', margin: 'auto' }}
+    />
+  );
+}
+export function InvoicePreview({
   invoice: i,
   logo,
+  pharmacyName,
   onClose,
+  autoPrint = false,
 }: {
   invoice: SpecialistInvoice;
   logo?: string;
+  pharmacyName?: string;
   onClose: () => void;
+  autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const printRequested = useRef(false);
   useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+    if (!ref.current?.open) ref.current?.showModal();
+    if (!autoPrint || printRequested.current) return;
+    const frame = window.requestAnimationFrame(() => {
+      printRequested.current = true;
+      void Promise.all([
+        document.fonts.ready,
+        document
+          .querySelector<HTMLImageElement>('.special-print-document img')
+          ?.decode()
+          .catch(() => {}),
+      ]).then(() => {
+        if (ref.current?.open) window.print();
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoPrint]);
   return (
     <dialog className="ui-dialog special-invoice" ref={ref} onCancel={onClose}>
       <header>
@@ -347,10 +433,16 @@ function InvoicePreview({
         </button>
       </header>
       {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
+      {pharmacyName && <h2>{pharmacyName}</h2>}
       <p>{date(i.day)}</p>
+      {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
       <PrintDocument>
         {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
-        <h1>فاتورة {i.reference}</h1>
+        {pharmacyName && <h1>{pharmacyName}</h1>}
+        <h2>
+          فاتورة <bdi>{i.reference}</bdi>
+        </h2>
+        {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
         <p>{date(i.day)}</p>
         <table className="ui-table">
           <thead>
@@ -367,12 +459,20 @@ function InvoicePreview({
                 <td>{l.name}</td>
                 <td>{number(l.quantity)}</td>
                 <td>{money(l.price)}</td>
-                <td>{money(l.price * l.quantity)}</td>
+                <td>{money(l.total ?? l.price * l.quantity)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <h2>{i.returnedTotal?'الإجمالي بعد المرتجعات':'الإجمالي'}: {money(invoiceNet(i))}</h2>
+        {i.kind === 'sale' && i.lines.some((line) => line.invoiceDiscount) && (
+          <p>
+            خصم الفاتورة{' '}
+            {money(i.lines.reduce((sum, line) => sum + (line.invoiceDiscount || 0), 0))}
+          </p>
+        )}
+        <h2>
+          {i.returnedTotal ? 'الإجمالي بعد المرتجعات' : 'الإجمالي'}: {money(invoiceNet(i))}
+        </h2>
         {!!i.returnedTotal && (
           <p>
             الإجمالي الأصلي {money(i.total)} · المرتجع {money(i.returnedTotal)} · المسترد{' '}
@@ -423,7 +523,10 @@ function InvoicePreview({
     </dialog>
   );
 }
-export function receiptFields(i: SpecialistInvoice): Field[] {
+export function receiptFields(
+  i: Parameters<typeof invoiceBalance>[0],
+  options?: { minDay: string },
+): Field[] {
   return [
     {
       name: 'amount',
@@ -432,7 +535,14 @@ export function receiptFields(i: SpecialistInvoice): Field[] {
       min: 1,
       max: invoiceBalance(i),
     },
-    { name: 'day', label: 'تاريخ الاستلام', type: 'date', value: baghdadDay() },
+    {
+      name: 'day',
+      label: 'تاريخ الاستلام',
+      type: 'date',
+      value: baghdadDay(),
+      min: options?.minDay,
+      max: options ? baghdadDay() : undefined,
+    },
     {
       name: 'method',
       label: 'طريقة الدفع',
@@ -445,28 +555,27 @@ export function receiptFields(i: SpecialistInvoice): Field[] {
     },
   ];
 }
+export function downloadCsv(filename: string, rows: (string | number | null)[][]) {
+  const csv = '\uFEFF' + rows.map((row) => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 export function exportInvoices(rows: SpecialistInvoice[]) {
-  const csv =
-    '\uFEFF' +
-    [
-      ['الفاتورة', 'النوع', 'التاريخ', 'الإجمالي', 'المدفوع', 'المتبقي'],
-      ...rows.map((i) => [
-        i.reference,
-        i.kind,
-        i.day,
-        invoiceNet(i),
-        invoicePaid(i),
-        invoiceBalance(i),
-      ]),
-    ]
-      .map((r) => r.map(csvCell).join(','))
-      .join('\r\n');
-  const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })),
-    a = document.createElement('a');
-  a.href = url;
-  a.download = 'statement-' + baghdadDay() + '.csv';
-  a.click();
-  URL.revokeObjectURL(url);
+  downloadCsv('statement-' + baghdadDay() + '.csv', [
+    ['الفاتورة', 'النوع', 'التاريخ', 'الإجمالي', 'المدفوع', 'المتبقي'],
+    ...rows.map((i) => [
+      i.reference,
+      i.kind,
+      i.day,
+      invoiceNet(i),
+      invoicePaid(i),
+      invoiceBalance(i),
+    ]),
+  ]);
 }
 export function ExportButton({ rows }: { rows: SpecialistInvoice[] }) {
   return (

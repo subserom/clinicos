@@ -18,6 +18,11 @@ export default function PharmacyOperations({
   refresh,
   can,
   onPending,
+  salePane = 'shifts',
+  inventoryPane = 'products',
+  initialReturnInvoice,
+  selectedProductId,
+  onSelectProduct,
 }: {
   data: SpecialistData;
   view: string;
@@ -25,6 +30,11 @@ export default function PharmacyOperations({
   refresh: () => Promise<void>;
   can: (p: string) => boolean;
   onPending?: (pending: boolean) => void;
+  salePane?: 'shifts' | 'returns';
+  inventoryPane?: 'products' | 'count';
+  initialReturnInvoice?: string;
+  selectedProductId?: string;
+  onSelectProduct?: (id: string) => void;
 }) {
   const [ops, setOps] = useState<PharmacyOperationsData | null>(null),
     [filter, setFilter] = useState({ from: baghdadDay(), to: baghdadDay(), method: 'all' }),
@@ -175,15 +185,23 @@ export default function PharmacyOperations({
         <fieldset disabled={busy} className="special-ops-fields">
           {view === 'inventory' && can('pharmacy.manage') && (
             <>
-              <ProductEditor a={a} />
-              <StockCount a={a} />
+              {inventoryPane === 'count' ? (
+                <StockCount a={a} base={base} />
+              ) : (
+                <ProductEditor a={a} id={selectedProductId} onSelect={onSelectProduct} />
+              )}
             </>
           )}
-          {(view === 'sales' || view === 'reports') &&
+          {((view === 'sales' && salePane === 'shifts') || view === 'reports') &&
             (can('pharmacy.sell') || can('finance.manage')) && <Shifts a={a} />}
-          {(view === 'sales' || view === 'purchases') && can('pharmacy.manage') && (
-            <Returns a={a} kind={view === 'purchases' ? 'purchase' : 'sale'} />
-          )}
+          {((view === 'sales' && salePane === 'returns') || view === 'purchases') &&
+            can('pharmacy.manage') && (
+              <Returns
+                a={a}
+                kind={view === 'purchases' ? 'purchase' : 'sale'}
+                initialInvoice={initialReturnInvoice}
+              />
+            )}
           {view === 'reports' && can('finance.manage') && <Finance a={a} filter={filter} />}
           {view === 'reports' && data.owner && <Reconciliation a={a} />}
         </fieldset>

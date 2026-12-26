@@ -81,31 +81,6 @@ small {
   flex-direction: column;
   padding: 30px var(--space-20) 0;
 }
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 6px var(--space-32);
-}
-.brand b {
-  font-size: var(--type-h2);
-  letter-spacing: -1px;
-  font-family: var(--signin-arabic), Arial, sans-serif;
-}
-.brand b > span {
-  font-size: var(--type-body);
-  color: var(--green);
-  margin-inline-start: 3px;
-}
-.brand-icon {
-  width: 37px;
-  height: 37px;
-  display: grid;
-  place-items: center;
-  background: var(--green);
-  color: var(--on-primary);
-  border-radius: var(--radius-sm);
-}
 .workspace-select {
   display: flex;
   align-items: center;

@@ -47,7 +47,15 @@ export class ClinicSummaryService {
         const [payments, expenses, visits, inventory, staff] = await Promise.all([
           tx.clinicPayment.findMany({
             where: { ...receiptFilter(financialScope, q), id: q.receiptId },
-            include: { visit: { select: { id: true, patient: { select: contact } } } },
+            include: {
+              visit: {
+                select: {
+                  id: true,
+                  queue: { select: { id: true, day: true, number: true, appointmentTime: true } },
+                  patient: { select: contact },
+                },
+              },
+            },
             orderBy: [{ receivedOn: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 50,
             take: 50,
@@ -73,7 +81,15 @@ export class ClinicSummaryService {
               completedDay: true,
               materials: { select: { quantity: true, unitCost: true } },
               payments: { select: { amount: true } },
-              queue: { select: { consultationPaymentMethod: true } },
+              queue: {
+                select: {
+                  id: true,
+                  day: true,
+                  number: true,
+                  appointmentTime: true,
+                  consultationPaymentMethod: true,
+                },
+              },
             },
             orderBy: [{ completedAt: 'desc' }, { id: 'desc' }],
             skip: (q.page - 1) * 50,
@@ -118,7 +134,7 @@ export class ClinicSummaryService {
           staff: staff.map((m) => m.user),
           clinic: {
             ...(await this.clinical.config(branch, tx)),
-            name: actor.branch.organization.name,
+            name: actor.branch.name || actor.branch.organization.name,
           },
         };
       },

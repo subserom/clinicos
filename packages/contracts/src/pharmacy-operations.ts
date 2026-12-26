@@ -8,9 +8,14 @@ export const productUpdate = productSchema.extend({
   version: z.number().int().min(0),
   active: z.boolean(),
 });
+export const operationDraftRef = z.strictObject({
+  id: z.uuid(),
+  version: z.number().int().nonnegative(),
+});
 export const inventoryCount = z
   .strictObject({
     requestKey: z.uuid(),
+    draft: operationDraftRef.optional(),
     reason,
     lines: z
       .array(
@@ -76,6 +81,7 @@ export type PharmacyOperationsData = {
     unitLabel: string;
     factor: number;
     unitPrice: number;
+    netTotal?: number | null;
     returned: number;
   }[];
   returns: {
@@ -85,6 +91,10 @@ export type PharmacyOperationsData = {
     refunded: number;
     day: string;
     reason: string;
+    kind?: string;
+    method?: string;
+    disposition?: string;
+    lines?: { lineId: string; quantity: number }[];
   }[];
   movements: {
     id: string;
@@ -133,3 +143,70 @@ export const invoicePaid = (i: { receipts: { amount: number }[]; refundedTotal?:
 export const invoiceBalance = (
   i: Parameters<typeof invoiceNet>[0] & Parameters<typeof invoicePaid>[0],
 ) => invoiceNet(i) - invoicePaid(i);
+
+export const operationDraftSchema = z.strictObject({
+  id: z.uuid(),
+  version: z.number().int().nonnegative().optional(),
+  payload: z.unknown(),
+});
+export type PharmacyDraft<T> = { id: string; version: number; payload: T; updatedAt: string };
+export const pharmacyMovementQuery = z.strictObject({
+  page: z.coerce.number().int().min(1).max(10000).default(1),
+  batchId: z.uuid().optional(),
+  employee: z.string().trim().min(1).max(100).optional(),
+  reference: z.string().trim().min(1).max(100).optional(),
+  kind: z
+    .enum(['purchase', 'sale', 'sale_return', 'purchase_return', 'count', 'opening'])
+    .optional(),
+  from: daySchema.optional(),
+  to: daySchema.optional(),
+});
+
+export function proratedPharmacyReturn(
+  line: { unitPrice: number; quantity: number; netTotal?: number | null; returned: number },
+  quantity: number,
+) {
+  if (line.netTotal == null) return line.unitPrice * quantity;
+  return (
+    Math.floor((line.netTotal * (line.returned + quantity)) / line.quantity) -
+    Math.floor((line.netTotal * line.returned) / line.quantity)
+  );
+}
+
+/** Allocate the invoice discount by net line value using cumulative integer rounding. */
+export function distributeInvoiceDiscount(lines: number[], discount: number) {
+  const total = lines.reduce((sum, line) => sum + line, 0);
+  let cumulative = 0n;
+  let allocated = 0n;
+  return lines.map((line) => {
+    cumulative += BigInt(line);
+    const throughLine = total > 0 ? (cumulative * BigInt(discount)) / BigInt(total) : 0n;
+    const amount = Number(throughLine - allocated);
+    allocated = throughLine;
+    return amount;
+  });
+}
+
+export type PharmacyOverviewInvoice = {
+  id: string;
+  reference: string;
+  contactName: string | null;
+  day: string;
+  createdAt: string;
+  total: number;
+  returnedTotal: number;
+  refundedTotal: number;
+  receipts: { id: string; amount: number; day: string; method: string | null }[];
+};
+export type PharmacyOverviewData = {
+  today: string;
+  sales: number | null;
+  received: number | null;
+  saleCount: number | null;
+  receivables: number | null;
+  payables: number | null;
+  stock: { low: number; upcoming: number; expired: number } | null;
+  trend: { day: string; kind: string; value: number }[];
+  latestSales: PharmacyOverviewInvoice[];
+  latestPurchases: PharmacyOverviewInvoice[];
+};

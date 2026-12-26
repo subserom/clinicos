@@ -30,7 +30,6 @@ import { VetPreventionSummary } from '../prevention';
 import { vetFinanceText } from '../../../../../packages/localization/src/vet-finance';
 import { vetFarmText } from '../../../../../packages/localization/src/vet-farms';
 import { vetSurgeryText } from '../../../../../packages/localization/src/vet-surgery';
-import './records.css';
 
 type Modal =
   | { kind: 'owner'; owner?: Owner }

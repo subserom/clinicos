@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { Bell } from 'lucide-react';
-import { useVetPolling } from './queue';
+import { useVetPolling } from './use-vet-polling';
 import {
   vetExamGroups,
   type VetExamDocument,

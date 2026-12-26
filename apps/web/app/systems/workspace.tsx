@@ -34,19 +34,21 @@ import PharmacySettings from './components/pharmacy-ops/settings';
 import PharmacyTeam from './components/pharmacy-ops/team';
 import PharmacyAlerts from './components/pharmacy-ops/alerts';
 import { NotificationBell } from '../clinic/notifications';
+import PharmacyPrintSettings from './components/pharmacy-print-settings';
 import Laboratory from './components/laboratory';
 import LabSettings from './components/lab-ops/settings';
 import ConnectionSettings from '../components/connections/settings';
 import IncomingTransfers from './components/incoming-transfers';
 import { api, Empty, number } from './components/shared';
 import './workspace.css';
+import './pharmacy-workspace.css';
 const pharmaNav = [
   ['overview', 'نظرة عامة', Home],
   ['sales', 'البيع', ShoppingCart],
   ['inventory', 'الأدوية والمخزون', Package],
   ['purchases', 'المشتريات والموردون', Truck],
   ['customers', 'العملاء والديون', Users],
-  ['reports', 'الحسابات والتقارير', ChartNoAxesCombined],
+  ['reports', 'التقارير', ChartNoAxesCombined],
   ['settings', 'إعدادات الصيدلية', Settings],
 ] as const;
 const labNav = [
@@ -98,13 +100,15 @@ export default function SpecialistWorkspace({
       key === 'overview' ||
       key === 'settings' ||
       (system === 'PharmaOS'
-        ? key === 'sales' || key === 'customers'
+        ? key === 'sales'
           ? can('pharmacy.sell')
-          : key === 'inventory'
-            ? can('pharmacy.manage') || can('pharmacy.sell')
-            : key === 'purchases'
-              ? can('pharmacy.manage')
-              : can('finance.manage')
+          : key === 'customers'
+            ? can('pharmacy.sell') || can('finance.manage')
+            : key === 'inventory'
+              ? can('pharmacy.manage') || can('pharmacy.sell')
+              : key === 'purchases'
+                ? can('pharmacy.manage')
+                : can('finance.manage')
         : key === 'appointments'
           ? can('lab.requests')
           : key === 'requests'
@@ -228,7 +232,7 @@ export default function SpecialistWorkspace({
         label={'تنقل ' + system}
         brand={
           <a className="workspace-sidebar-brand" href="/">
-            <SystemIcon system={system} />
+            <SystemIcon />
             <span className="workspace-sidebar-label">{system}</span>
           </a>
         }
@@ -279,7 +283,7 @@ export default function SpecialistWorkspace({
           </div>
         ) : (
           <>
-            <SystemIcon system={system} />
+            <SystemIcon />
             <div>
               <strong>{data.organization.name}</strong>
               <small>
@@ -324,37 +328,39 @@ export default function SpecialistWorkspace({
             </label>
           </div>
         )}
-        <header
-          className={
-            system === 'PharmaOS'
-              ? 'workspace-section-heading'
-              : 'special-header workspace-section-heading'
-          }
-        >
-          <div>
-            <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
-          </div>
-          {system === 'LabOS' && (
-            <button
-              className="ui-button secondary"
-              disabled={busy || operationPending}
-              onClick={async () => {
-                setBusy(true);
-                setError('');
-                try {
-                  await refresh();
-                } catch (e) {
-                  setError((e as Error).message);
-                } finally {
-                  setBusy(false);
-                }
-              }}
-            >
-              <RefreshCw size={18} />
-              تحديث
-            </button>
-          )}
-        </header>
+        {!(system === 'PharmaOS' && active === 'reports' && !viewingAlerts) && (
+          <header
+            className={
+              system === 'PharmaOS'
+                ? 'workspace-section-heading'
+                : 'special-header workspace-section-heading'
+            }
+          >
+            <div>
+              <h1>{active === 'specialty' && specialty ? labLabels[specialty] : title}</h1>
+            </div>
+            {system === 'LabOS' && (
+              <button
+                className="ui-button secondary"
+                disabled={busy || operationPending}
+                onClick={async () => {
+                  setBusy(true);
+                  setError('');
+                  try {
+                    await refresh();
+                  } catch (e) {
+                    setError((e as Error).message);
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+              >
+                <RefreshCw size={18} />
+                تحديث
+              </button>
+            )}
+          </header>
+        )}
         {!viewingAlerts &&
           !!data.departmentQueue?.length &&
           ['overview', 'requests', 'sales'].includes(active) && (
@@ -416,12 +422,16 @@ export default function SpecialistWorkspace({
           <Pharmacy
             onPending={setOperationPending}
             onDraftChange={setPharmacyDraftOpen}
+            ready={ready}
             data={data}
             view={active}
             base={base}
             refresh={refresh}
             can={can}
             go={go}
+            customerHref={(branch, customer) =>
+              link('customers', branch) + '&customer=' + encodeURIComponent(customer)
+            }
           />
         ) : (
           <Laboratory
@@ -600,6 +610,15 @@ function WorkspaceSettings({
             </div>
           ),
         },
+        ...(system === 'PharmaOS'
+          ? [
+              {
+                id: 'sale-printing',
+                label: 'البيع والطباعة',
+                content: <PharmacyPrintSettings branchId={data.branch.id} />,
+              },
+            ]
+          : []),
         {
           id: 'permissions',
           label: pharmacy ? 'الفريق والدعوات' : 'الفريق والصلاحيات',

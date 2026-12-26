@@ -35,7 +35,7 @@ test.afterAll(async () => {
   await db.user.delete({ where: { id: adminId } });
   await db.$disconnect();
 });
-test('all systems use their selected icon and login, enforce lab specialty and preserve theme across navigation', async ({
+test('all systems share the OS mark and use their selected login, enforce lab specialty and preserve theme across navigation', async ({
   page,
   baseURL,
 }, info) => {
@@ -83,6 +83,19 @@ test('all systems use their selected icon and login, enforce lab specialty and p
     await expect(
       page.getByRole('heading', { name: 'اختر النظام المناسب لعملك', exact: true }),
     ).toBeVisible();
+    const homeMark = page.locator('header a[href="/"] svg.os-icon');
+    await expect(homeMark).toBeVisible();
+    const paths = await homeMark
+      .locator('path')
+      .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d')));
+    expect(paths).toHaveLength(3);
+    const card = page.getByRole('article', { name: system, exact: true });
+    await expect(card.locator('svg.os-icon')).toBeVisible();
+    expect(
+      await card
+        .locator('svg.os-icon path')
+        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d'))),
+    ).toEqual(paths);
     await setTheme(page, 'dark');
     const bar = page.locator('.global-theme');
     await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
@@ -90,6 +103,18 @@ test('all systems use their selected icon and login, enforce lab specialty and p
     await expect(
       page.locator('header').getByRole('link', { name: system, exact: true }),
     ).toBeVisible();
+    const loginMark = page.locator('header svg.os-icon');
+    await expect(loginMark).toBeVisible();
+    expect(
+      await page.locator('header a').evaluateAll((links) =>
+        links.every((link) => {
+          const { left, right } = link.getBoundingClientRect();
+          return left >= 0 && right <= window.innerWidth;
+        }),
+      ),
+    ).toBe(true);
+    await expect(loginMark.locator('path').first()).toHaveCSS('fill', 'rgb(0, 191, 174)');
+    await expect(loginMark.locator('path').last()).toHaveCSS('fill', 'rgb(255, 255, 255)');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
     await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
@@ -101,6 +126,9 @@ test('all systems use their selected icon and login, enforce lab specialty and p
       await page.getByLabel('اختصاص LabOS').selectOption('pathology');
     }
     await submitLogin();
+    const intro = page.getByRole('status').filter({ has: page.locator('svg.os-icon') });
+    await expect(intro).toHaveText(system);
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'));
     if (system === 'ClinicOS') {
       await page.getByRole('button', { name: 'إضافة عيادة', exact: true }).click();
       await page
@@ -122,6 +150,31 @@ test('all systems use their selected icon and login, enforce lab specialty and p
         exact: true,
       }),
     ).toBeVisible();
+    const sidebarBrand = page.locator('.workspace-sidebar-brand');
+    await expect(sidebarBrand).toContainText(system);
+    await expect(sidebarBrand.locator('svg.os-icon')).toHaveCount(1);
+    await expect
+      .poll(() => page.evaluate(() => sessionStorage.getItem('os-intro-handoff')))
+      .toBeNull();
+    expect(await intro.count()).toBe(0);
+    await page.reload();
+    await expect(intro).toHaveText(system);
+    await expect(intro).toBeHidden();
+    await expect(sidebarBrand).toContainText(system);
+    if (system === 'PharmaOS') {
+      await page.goto('/');
+      await page.getByRole('link', { name: 'اختيار نظام PharmaOS', exact: true }).click();
+      await expect(intro).toHaveText('PharmaOS');
+      await expect(intro).toBeHidden();
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await page.reload();
+      await expect(sidebarBrand).toContainText(system);
+      await expect(intro).toHaveCount(0);
+      await page.emulateMedia({ reducedMotion: 'no-preference' });
+    }
+    if (info.project.name === 'desktop') {
+      await page.screenshot({ path: info.outputPath('workspace-' + system + '.png') });
+    }
     await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 30, 42)');
     if (system === 'LabOS') {
       await page.goto('/systems/LabOS?specialty=radiology');

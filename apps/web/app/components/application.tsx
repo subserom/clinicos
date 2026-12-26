@@ -426,7 +426,7 @@ export default function Application({
         label={t('operational')}
         brand={
           <a className="workspace-sidebar-brand" href="/">
-            <SystemIcon system={workspace?.system || 'ClinicOS'} />
+            <SystemIcon />
             <span className="workspace-sidebar-label">{workspace?.system || 'ClinicOS'}</span>
           </a>
         }

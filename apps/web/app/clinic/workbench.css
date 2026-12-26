@@ -129,7 +129,8 @@
   font-size: var(--type-caption);
   font-weight: 700;
 }
-.workbench-queue-name {
+.workbench-queue-row .workbench-queue-name {
+  min-height: var(--workspace-button-height);
   display: inline-flex;
   align-items: center;
   min-width: 0;
@@ -187,7 +188,7 @@
     height: calc(100dvh - var(--workbench-top, 175px) - 16px);
     min-height: 21rem;
   }
-  .clinic-content:has(.doctor-workbench) {
+  .unified-workspace .clinic-content:has(.doctor-workbench) {
     padding-block-end: 0;
   }
   .clinic-content:has(.doctor-workbench) > .clinic-footer {

@@ -3,14 +3,19 @@ import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Clock3, CalendarDays } from 'lucide-react';
 import ThemeSwitch from './theme';
+import { useMinuteClock } from './use-minute-clock';
+
 export default function WorkspaceBar() {
-  const [now, setNow] = useState<Date | null>(null),
-    path = usePathname(),
+  const path = usePathname();
+  if (path.startsWith('/waiting')) return null;
+  return <VisibleBar path={path} />;
+}
+
+function VisibleBar({ path }: { path: string }) {
+  const now = useMinuteClock(),
     [language, setLanguage] = useState('ar'),
     [timezone, setTimezone] = useState('Asia/Baghdad');
   useEffect(() => {
-    setNow(new Date());
-    const id = setInterval(() => setNow(new Date()), 1000);
     const syncContext = () => {
       setLanguage(document.documentElement.lang);
       setTimezone(document.documentElement.dataset.vetTimezone || 'Asia/Baghdad');
@@ -22,11 +27,9 @@ export default function WorkspaceBar() {
     });
     syncContext();
     return () => {
-      clearInterval(id);
       observer.disconnect();
     };
   }, []);
-  if (path.startsWith('/waiting')) return null;
   const locale = language === 'en' ? 'en-GB' : 'ar-IQ';
   const zone =
     timezone === 'Asia/Baghdad' ? (language === 'en' ? 'Baghdad time' : 'توقيت بغداد') : timezone;

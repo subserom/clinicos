@@ -137,13 +137,17 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   await add.click();
   const remove = page.getByRole('button', { name: 'حذف دواء متاح للاختبار', exact: true });
   await expect(remove).toBeVisible();
-  let refreshes = 0;
-  page.on('request', (request) => {
-    if (new URL(request.url()).pathname === root && request.method() === 'GET') refreshes++;
+  await post('/sales', {
+    requestKey: crypto.randomUUID(),
+    paid: 20000,
+    lines: [{ productId: regular.id, quantity: 20 }],
   });
+  const refreshed = page.waitForResponse((response) => new URL(response.url()).pathname === root);
   await page.clock.fastForward(16000);
-  expect(refreshes).toBe(0);
+  expect((await refreshed).ok()).toBe(true);
   await expect(remove).toBeVisible();
+  await expect(page.getByRole('button', { name: 'إتمام البيع' })).toBeDisabled();
+  await expect(page.getByText(/تغيّر توفر أحد الأصناف/)).toBeVisible();
   await remove.click();
   await expect(remove).toHaveCount(0);
   const resumed = page.waitForResponse((response) => new URL(response.url()).pathname === root);
@@ -180,6 +184,7 @@ test('PharmaOS manages branch invitations and clinic links from the same setting
   await panel.getByRole('button', { name: 'إنشاء دعوة', exact: true }).click();
   const code = panel.getByLabel('رمز الدعوة', { exact: true });
   await expect(code).toHaveValue(/^[a-f0-9]{64}$/);
+  const invitationCode = await code.inputValue();
   const invite = await panel
     .getByRole('link', { name: 'فتح صفحة الدخول بدعوة' })
     .getAttribute('href');
@@ -190,7 +195,7 @@ test('PharmaOS manages branch invitations and clinic links from the same setting
     await guest.getByLabel('الاسم الكامل', { exact: true }).fill('موظف صيدلية تجريبي');
     await guest.getByLabel('اسم المستخدم', { exact: true }).fill(staff);
     await guest.getByLabel('كلمة المرور', { exact: true }).fill('testpass');
-    await guest.getByLabel('رمز الدعوة', { exact: true }).fill(await code.inputValue());
+    await guest.getByLabel('رمز الدعوة', { exact: true }).fill(invitationCode);
     await guest.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
     await expect(guest.locator('.special-shell')).toBeVisible();
     const me = await (await guest.request.get('/api/auth/me')).json();

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useState, type FormEvent } from 'react';
 import {
   BellRing,
   CalendarDays,
@@ -33,6 +33,7 @@ import VetBookingForm, {
   type VetDoctor,
   type VetLocale,
 } from './booking-form';
+import { useVetPolling } from './use-vet-polling';
 import { vetApi, vetError } from './clinic-fields';
 
 type QueueAction = 'arrive' | 'call' | 'cancel' | 'no_show' | 'edit' | 'ticket';
@@ -40,22 +41,12 @@ type QueueProps = {
   base: string;
   hrefBase: string;
   clinicName: string;
+  logo?: string;
   locale: VetLocale;
   permissions: string[];
   mode: VetBookingMode;
   initial?: { day?: string; entry?: string; animalId?: string; ownerId?: string };
 };
-
-export function useVetPolling(interval = 5000) {
-  const [revision, refresh] = useState(0);
-  useEffect(() => {
-    const tick = setInterval(() => {
-      if (!document.hidden) refresh((count) => count + 1);
-    }, interval);
-    return () => clearInterval(tick);
-  }, [interval]);
-  return [revision, () => refresh((count) => count + 1)] as const;
-}
 
 export function VetIntercom({ base, doctor }: { base: string; doctor: boolean }) {
   const api = useCallback(
@@ -107,6 +98,7 @@ export default function VetQueue({
   base,
   hrefBase,
   clinicName,
+  logo,
   locale,
   permissions,
   mode,
@@ -350,7 +342,11 @@ export default function VetQueue({
                       <td>
                         <bdi>{row.time ?? '—'}</bdi>
                         <small>{dateLabel(row.day, locale)}</small>
-                        {row.followUpDay && <small>{t('followUp')} · {dateLabel(row.followUpDay, locale)}</small>}
+                        {row.followUpDay && (
+                          <small>
+                            {t('followUp')} · {dateLabel(row.followUpDay, locale)}
+                          </small>
+                        )}
                       </td>
                       <td>
                         <span className={'queue-status status-' + row.status}>
@@ -434,12 +430,13 @@ export default function VetQueue({
             <>
               <style media="print">{'@page { size: auto; margin: 2mm; }'}</style>
               <article className="workbench-print-body booking-ticket">
+                {logo && <img src={logo} alt="" style={{ maxHeight: 65, maxWidth: 130 }} />}
                 <strong>{clinicName}</strong>
                 <b>{t('ticketTitle')}</b>
                 <strong className="booking-ticket-number">
                   {numbers.format(modal.row.number)}
                 </strong>
-                <span>{modal.row.animal.animalName || modal.row.animal.animalNumber}</span>
+                <span>{vetVisitTypesText[modal.row.visitType][index]}</span>
                 <span>
                   {dateLabel(modal.row.day, locale)} {modal.row.time ?? ''}
                 </span>

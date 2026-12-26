@@ -6,6 +6,20 @@
   --workspace-card-padding: 22px;
   --workspace-heading-size: 18px;
   --workspace-button-height: 38px;
+  --workspace-field-height: 44px;
+}
+/* The sticky header and the workspace share one viewport, including when the
+   header wraps on a phone. Longer pages still scroll normally. */
+@media screen {
+  body:has(> .unified-workspace) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100svh;
+  }
+  body > .unified-workspace {
+    min-height: 0;
+    flex: 1 0 auto;
+  }
 }
 body .unified-workspace {
   background: var(--panel);
@@ -48,7 +62,7 @@ body .workspace-sidebar-heading .workspace-sidebar-brand {
   justify-content: center;
   align-items: center;
   direction: ltr;
-  gap: 10px;
+  gap: 0.07em;
   color: var(--ink);
   font-size: var(--type-h3);
   font-weight: 800;
@@ -56,16 +70,6 @@ body .workspace-sidebar-heading .workspace-sidebar-brand {
   padding: 0;
   text-decoration: none;
   white-space: nowrap;
-}
-body .workspace-sidebar-heading .workspace-sidebar-brand > svg {
-  flex: none;
-  box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  padding: 6px;
-  background: var(--green);
-  border-radius: var(--radius-sm);
-  color: var(--on-primary);
 }
 .workspace-sidebar .workspace-sidebar-name {
   display: -webkit-box;
@@ -99,7 +103,7 @@ body .workspace-sidebar .workspace-sidebar-nav {
   align-items: center;
   gap: var(--space-12);
   min-height: 46px;
-  padding: 8px 14px;
+  padding: 8px 6px;
   color: var(--ink);
   border-radius: var(--radius-sm);
   font-size: var(--type-small);
@@ -190,7 +194,7 @@ body .workspace-sidebar-nav > :is(button, a) {
   min-height: 46px;
   gap: var(--space-12);
   margin: 0;
-  padding: 8px 14px;
+  padding: 8px 6px;
   border: 0;
   border-inline-start: 2px solid transparent;
   border-radius: var(--radius-sm);
@@ -209,6 +213,16 @@ body .workspace-sidebar-nav > :is(button, a) {
   height: 19px;
   padding: 4px;
   border: 1px solid transparent;
+}
+.workspace-sidebar-nav > :is(button, a) > .workspace-sidebar-label {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+@media (min-width: 1150px) {
+  .workspace-sidebar:is([data-resizing], [data-compact]) .workspace-sidebar-nav .workspace-sidebar-label {
+    white-space: nowrap;
+  }
 }
 .workspace-sidebar-label {
   min-inline-size: 0;
@@ -309,7 +323,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
     --workspace-sidebar-offset: calc(var(--workspace-sidebar-width) + 28px);
   }
   body .unified-workspace .workspace-sidebar {
-    padding-inline: calc(8px + 9px * var(--workspace-sidebar-open, 1));
+    padding-inline: calc(8px + 5px * var(--workspace-sidebar-open, 1));
   }
   .workspace-sidebar-resizer {
     position: absolute;
@@ -341,12 +355,12 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
   .workspace-sidebar .workspace-sidebar-heading {
     padding-block-end: calc(8px + 4px * var(--workspace-sidebar-open, 1));
   }
-  body .workspace-sidebar :is(.workspace-sidebar-brand, .workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
-    gap: calc(12px * var(--workspace-sidebar-open, 1));
+  body .workspace-sidebar :is(.workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
+    gap: calc(8px * var(--workspace-sidebar-open, 1));
     justify-content: center;
   }
   body .workspace-sidebar :is(.workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
-    padding-inline: calc(14px * var(--workspace-sidebar-open, 1));
+    padding-inline: calc(6px * var(--workspace-sidebar-open, 1));
   }
   .workspace-sidebar-nav :is(.workspace-sidebar-label, .workspace-sidebar-account > summary bdi) {
     flex: 0 1 calc(160px * var(--workspace-sidebar-open, 1));
@@ -392,7 +406,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
     --workspace-resize-duration: 180ms;
   }
   body:has(.workspace-sidebar[data-resizing='true']) {
-    --workspace-resize-duration: 60ms;
+    --workspace-resize-duration: 0ms;
     cursor: ew-resize;
   }
   body .unified-workspace .workspace-sidebar {
@@ -400,7 +414,7 @@ body :is(.workspace-drawer-toggle, .workspace-drawer-close, .workspace-drawer-sc
       width var(--workspace-resize-duration) ease-out,
       padding-inline var(--workspace-resize-duration) ease-out;
   }
-  .workspace-sidebar :is(.workspace-sidebar-brand, .workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
+  .workspace-sidebar :is(.workspace-sidebar-nav > :is(button, a), .workspace-sidebar-account > summary) {
     transition:
       gap var(--workspace-resize-duration) ease-out,
       padding-inline var(--workspace-resize-duration) ease-out;
@@ -534,8 +548,9 @@ body .clinic-notification-entry {
   body .global-theme[data-entry='true'] {
     min-height: 46px;
     padding-block: 0;
-    margin-block-end: 4px;
+    margin-block-end: 10px;
   }
+  .global-theme[data-entry="true"] .workspace-heading-slot:empty { display:none; }
 }
 
 @media (max-width: 650px) {

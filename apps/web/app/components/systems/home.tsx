@@ -16,9 +16,8 @@ export default function SystemsHome() {
   return (
     <div className={styles.page} dir="rtl" lang="ar">
       <header className={styles.header}>
-        <Link className={styles.brand} href="/" aria-label="الأنظمة — الرئيسية">
-          <span className={styles.cross} aria-hidden="true" />
-          <span>الأنظمة</span>
+        <Link className={styles.brand} href="/" aria-label="OS — الرئيسية">
+          <SystemIcon />
         </Link>
         <Link className={styles.login} href="/login">
           تسجيل الدخول
@@ -33,7 +32,7 @@ export default function SystemsHome() {
           {systems.map((system) => (
             <article className={styles.card} key={system} aria-label={system}>
               <div className={styles.icon}>
-                <SystemIcon system={system} />
+                <SystemIcon />
               </div>
               <h2 dir="ltr">{system}</h2>
               <p>{descriptions[system]}</p>

@@ -30,24 +30,6 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   overflow-y: auto;
   gap: 25px;
 }
-.clinic-brand {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  color: var(--ink);
-  text-decoration: none;
-  font-weight: 800;
-  font-size: var(--type-h2);
-  direction: ltr;
-}
-.clinic-brand svg {
-  background: var(--green);
-  border-radius: var(--radius-sm);
-  padding: 6px;
-  width: 39px;
-  height: 39px;
-}
 .clinic-identity {
   display: flex;
   flex-direction: column;
@@ -228,8 +210,33 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
   flex: 1;
   min-width: 145px;
 }
-.clinic-filters .button {
-  min-height: 42px;
+/* Native selects and date inputs have different intrinsic line boxes. */
+.clinic-shell .field > :is(
+  input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color']),
+  select:not([multiple], [size])
+) {
+  min-block-size: var(--workspace-field-height);
+  block-size: var(--workspace-field-height);
+  padding-block: 4px;
+}
+.clinic-shell .clinic-filters > .button,
+.clinic-shell .clinic-report-screen > .clinic-actions > .button {
+  min-block-size: var(--workspace-field-height);
+  padding-block: 6px;
+}
+@media (max-width: 540px) {
+  .clinic-shell .patient-date-filters {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .patient-date-filters > .field {
+    grid-column: 1 / -1;
+    grid-row: 1;
+  }
+  .patient-date-filters .button {
+    padding-inline: 4px;
+  }
 }
 .clinic-filters p,
 .clinic-filters small {
@@ -446,6 +453,24 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 }
 .clinic-shell .table-wrap table {
   min-width: 550px;
+}
+.clinic-shell .table-wrap .clinic-patient-directory {
+  min-width: 270px;
+  table-layout: fixed;
+}
+.clinic-patient-directory :is(th, td) {
+  padding: 10px 4px;
+  white-space: normal;
+  vertical-align: middle;
+}
+.clinic-patient-directory :is(th, td):first-child {
+  width: 36%;
+}
+.clinic-patient-directory :is(th, td):last-child {
+  width: 26%;
+}
+.clinic-patient-directory .text-button {
+  padding-inline: 2px;
 }
 .clinic-shell .selected-row {
   background: var(--panel);
@@ -1194,7 +1219,7 @@ html:not([data-theme='dark']):not([data-theme^='glass']) .clinic-shell {
 .reception-table :is(.text-button, .button) {
   font-size: 11px;
   padding: 5px 7px;
-  min-height: 30px;
+  min-height: var(--workspace-button-height);
 }
 .reception-table .queue-status {
   font-size: 11px;
@@ -1340,6 +1365,7 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 
 /* ClinicOS reports and personal notifications reuse the common field/card/theme tokens. */
 .clinic-report-screen {
+  container-type: inline-size;
   display: grid;
   gap: var(--space-20);
   min-width: 0;
@@ -1347,6 +1373,47 @@ body .clinic-content > .clinic-title.clinic-title-compact {
 .clinic-report-filters {
   display: grid;
   gap: var(--space-12);
+}
+.clinic-report-filters > .clinic-filters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-block-end: 0;
+}
+.clinic-report-filters > .clinic-filters > .field {
+  min-width: 0;
+}
+@container (min-width: 680px) {
+  .clinic-report-filters > .clinic-filters,
+  .clinic-report-screen > .clinic-stat-grid:has(> :nth-child(8)) {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (min-width: 1390px) {
+  .clinic-report-filters > .clinic-filters,
+  .clinic-report-screen > .clinic-stat-grid:has(> :nth-child(8)) {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+@container (max-width: 320px) {
+  .clinic-report-filters > .clinic-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.clinic-report-filters > .clinic-actions,
+.clinic-report-screen > .clinic-stat-grid > .clinic-card,
+.clinic-report-screen .clinic-stat-grid .clinic-big {
+  margin-block: 0;
+}
+.clinic-report-screen .clinic-stat-grid .card-heading {
+  flex-wrap: nowrap;
+  margin-block-end: 8px;
+}
+.clinic-report-screen .clinic-stat-grid .card-heading svg {
+  flex-shrink: 0;
+}
+.clinic-report-screen .clinic-stat-grid :is(.clinic-big, .clinic-money) {
+  font-size: var(--type-h3);
+  overflow-wrap: anywhere;
 }
 .clinic-report-note {
   color: var(--muted);

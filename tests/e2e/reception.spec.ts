@@ -184,15 +184,6 @@ test('reception registers, books, pages ten patients and retains privacy in ever
         height: '105mm',
       });
     }
-    const scan = await page.context().newPage();
-    await scan.goto(ticketUrl.href);
-    await expect(scan.locator('.reception-table tbody tr')).toHaveCount(1);
-    await expect(scan.locator('.reception-table tbody')).toContainText(saved.patient.name);
-    await scan.close();
-    const guest = await browser.newPage();
-    await guest.goto(ticketUrl.href);
-    await expect(guest).toHaveURL(/\/login(?:[/?#]|$)/);
-    await guest.close();
   }
   await page.keyboard.press('Escape');
   await expect(ticket).toHaveCount(0);
@@ -205,6 +196,17 @@ test('reception registers, books, pages ten patients and retains privacy in ever
   await expect(ticket).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-ticket-print', 'called');
   await ticket.getByRole('button', { name: 'إغلاق', exact: true }).click();
+  if (info.project.name === 'desktop') {
+    const scan = await page.context().newPage();
+    await scan.goto(ticketUrl.href);
+    await expect(scan.locator('.reception-table tbody tr')).toHaveCount(1);
+    await expect(scan.locator('.reception-table tbody')).toContainText(saved.patient.name);
+    await scan.close();
+    const guest = await browser.newPage();
+    await guest.goto(ticketUrl.href);
+    await expect(guest).toHaveURL(/\/login(?:[/?#]|$)/);
+    await guest.close();
+  }
   for (let i = 0; i < 11; i++)
     expect(
       (
@@ -408,6 +410,16 @@ test('reception registers, books, pages ten patients and retains privacy in ever
     .click();
   await expect(page.locator('select[name="method"]')).toHaveValue('card');
   await expect(page.getByLabel('المبلغ المقبوض بالدينار', { exact: true })).toHaveValue('25000');
+  await page.evaluate(() => {
+    window.print = () => {
+      document.body.dataset.paymentPrinted = 'yes';
+    };
+  });
+  await page.getByRole('button', { name: 'تسجيل الدفعة', exact: true }).click();
+  const paid = page.getByRole('dialog', { name: 'معاينة الوصل', exact: true });
+  await expect(paid.getByRole('img', { name: 'رمز QR للحجز' })).toBeVisible();
+  await expect(paid).toContainText('18:30');
+  await expect(page.locator('body')).toHaveAttribute('data-payment-printed', 'yes');
 
   await page.goto('/clinic?view=queue');
   await form.getByLabel('الاسم الكامل', { exact: true }).fill('مراجع تسلسل اصطناعي');

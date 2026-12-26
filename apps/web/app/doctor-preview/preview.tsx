@@ -190,9 +190,7 @@ export default function DoctorPreview() {
     <div className={styles.shell}>
       <aside className={styles.sidebar}>
         <a href="/" className={styles.brand}>
-          <span>
-            <SystemIcon system="ClinicOS" />
-          </span>
+          <SystemIcon />
           <b dir="ltr">ClinicOS</b>
         </a>
         <div className={styles.doctor}>
@@ -536,7 +534,10 @@ export default function DoctorPreview() {
             </div>
           </section>
           <footer className={styles.footer}>
-            <b dir="ltr">ClinicOS</b>
+            <b dir="ltr">
+              <SystemIcon />
+              ClinicOS
+            </b>
             <span>{t.privacy}</span>
           </footer>
         </main>

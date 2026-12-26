@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import { BookingQr } from './booking-ticket';
 import { createPortal } from 'react-dom';
 import type { PrescriptionDocument } from './documents-types';
 import PrescriptionLines from './prescription-lines';
@@ -40,7 +41,10 @@ export default function PrintSheet({
     [retry, setRetry] = useState(0),
     [mounted, setMounted] = useState(false),
     [wordResult, setWordResult] = useState<{ file: string; rendered: boolean }>();
-  const wordRendered = useCallback((file: string, rendered: boolean) => setWordResult({ file, rendered }), []);
+  const wordRendered = useCallback(
+    (file: string, rendered: boolean) => setWordResult({ file, rendered }),
+    [],
+  );
   useEffect(() => setMounted(true), []);
   useEffect(() => {
     if (!api || !visit) return;
@@ -65,11 +69,23 @@ export default function PrintSheet({
   const ready = (!api || !!document) && (!word || wordResult?.file === word);
   useEffect(() => {
     if (!printOnReady || !ready || !mounted) return;
-    const frame = requestAnimationFrame(() => window.print());
-    return () => cancelAnimationFrame(frame);
+    let active = true;
+    const frame = requestAnimationFrame(async () => {
+      await window.document.fonts.ready;
+      await window.document
+        .querySelector<HTMLImageElement>('.clinic-print header img')
+        ?.decode()
+        .catch(() => {});
+      if (active) window.print();
+    });
+    return () => {
+      active = false;
+      cancelAnimationFrame(frame);
+    };
   }, [printOnReady, ready, mounted]);
   const legacyText = document?.legacyText ?? visit?.prescription;
   const printVisit = document?.context.visit || visit;
+  const booking = receipt?.visit?.queue;
   const sheet = (
     <div className="clinic-dialog-backdrop clinic-print-root">
       <section
@@ -133,6 +149,31 @@ export default function PrintSheet({
                     ]
                   }
                 </p>
+                {booking && receipt.organizationId && receipt.branchId && (
+                  <div>
+                    <p>
+                      موعد الكشف · {date(booking.day)} <bdi>{booking.appointmentTime}</bdi> · رقم
+                      الدور {num(booking.number)}
+                    </p>
+                    <div className="booking-ticket-qr">
+                      <BookingQr
+                        value={
+                          new URL(
+                            '/clinic?' +
+                              new URLSearchParams({
+                                org: receipt.organizationId,
+                                branch: receipt.branchId,
+                                view: 'queue',
+                                day: booking.day,
+                                entry: booking.id,
+                              }),
+                            window.location.origin,
+                          ).href
+                        }
+                      />
+                    </div>
+                  </div>
+                )}
                 <p className="print-reference">رقم الوصل: {receipt.id}</p>
               </>
             ) : (
