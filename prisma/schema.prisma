@@ -120,6 +120,7 @@ model Branch {
   @@unique([organizationId, name, address])
 }
 model VetClinicProfile {
+  logo String @default("")
   branchId String @id @db.Uuid
   organizationId String @db.Uuid
   branch Branch @relation(fields: [organizationId, branchId], references: [organizationId, id], onDelete: Restrict)

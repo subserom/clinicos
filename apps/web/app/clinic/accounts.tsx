@@ -32,6 +32,7 @@ export default function AccountsPanel({
   initialKind?: 'receipt' | 'expense_payment';
   initialDay?: string;
 }) {
+  const [autoPrint, setAutoPrint] = useState(false);
   const [entry, setEntry] = useState(initialEntry);
   const [shiftDay, setShiftDay] = useState(baghdadDay);
   const [method, setMethod] = useState('all');
@@ -225,7 +226,16 @@ export default function AccountsPanel({
                 balance={
                   visit.fee - visit.discount - visit.payments.reduce((n, p) => n + p.amount, 0)
                 }
-                onDone={() => setTarget('')}
+                onDone={(payment) => {
+                  setTarget('');
+                  if (a.clinicOS) {
+                    setAutoPrint(true);
+                    setReceipt({
+                      ...payment,
+                      visit: { id: visit.id, patient: visit.patient, queue: visit.queue },
+                    });
+                  }
+                }}
               />
               <form
                 className="form"
@@ -429,7 +439,11 @@ export default function AccountsPanel({
           receipt={receipt}
           clinic={data.clinic}
           patient={receipt.visit.patient}
-          close={() => setReceipt(null)}
+          printOnReady={autoPrint}
+          close={() => {
+            setAutoPrint(false);
+            setReceipt(null);
+          }}
         />
       )}
     </>
@@ -446,7 +460,7 @@ function ReceiveForm({
   visitId: string;
   bookingMethod: string | null;
   balance: number;
-  onDone: () => void;
+  onDone: (payment: Payment) => void;
 }) {
   const key = useRef(crypto.randomUUID());
   return (
@@ -456,12 +470,12 @@ function ReceiveForm({
         e.preventDefault();
         const f = Object.fromEntries(new FormData(e.currentTarget));
         void a.run(async () => {
-          await a.api(`visits/${visitId}/payments`, {
+          const saved = await a.api<Payment>(`visits/${visitId}/payments`, {
             ...f,
             amount: Number(f.amount),
             requestKey: key.current,
           });
-          onDone();
+          onDone(saved);
         });
       }}
     >

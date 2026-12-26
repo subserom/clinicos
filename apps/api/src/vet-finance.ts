@@ -237,7 +237,18 @@ export class VetFinanceController {
       include: invoiceInclude,
     });
     if (!row) throw new NotFoundException();
-    return row;
+    const ids = row.lines.flatMap((line) =>
+      line.sourceRef?.startsWith('appointment:') ? [line.sourceRef.slice(12)] : [],
+    );
+    const [profile, appointments] = await Promise.all([
+      this.db.vetClinicProfile.findFirst({ where: key(s), select: { logo: true } }),
+      this.db.vetAppointment.findMany({
+        where: { ...key(s), ownerId: row.ownerId, id: { in: ids } },
+        select: { id: true, day: true, time: true, number: true },
+        orderBy: { day: 'asc' },
+      }),
+    ]);
+    return { ...row, logo: profile?.logo, appointments };
   }
   @Get('invoice-sources') async sources(
     @Req() req: Request,

@@ -182,7 +182,9 @@ export class ClinicalService {
     const where = { organizationId_branchId: { organizationId: org, branchId: branch } };
     const select = { name: true };
     if (req.method === 'GET') {
-      return (await this.db.clinicPrescriptionTemplate.findUnique({ where, select })) ?? { name: null };
+      return (
+        (await this.db.clinicPrescriptionTemplate.findUnique({ where, select })) ?? { name: null }
+      );
     }
     if (req.method === 'DELETE') {
       return this.locked(branch, async (tx) => {
@@ -190,7 +192,9 @@ export class ClinicalService {
           where: { organizationId: org, branchId: branch },
         });
         if (deleted.count)
-          await audit(tx, org, actor.user.id, 'prescription.template.removed', branch, { branchId: branch });
+          await audit(tx, org, actor.user.id, 'prescription.template.removed', branch, {
+            branchId: branch,
+          });
         return { name: null };
       });
     }
@@ -203,7 +207,9 @@ export class ClinicalService {
         update: { name: template.name, file },
         select,
       });
-      await audit(tx, org, actor.user.id, 'prescription.template.saved', branch, { branchId: branch });
+      await audit(tx, org, actor.user.id, 'prescription.template.saved', branch, {
+        branchId: branch,
+      });
       return saved;
     });
   }
@@ -537,16 +543,22 @@ export class ClinicalService {
     if (data.patient) await this.scope(req, org, branch, 'patients.manage');
     const requestHash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
     return this.locked(branch, async (tx) => {
+      const ticket = async (id: string) => ({
+        ...(await tx.queueEntry.findUniqueOrThrow({
+          where: { id },
+          include: { patient: { select: contact } },
+        })),
+        clinicLogo: (
+          await tx.clinicProfile.findUnique({ where: { branchId: branch }, select: { logo: true } })
+        )?.logo,
+      });
       const previous = await tx.clinicBookingRequest.findUnique({
         where: { branchId_requestKey: { branchId: branch, requestKey: data.requestKey } },
       });
       if (previous) {
         if (previous.requestHash !== requestHash)
           throw new ConflictException('Request key reused for different booking');
-        return tx.queueEntry.findUniqueOrThrow({
-          where: { id: previous.queueId },
-          include: { patient: { select: contact } },
-        });
+        return ticket(previous.queueId);
       }
       let patientId = data.patientId;
       if (data.patient) {
@@ -573,10 +585,7 @@ export class ClinicalService {
       await tx.clinicBookingRequest.create({
         data: { branchId: branch, requestKey: data.requestKey, requestHash, queueId: row.id },
       });
-      return tx.queueEntry.findUniqueOrThrow({
-        where: { id: row.id },
-        include: { patient: { select: contact } },
-      });
+      return ticket(row.id);
     });
   }
   async schedule(req: Request, org: string, branch: string, query: unknown) {

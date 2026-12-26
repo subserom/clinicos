@@ -32,6 +32,10 @@ export default function BookingTicket({
 
   async function print() {
     await document.fonts.ready;
+    await article.current
+      ?.querySelector('img')
+      ?.decode()
+      .catch(() => {});
     if (article.current?.isConnected) window.print();
   }
 
@@ -46,6 +50,13 @@ export default function BookingTicket({
       {/* Use the printer's roll size while this dialog is open. */}
       <style media="print">{'@page { size: auto; margin: 2mm; }'}</style>
       <article className="workbench-print-body booking-ticket" ref={article}>
+        {booking.clinicLogo && (
+          <img
+            src={booking.clinicLogo}
+            alt="شعار العيادة"
+            style={{ maxHeight: 65, maxWidth: 130 }}
+          />
+        )}
         <strong>{context.clinicName}</strong>
         <b>تذكرة الحجز</b>
         <span>رقم الدور</span>
@@ -83,12 +94,7 @@ export function BookingQr({ value, label = 'رمز QR للحجز' }: { value: st
     }
   }
   return (
-    <svg
-      viewBox={`0 0 ${size} ${size}`}
-      role="img"
-      aria-label={label}
-      shapeRendering="crispEdges"
-    >
+    <svg viewBox={`0 0 ${size} ${size}`} role="img" aria-label={label} shapeRendering="crispEdges">
       <rect width={size} height={size} fill="white" />
       <path d={path.join('')} fill="black" />
     </svg>

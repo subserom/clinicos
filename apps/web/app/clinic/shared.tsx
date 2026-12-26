@@ -29,6 +29,7 @@ export type Patient = {
 };
 export type Attachment = { id: string; filename: string; mime: string; createdAt: string };
 export type QueueRow = {
+  clinicLogo?: string;
   id: string;
   patientId: string;
   patient: Patient;
@@ -139,7 +140,13 @@ export type Payment = {
   receivedOn: string;
   method: string;
   createdAt: string;
-  visit?: { id: string; patient: Patient };
+  organizationId?: string;
+  branchId?: string;
+  visit?: {
+    id: string;
+    patient: Patient;
+    queue?: Pick<QueueRow, 'id' | 'day' | 'number' | 'appointmentTime'>;
+  };
 };
 export type Expense = {
   id: string;
@@ -172,7 +179,9 @@ export type Finance = {
     fee: number;
     discount: number;
     payments: { amount: number }[];
-    queue: { consultationPaymentMethod: string | null };
+    queue: Pick<QueueRow, 'id' | 'day' | 'number' | 'appointmentTime'> & {
+      consultationPaymentMethod: string | null;
+    };
     materials: Material[];
   })[];
   inventory: Stock[];

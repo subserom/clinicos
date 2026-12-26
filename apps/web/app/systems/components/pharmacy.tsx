@@ -329,6 +329,7 @@ export default function Pharmacy({
     <InvoiceList
       invoices={rows}
       onSelect={onSelect}
+      pharmacyName={data.organization.name}
       logo={data.pharmacyBranding?.logo}
       contactName={contactName}
       selectedId={selectedSaleId}
@@ -373,6 +374,31 @@ export default function Pharmacy({
     Math.max(0, Math.ceil(matchingSales.length / 10) - 1),
   );
   const selectedSale = sales.find((i) => i.id === selectedSaleId);
+  function scanInvoice(value: string) {
+    const code = value.trim().toLowerCase();
+    if (!/^inv-[a-f0-9]{8}$/.test(code)) return false;
+    const found = sales.filter((i) => i.reference.toLowerCase() === code);
+    setSalesSearch('');
+    if (found.length !== 1) {
+      setSaleMessage(
+        found.length
+          ? 'رقم الفاتورة مكرر، راجع قائمة الفواتير.'
+          : 'لم يتم العثور على الفاتورة في هذا الفرع.',
+      );
+      setSelectedSaleId('');
+      return true;
+    }
+    setSaleMessage('');
+    setInvoiceFilter('all');
+    setInvoiceFrom('');
+    setInvoiceTo('');
+    setInvoicePage(0);
+    setInvoiceSearch(found[0].reference);
+    setSelectedHeldId(null);
+    setSelectedSaleId(found[0].id);
+    setSaleTab('invoices');
+    return true;
+  }
   const clearCart = () => {
     if (!cart.length || !window.confirm('تفريغ الفاتورة الحالية؟')) return;
     setCart([]);
@@ -527,6 +553,10 @@ export default function Pharmacy({
                               inputRef={searchRef}
                               onKeyDown={(event) => {
                                 if (event.key !== 'Enter') return;
+                                if (scanInvoice(event.currentTarget.value)) {
+                                  event.preventDefault();
+                                  return;
+                                }
                                 const code = salesSearch.trim().toLowerCase();
                                 const match =
                                   activeProducts.find(
@@ -876,6 +906,10 @@ export default function Pharmacy({
                       <SearchBox
                         label="ابحث برقم الفاتورة أو اسم العميل"
                         value={invoiceSearch}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && scanInvoice(e.currentTarget.value))
+                            e.preventDefault();
+                        }}
                         onChange={(value) => {
                           setInvoiceSearch(value);
                           setInvoicePage(0);
@@ -1063,6 +1097,7 @@ export default function Pharmacy({
                           {previewSale && (
                             <InvoicePreview
                               invoice={selectedSale}
+                              pharmacyName={data.organization.name}
                               logo={data.pharmacyBranding?.logo}
                               onClose={() => setPreviewSale(false)}
                             />
@@ -1601,6 +1636,7 @@ export default function Pharmacy({
       {autoPrintInvoice && (
         <InvoicePreview
           invoice={autoPrintInvoice}
+          pharmacyName={data.organization.name}
           logo={data.pharmacyBranding?.logo}
           autoPrint
           onClose={() => setAutoPrintInvoice(null)}

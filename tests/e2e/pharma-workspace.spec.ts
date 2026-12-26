@@ -262,6 +262,8 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
   const receipt = page.getByRole('dialog').filter({ hasText: 'دواء اختبار الطباعة' });
   await expect(receipt).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-prints', '1');
+  const code = await receipt.locator('header span').innerText();
+  await expect(page.locator('.special-print-document svg rect').first()).toBeAttached();
   await receipt.getByRole('button', { name: 'إغلاق', exact: true }).click();
   await expect(scan).toBeFocused();
   await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
@@ -270,4 +272,8 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
   );
   await expect(page.getByRole('button', { name: 'حذف دواء اختبار الطباعة' })).toHaveCount(0);
   await expect(page.locator('body')).toHaveAttribute('data-prints', '1');
+  await scan.fill(code);
+  await scan.press('Enter');
+  await expect(page.getByRole('button', { name: 'إنشاء مرتجع', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'معاينة وطباعة', exact: true })).toBeVisible();
 });

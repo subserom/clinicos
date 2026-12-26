@@ -1,0 +1,1 @@
+ALTER TABLE "VetClinicProfile" ADD COLUMN "logo" TEXT NOT NULL DEFAULT '';

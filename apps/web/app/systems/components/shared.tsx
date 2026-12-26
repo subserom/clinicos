@@ -1,4 +1,5 @@
 'use client';
+import JsBarcode from 'jsbarcode';
 import {
   invoiceNet,
   invoicePaid,
@@ -267,6 +268,7 @@ export function EntryDialog({
 export function InvoiceList({
   invoices,
   logo,
+  pharmacyName,
   onReceipt,
   contactName,
   receiptAllowed,
@@ -275,6 +277,7 @@ export function InvoiceList({
 }: {
   invoices: SpecialistInvoice[];
   logo?: string;
+  pharmacyName?: string;
   onReceipt?: (i: SpecialistInvoice) => void;
   contactName?: (id: string | null) => string;
   receiptAllowed?: (i: SpecialistInvoice) => boolean;
@@ -351,6 +354,7 @@ export function InvoiceList({
         <InvoicePreview
           invoice={invoices.find((i) => i.id === selected.id) || selected}
           logo={logo}
+          pharmacyName={pharmacyName}
           onClose={() => setSelected(null)}
         />
       )}
@@ -362,14 +366,37 @@ export function PrintDocument({ children }: { children: ReactNode }) {
     ? null
     : createPortal(<article className="special-print-document">{children}</article>, document.body);
 }
+function SaleBarcode({ reference }: { reference: string }) {
+  const svg = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    if (svg.current)
+      JsBarcode(svg.current, reference, {
+        format: 'CODE128',
+        width: 2,
+        height: 72,
+        margin: 22,
+        displayValue: false,
+      });
+  }, [reference]);
+  return (
+    <svg
+      ref={svg}
+      role="img"
+      aria-label={'باركود الفاتورة ' + reference}
+      style={{ display: 'block', width: '55mm', maxWidth: '100%', height: 'auto', margin: 'auto' }}
+    />
+  );
+}
 export function InvoicePreview({
   invoice: i,
   logo,
+  pharmacyName,
   onClose,
   autoPrint = false,
 }: {
   invoice: SpecialistInvoice;
   logo?: string;
+  pharmacyName?: string;
   onClose: () => void;
   autoPrint?: boolean;
 }) {
@@ -380,7 +407,15 @@ export function InvoicePreview({
     if (!autoPrint || printRequested.current) return;
     const frame = window.requestAnimationFrame(() => {
       printRequested.current = true;
-      window.print();
+      void Promise.all([
+        document.fonts.ready,
+        document
+          .querySelector<HTMLImageElement>('.special-print-document img')
+          ?.decode()
+          .catch(() => {}),
+      ]).then(() => {
+        if (ref.current?.open) window.print();
+      });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [autoPrint]);
@@ -395,10 +430,16 @@ export function InvoicePreview({
         </button>
       </header>
       {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
+      {pharmacyName && <h2>{pharmacyName}</h2>}
       <p>{date(i.day)}</p>
+      {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
       <PrintDocument>
         {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
-        <h1>فاتورة {i.reference}</h1>
+        {pharmacyName && <h1>{pharmacyName}</h1>}
+        <h2>
+          فاتورة <bdi>{i.reference}</bdi>
+        </h2>
+        {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
         <p>{date(i.day)}</p>
         <table className="ui-table">
           <thead>

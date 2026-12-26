@@ -40,6 +40,7 @@ type QueueProps = {
   base: string;
   hrefBase: string;
   clinicName: string;
+  logo?: string;
   locale: VetLocale;
   permissions: string[];
   mode: VetBookingMode;
@@ -107,6 +108,7 @@ export default function VetQueue({
   base,
   hrefBase,
   clinicName,
+  logo,
   locale,
   permissions,
   mode,
@@ -350,7 +352,11 @@ export default function VetQueue({
                       <td>
                         <bdi>{row.time ?? '—'}</bdi>
                         <small>{dateLabel(row.day, locale)}</small>
-                        {row.followUpDay && <small>{t('followUp')} · {dateLabel(row.followUpDay, locale)}</small>}
+                        {row.followUpDay && (
+                          <small>
+                            {t('followUp')} · {dateLabel(row.followUpDay, locale)}
+                          </small>
+                        )}
                       </td>
                       <td>
                         <span className={'queue-status status-' + row.status}>
@@ -434,12 +440,13 @@ export default function VetQueue({
             <>
               <style media="print">{'@page { size: auto; margin: 2mm; }'}</style>
               <article className="workbench-print-body booking-ticket">
+                {logo && <img src={logo} alt="" style={{ maxHeight: 65, maxWidth: 130 }} />}
                 <strong>{clinicName}</strong>
                 <b>{t('ticketTitle')}</b>
                 <strong className="booking-ticket-number">
                   {numbers.format(modal.row.number)}
                 </strong>
-                <span>{modal.row.animal.animalName || modal.row.animal.animalNumber}</span>
+                <span>{vetVisitTypesText[modal.row.visitType][index]}</span>
                 <span>
                   {dateLabel(modal.row.day, locale)} {modal.row.time ?? ''}
                 </span>

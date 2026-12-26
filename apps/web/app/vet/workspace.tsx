@@ -337,6 +337,7 @@ export default function VetWorkspace({
             mode={settings.bookingMode ?? 'both'}
             permissions={clinic.permissions}
             clinicName={settings.name}
+            logo={settings.logo}
             locale={language}
           />
         )}
@@ -344,7 +345,7 @@ export default function VetWorkspace({
           <VetWorkbench base={base} hrefBase={hrefBase} locale={language} permissions={clinic.permissions} actorId={user.id} />
         )}
         {view === 'stock' && <VetStock base={base} locale={language} />}
-        {view === 'accounts' && <VetFinance base={base} locale={language} canDiscount={can('settings.manage')}
+        {view === 'accounts' && <VetFinance initialInvoice={navigationParams.entry} base={base} locale={language} canDiscount={can('settings.manage')}
           initialOwner={navigationParams.ownerId} initialAnimal={navigationParams.animalId} />}
         {view === 'reports' && <VetReports base={base} locale={language} />}
         {view === 'farms' && <VetFarms base={base} locale={language} animalId={navigationParams.animalId}
@@ -384,6 +385,8 @@ function SettingsPanel({
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  const [logo, setLogo] = useState(settings.logo ?? '');
+  const [reading, setReading] = useState(false);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(new FormData(event.currentTarget));
@@ -394,7 +397,9 @@ function SettingsPanel({
       const updated = await vetApi<VetClinicSettings>(endpoint, 'PATCH', {
         ...data,
         version: settings.version,
-        farmsEnabled: data.farmsEnabled === 'enabled' ? true : data.farmsEnabled === 'disabled' ? false : null,
+        logo,
+        farmsEnabled:
+          data.farmsEnabled === 'enabled' ? true : data.farmsEnabled === 'disabled' ? false : null,
       });
       onSave(updated);
       setSaved(true);
@@ -410,8 +415,49 @@ function SettingsPanel({
       <h2>{t.card}</h2>
       <form className="ui-form" onSubmit={(event) => void save(event)}>
         <VetClinicFields key={settings.version} locale={language} settings={settings} />
+        <label>
+          {language === 'ar'
+            ? 'شعار العيادة (PNG أو JPEG حتى 13 كيلوبايت)'
+            : 'Clinic logo (PNG or JPEG, up to 13 KB)'}
+          <input
+            type="file"
+            disabled={reading || saving}
+            accept="image/png,image/jpeg"
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              if (!file) return;
+              e.currentTarget.setCustomValidity('');
+              if (file.size > 13000 || !['image/jpeg', 'image/png'].includes(file.type)) {
+                e.currentTarget.setCustomValidity(
+                  language === 'ar' ? 'تحقق من صيغة الصورة وحجمها' : 'Check image format and size',
+                );
+                e.currentTarget.reportValidity();
+                return;
+              }
+              const reader = new FileReader();
+              setReading(true);
+              reader.onload = () => setLogo(String(reader.result));
+              reader.onerror = () => setFailure(reader.error);
+              reader.onloadend = () => setReading(false);
+              reader.readAsDataURL(file);
+            }}
+          />
+        </label>
+        {logo && (
+          <div className="actions">
+            <img src={logo} alt="" width={80} />
+            <button
+              type="button"
+              className="ui-button secondary"
+              disabled={reading || saving}
+              onClick={() => setLogo('')}
+            >
+              {language === 'ar' ? 'إزالة الشعار' : 'Remove logo'}
+            </button>
+          </div>
+        )}
         <div className="actions">
-          <button className="ui-button" disabled={saving}>
+          <button className="ui-button" disabled={saving || reading}>
             {t.save}
           </button>
           {teamLink && (
