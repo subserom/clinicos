@@ -1,7 +1,8 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { Client } from 'pg';
 import { demoDatabase } from './vercel-database.mjs';
 
@@ -31,9 +32,39 @@ export function assertDemoBundle(files) {
   if (files.some((file) => /(^|\/)\.(data\/|env($|\.))/.test(file))) {
     throw new Error('Private files were found in the server function bundle.');
   }
-  if (!files.some((file) => file.endsWith('/api/dist/apps/api/src/app.js'))) {
+  if (!files.some((file) => file.endsWith('/api/dist/vercel.cjs'))) {
     throw new Error('The hosted API is missing from the function bundle.');
   }
+}
+
+async function bundleApi() {
+  // tsc emits the decorator metadata Nest needs. Bundle its output with Nest 12
+  // so the function never needs to require() an ES module at runtime.
+  const dependencies = (file) => Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies);
+  await build({
+    entryPoints: ['apps/api/dist/apps/api/src/app.js'],
+    outfile: 'apps/api/dist/vercel.cjs',
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    format: 'cjs',
+    keepNames: true,
+    define: { 'import.meta.url': '__filename' },
+    nodePaths: [resolve('apps/api/node_modules')],
+    external: [
+      ...dependencies('package.json'),
+      ...dependencies('apps/api/package.json').filter((name) => !name.startsWith('@nestjs/')),
+      'express',
+      'file-type',
+      'swagger-ui-dist',
+      // Optional Nest adapters and validation packages not used by this API.
+      '@nestjs/microservices',
+      '@nestjs/websockets',
+      '@fastify/static',
+      'class-transformer',
+      'class-validator',
+    ],
+  });
 }
 
 function run(args, extra = {}) {
@@ -49,9 +80,17 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   const password = process.env.DEMO_ADMIN_PASSWORD;
   delete process.env.DEMO_ADMIN_PASSWORD;
   run(['db:generate']);
-  run(['build']);
-  const trace = 'apps/web/.next/server/pages/api/[...path].js.nft.json';
-  assertDemoBundle(JSON.parse(readFileSync(trace, 'utf8')).files);
+  run(['build', '-w', '@clinicos/api']);
+  await bundleApi();
+  run(['build', '-w', '@clinicos/web']);
+  const route = 'apps/web/.next/server/pages/api/[...path].js';
+  assertDemoBundle(JSON.parse(readFileSync(route + '.nft.json', 'utf8')).files);
+  // Check the actual Next entry with the same restriction as the hosted runtime.
+  // Loading the module does not start Nest or touch the database.
+  execFileSync(process.execPath, ['--no-experimental-require-module', resolve(route)], {
+    stdio: 'inherit',
+    env: { NODE_ENV: 'production' },
+  });
   if (target.bootstrap) await provisionDatabase(target.bootstrap);
   process.env.DATABASE_URL = target.migration;
   // Apply the same transactional migrations and first-run lock as Render.

@@ -1,6 +1,6 @@
 // Loaded only for the hosted build. Nest keeps ownership of JSON limits, session
 // cookies, origin checks, permissions and error handling on every API route.
-import { createApp } from '@clinicos/api/dist/apps/api/src/app.js';
+import { createApp } from '@clinicos/api/dist/vercel.cjs';
 import { demoDatabase } from '../../../../scripts/vercel-database.mjs';
 
 export const config = { api: { bodyParser: false, externalResolver: true } };

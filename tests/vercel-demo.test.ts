@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { assertDemoBundle, assertDemoTarget } from '../scripts/build-vercel-demo.mjs';
 
 describe('hosted OS demo', () => {
@@ -7,7 +7,7 @@ describe('hosted OS demo', () => {
     VERCEL_ENV: 'production',
     DATABASE_URL: 'postgresql://db.example.test/os_demo?sslmode=require&channel_binding=require',
   };
-  const entry = '../../../../../api/dist/apps/api/src/app.js';
+  const entry = '../../../../../api/dist/vercel.cjs';
 
   it('accepts a dedicated TLS database and the compiled API', () => {
     expect(assertDemoTarget(env)).toEqual({
@@ -46,8 +46,9 @@ describe('hosted OS demo', () => {
     expect(() => assertDemoTarget({ ...env, DATABASE_URL })).toThrow(/os_demo/);
   });
 
-  it('requires the API in the deployment trace', () => {
+  it('requires the bundled API even when the unbundled tsc output is present', () => {
     expect(() => assertDemoBundle([])).toThrow(/API/);
+    expect(() => assertDemoBundle(['../../../../../api/dist/apps/api/src/app.js'])).toThrow(/API/);
   });
 
   it.each(['../api/dist/.data/attachments/file', '../../.env', '.env.production'])(
@@ -56,4 +57,46 @@ describe('hosted OS demo', () => {
       expect(() => assertDemoBundle([entry, file])).toThrow(/Private/);
     },
   );
+});
+
+describe('hosted sign-in URLs', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
+  async function rules(deployment: string, branch: string, hosted = true) {
+    vi.stubEnv('APP_ORIGIN', undefined);
+    vi.stubEnv('VERCEL', hosted ? '1' : undefined);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    vi.stubEnv('VERCEL_PROJECT_PRODUCTION_URL', 'example.vercel.app');
+    vi.stubEnv('VERCEL_URL', deployment);
+    vi.stubEnv('VERCEL_BRANCH_URL', branch);
+    const { default: config } = await import('../apps/web/next.config');
+    return config.redirects!();
+  }
+
+  it('redirects entry pages on both generated aliases to the configured origin', async () => {
+    const hosts = ['example-123.vercel.app', 'example-git-main.vercel.app'] as const;
+    const redirects = await rules(...hosts);
+    for (const host of hosts) {
+      expect(redirects).toContainEqual({
+        source: '/login/:path*',
+        has: [{ type: 'host', value: host }],
+        destination: 'https://example.vercel.app/login/:path*',
+        permanent: false,
+      });
+    }
+    expect(
+      redirects.every(({ source }) => ['/', '/login/:path*', '/join', '/welcome'].includes(source)),
+    ).toBe(true);
+  });
+
+  it('never redirects production to itself or trusts an arbitrary host', async () => {
+    expect(await rules('example.vercel.app', 'example.vercel.app.invalid')).toEqual([]);
+  });
+
+  it('leaves other hosting and development unchanged', async () => {
+    expect(await rules('example-123.vercel.app', 'example-git-main.vercel.app', false)).toEqual([]);
+  });
 });

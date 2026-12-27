@@ -29,7 +29,7 @@ const config: NextConfig = {
         pageExtensions: ['tsx', 'ts', 'jsx', 'js', 'mjs'],
         outputFileTracingRoot: resolve(__dirname, '../..'),
         outputFileTracingIncludes: {
-          '/api/*': ['../api/dist/**/*.js', '../../node_modules/.prisma/client/**'],
+          '/api/*': ['../api/dist/vercel.cjs', '../../node_modules/.prisma/client/**'],
         },
         outputFileTracingExcludes: {
           '/*': ['../../**/.data/**', '../../**/.env*'],
@@ -39,8 +39,8 @@ const config: NextConfig = {
   poweredByHeader: false,
   webpack(config, { nextRuntime }) {
     if (onVercel && nextRuntime === 'nodejs') {
-      // Load the tsc output with Node, preserving Nest decorators and ESM interop.
-      const entry = '@clinicos/api/dist/apps/api/src/app.js';
+      // Keep the precompiled Nest server intact when Next builds the API route.
+      const entry = '@clinicos/api/dist/vercel.cjs';
       config.externals.unshift({ [entry]: 'commonjs ' + entry });
     }
     return config;
@@ -53,6 +53,25 @@ const config: NextConfig = {
         destination: `${process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000'}/api/:path*`,
       },
     ];
+  },
+  async redirects() {
+    if (!onVercel) return [];
+    // The login session and CSRF checks use one origin. Vercel's Visit button
+    // can open a deployment or branch alias. Move the browser before sign-in,
+    // never redirect API requests containing credentials.
+    const origin = hostedOrigin();
+    const aliases = new Set([process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL]);
+    const routes = ['/', '/login/:path*', '/join', '/welcome'];
+    return [...aliases].flatMap((host) => {
+      if (!host || host === new URL(origin).hostname || !/^[a-z0-9-]+\.vercel\.app$/i.test(host))
+        return [];
+      return routes.map((source) => ({
+        source,
+        has: [{ type: 'host' as const, value: host }],
+        destination: origin + source,
+        permanent: false,
+      }));
+    });
   },
   async headers() {
     return [
