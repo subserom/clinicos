@@ -11,6 +11,22 @@ Browser customers need no installed software. Prepare Node 24 and managed Postgr
 7. Check `/api/health` through the gateway, then register/sign in with synthetic data and test branch/tenant denials in a staging environment. Configure body/cookie-redacted logging and incident monitoring.
 8. Before multiple API replicas: replace in-process rate limiting with a shared store. Add recovery, verification, MFA and all SECURITY.md gates before admitting real clinical data. Run restore, isolation, accessibility and load tests.
 
+## تجربة OS على Vercel وNeon
+
+هذا المسار لتجربة شخصية غير تجارية ببيانات اصطناعية. اختر **Hobby** في Vercel و**Free** في Neon وراجع حدود الخطتين قبل التفعيل. قد يطلب المزوّد تحققاً إضافياً. يستخدم الموقع عنوان HTTPS من Vercel، ويعمل بعد إغلاق جهازك ضمن حدود الاستضافة.
+
+1. سجّل الدخول إلى [Neon](https://console.neon.tech/) وأنشئ مشروعاً جديداً مخصّصاً للتجربة. اختر PostgreSQL 17 إن توفّر. اترك اسم القاعدة الافتراضي `neondb`. اضغط **Connect** وانسخ **Connection string** كاملاً إلى إعدادات الاستضافة في الخطوة الثالثة. احتفظ بالرابط سرّاً.
+2. افتح [Vercel](https://vercel.com/new) وسجّل الدخول بحساب GitHub صاحب المستودع. اختر **Import** للمستودع `subserom/clinicos`. تأكد من أن فرع الإنتاج هو `main` واختر **Root Directory** بقيمة `apps/web` و**Next.js** وNode.js 24.x. اترك خيار تضمين ملفات المشروع خارج المجلد الجذري مفعّلاً، وكذلك متغيرات النظام التلقائية. يحتوي `apps/web/vercel.json` على أوامر التثبيت والبناء.
+3. أضف متغيرات **Production** في إعدادات Vercel. ضع رابط الاتصال في `DATABASE_URL` وكلمة مرور عشوائية فريدة من **12 محرفاً بالضبط** في `DEMO_ADMIN_PASSWORD`. لا تضع هذه القيم في GitHub أو المحادثة أو متغيرات `NEXT_PUBLIC_`.
+4. اضغط **Deploy**. إذا ظهر فرع قديم أثناء الاستيراد، عيّن فرع الإنتاج إلى `main` في **Settings → Environments → Production** قبل إضافة الأسرار، ثم أنشئ نشراً من `main`. إذا اخترت فرعاً افتراضياً جديداً في GitHub فهذا يؤثر أيضاً في طلبات الدمج الجديدة.
+5. عند ظهور **Ready** افتح نطاق الإنتاج الثابت من **Domains**. يعيد المسار `/api/health` حالة `ok`. افتح `/login` وسجّل الدخول باسم `hasn` وكلمة المرور التي اخترتها. من `/owner` أنشئ حسابات التجربة للأنظمة المطلوبة. بعد التحقّق احذف `DEMO_ADMIN_PASSWORD` من الإعدادات وأعد النشر. تظل كلمة مرور الحساب محفوظة بصيغة تجزئة في القاعدة.
+
+يستخدم البناء اتصال Neon المباشر لإنشاء `os_demo` عند الحاجة. تبقى جداول التطبيق خارج `neondb`. يدعم أيضاً رابطاً مباشراً لقاعدة مخصصة مسبقاً باسم `os_demo` مع TLS. يطبّق البناء الترحيلات بعد نجاح تجميع التطبيق ويهيّئ المدير فقط عند خلو جدول المستخدمين. عند تعذر إنشاء القاعدة بسبب الصلاحيات، أنشئ `os_demo` من قسم **Databases** في Neon وانسخ رابطها من **Connect**، ثم أعد النشر.
+
+تعمل واجهات الأنظمة والخادم على نفس النطاق عبر `/api`. يستمد التطبيق عنوانه من `VERCEL_PROJECT_PRODUCTION_URL`. استخدم الرابط الثابت عند تسجيل الدخول، فقد يرفض التحقق من مصدر الطلب روابط النشر المؤقتة. يمكن ضبط `APP_ORIGIN` لنطاق HTTPS معتمد صراحةً دون شرطة أخيرة. يعيد ربط GitHub البناء عند تحديث فرع الإنتاج. تُستبعد معاينات الفروع من تهيئة القاعدة.
+
+قد يتأخر أول طلب بعد الخمول. الملفات الخاصة تحتاج تخزين S3 منفصلاً وتخضع لحدود حجم طلبات Vercel. لا تعتمد على ذاكرة الدالة لحفظ حالة مشتركة بين النسخ. قبل الاستخدام المهني راجع متطلبات الأمان والنسخ الاحتياطي وحدود الخدمة وترخيص الاستخدام التجاري.
+
 ## معاينة مجانية عبر Render وNeon
 
 يشغّل `render.yaml` بوابة OS وكل الأنظمة من فرع `main`. يستضيف Render الواجهة والـAPI في خدمة واحدة بخطة `free` ويعطيها عنوان HTTPS من نطاق `onrender.com`. يفتح Render منفذ الواجهة فقط، ويشغّل `npm start` خادم الـAPI داخليًا. تُطبّق التعديلات تلقائيًا عند رفعها إلى الفرع المحدد. قد يتأخر أول طلب بعد خمول الخدمة المجانية.

@@ -7,7 +7,7 @@ import { useMinuteClock } from './use-minute-clock';
 
 export default function WorkspaceBar() {
   const path = usePathname();
-  if (path.startsWith('/waiting')) return null;
+  if (!path || path.startsWith('/waiting')) return null;
   return <VisibleBar path={path} />;
 }
 
