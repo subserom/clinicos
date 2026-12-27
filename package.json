@@ -13,7 +13,7 @@
     "dev": "node scripts/start-dev.mjs",
     "start": "node scripts/start-production.mjs",
     "build": "npm run build -w @clinicos/api && npm run build -w @clinicos/web",
-    "typecheck": "tsc --noEmit -p apps/api && tsc --noEmit -p apps/web && tsc -p tsconfig.tools.json",
+    "typecheck": "tsc --noEmit -p apps/api && next typegen apps/web --webpack && tsc --noEmit -p apps/web && tsc -p tsconfig.tools.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:generate": "prisma generate",

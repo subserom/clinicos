@@ -279,9 +279,11 @@ describe('scoped clinical documents and immutable history', () => {
     for (const row of [modern, legacy]) {
       const path = x.base + '/attachments/' + row.id;
       const json = (await call('get', path + '?format=json', undefined, doctor).expect(200)).body;
-      expect(Buffer.from(json.downloadBase64, 'base64')).toEqual(bytes);
+      // Compare every byte without expanding a 1 MiB Buffer into a million properties.
+      expect(Buffer.from(json.downloadBase64, 'base64').equals(bytes)).toBe(true);
       const raw = await call('get', path, undefined, doctor).expect(200);
-      expect(raw.body).toEqual(bytes);
+      expect(Buffer.isBuffer(raw.body)).toBe(true);
+      expect(raw.body.equals(bytes)).toBe(true);
       for (const cookie of [secretary, other, noPermission])
         await call('get', path, undefined, cookie).expect(403);
       await call('get', y.base + '/attachments/' + row.id).expect(404);
