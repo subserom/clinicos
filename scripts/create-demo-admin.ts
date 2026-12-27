@@ -13,6 +13,29 @@ async function main() {
   )
     throw new Error('Requires development and a dedicated _demo database');
   let password = process.env.DEMO_ADMIN_PASSWORD;
+  if (process.argv.includes('--initialize-only')) {
+    // A deployment restart must never reset credentials or elevate an existing account.
+    const db = database();
+    try {
+      await db.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('clinicos-demo-admin'))`;
+        if (await tx.user.findFirst({ select: { id: true } })) return;
+        const initial = passwordSchema.length(12).parse(password);
+        await tx.user.create({
+          data: {
+            username: 'hasn',
+            name: 'المدير',
+            platformAdmin: true,
+            passwordHash: await hashPassword(initial),
+          },
+        });
+        console.log('Synthetic admin hasn initialized.');
+      });
+    } finally {
+      await db.$disconnect();
+    }
+    return;
+  }
   if (!password) {
     if (!process.stdin.isTTY)
       throw new Error('Provide DEMO_ADMIN_PASSWORD securely or run interactively');

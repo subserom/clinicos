@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: clinicos-os-demo
+    runtime: node
+    plan: free
+    branch: feat/pharmaos-workspace
+    autoDeployTrigger: commit
+    buildCommand: npm ci --include=dev && npm run db:generate && npm run build
+    startCommand: >-
+      npm run db:migrate &&
+      NODE_ENV=development npm run demo:admin -- --initialize-only &&
+      unset DEMO_ADMIN_PASSWORD &&
+      exec node scripts/start-production.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: '24'
+      - key: API_PORT
+        value: '4000'
+      - key: API_INTERNAL_URL
+        value: http://127.0.0.1:4000
+      - key: DEV_DEMO_ACCESS
+        value: 'false'
+      - key: NEXT_TELEMETRY_DISABLED
+        value: '1'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: clinicos-demo-db
+          property: connectionString
+      - key: DEMO_ADMIN_PASSWORD
+        sync: false
+
+databases:
+  - name: clinicos-demo-db
+    databaseName: os_demo
+    postgresMajorVersion: "17"
+    plan: free
+    ipAllowList: []
