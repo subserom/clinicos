@@ -3,7 +3,7 @@ services:
     name: clinicos-os
     runtime: node
     plan: free
-    branch: feat/pharmaos-workspace
+    branch: main
     autoDeployTrigger: commit
     buildCommand: npm ci --include=dev && npm run db:generate && npm run build
     startCommand: node scripts/start-production.mjs
