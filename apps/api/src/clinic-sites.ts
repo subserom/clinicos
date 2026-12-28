@@ -17,7 +17,7 @@ import {
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
-import { authenticate } from './security';
+import { type SessionRequest, authenticate } from './security';
 import { tenantAccess } from './system-access';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import {
@@ -55,7 +55,7 @@ export class ClinicSitesController {
       throw new ForbiddenException();
     return user;
   }
-  private async memberships(req: Request) {
+  private async memberships(req: SessionRequest) {
     const user = await authenticate(this.db, req),
       members = await this.db.membership.findMany({
         where: { userId: user.id, active: true, organization: { system: 'ClinicOS' } },
@@ -98,7 +98,7 @@ export class ClinicSitesController {
     }
     return data;
   }
-  @Get() async directory(@Req() req: Request): Promise<SiteDirectory> {
+  @Get() async directory(@Req() req: SessionRequest): Promise<SiteDirectory> {
     const organizations: SiteDirectory['organizations'] = [];
     for (const m of await this.memberships(req)) {
       const canManage = m.role.systemKey === 'owner';

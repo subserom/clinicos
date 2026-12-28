@@ -5,6 +5,7 @@ import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { createApp } from '../apps/api/src/app';
 import { ClinicService, createOrganization } from '../apps/api/src/service';
+import { hostedSessionGet } from '../apps/api/src/vercel';
 import { hashPassword } from '../apps/api/src/security';
 import { baghdadDay, addDays } from '../packages/config/src/clinic-time';
 let app: INestApplication, s: ClinicService;
@@ -58,6 +59,54 @@ async function account(system = 'PharmaOS') {
     cookie: 'clinicos_session=' + (await s.newSession(user.id)),
   };
 }
+it('keeps hosted reads scoped to the current session and consistent with the JSON API', async () => {
+  const pharmacy = await account(),
+    other = await account();
+  const token = pharmacy.cookie.split('=')[1];
+  const path = '/api/specialist/PharmaOS/' + pharmacy.branch;
+  const access = '/api/auth/access?system=PharmaOS';
+  const response = await call('get', 'PharmaOS/' + pharmacy.branch, pharmacy.cookie).expect(200);
+  expect(await hostedSessionGet(token, access)).toMatchObject({
+    ok: true,
+    data: { system: 'PharmaOS', ready: true },
+  });
+  expect(await hostedSessionGet(token, path)).toEqual({ ok: true, data: response.body });
+  expect(await hostedSessionGet(other.cookie.split('=')[1], path)).toEqual({
+    ok: false,
+    status: 403,
+  });
+  expect(await hostedSessionGet(token, '/api/auth/access?system=ClinicOS')).toEqual({
+    ok: false,
+    status: 403,
+  });
+  expect(await hostedSessionGet(token, '/api/auth/logout')).toEqual({ ok: false, status: 404 });
+  await s.db.organization.update({ where: { id: pharmacy.org }, data: { accessEnabled: false } });
+  for (const route of [path, access])
+    expect(await hostedSessionGet(token, route)).toEqual({ ok: false, status: 403 });
+  await s.db.session.deleteMany({ where: { userId: pharmacy.user } });
+  for (const route of [path, access, '/api/auth/me'])
+    expect(await hostedSessionGet(token, route)).toEqual({ ok: false, status: 401 });
+});
+
+it('validates the lab specialty on hosted workspace entry and data reads', async () => {
+  const lab = await account('LabOS'),
+    token = lab.cookie.split('=')[1];
+  await s.db.membership.updateMany({
+    where: { userId: lab.user },
+    data: { labScopes: ['pathology'] },
+  });
+  for (const path of [
+    '/api/auth/access?system=LabOS&',
+    '/api/specialist/LabOS/' + lab.branch + '?',
+  ]) {
+    expect(await hostedSessionGet(token, path + 'specialty=pathology')).toMatchObject({ ok: true });
+    expect(await hostedSessionGet(token, path + 'specialty=radiology')).toEqual({
+      ok: false,
+      status: 403,
+    });
+  }
+});
+
 async function product(a: Awaited<ReturnType<typeof account>>) {
   return (
     await call('post', 'PharmaOS/' + a.branch + '/products', a.cookie, {

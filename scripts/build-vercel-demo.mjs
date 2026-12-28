@@ -89,6 +89,9 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     'apps/web/.next/server/app/login/[system]/page.js',
     'apps/web/.next/server/app/owner/page.js',
     'apps/web/.next/server/app/systems/[system]/page.js',
+    ...['workspace', 'clinic', 'complex', 'vet', 'waiting'].map(
+      (page) => 'apps/web/.next/server/app/' + page + '/page.js',
+    ),
   ]) {
     assertDemoBundle(JSON.parse(readFileSync(entry + '.nft.json', 'utf8')).files);
   }

@@ -23,7 +23,7 @@ import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
 import { ClinicalService } from './clinic-service';
-import { authenticate } from './security';
+import { type SessionRequest, authenticate } from './security';
 import { tenantAccess } from './system-access';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
 import { ar } from '../../../packages/localization/src';
@@ -112,7 +112,7 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.copyCleanup);
   }
-  private async member(req: Request, org: string) {
+  private async member(req: SessionRequest, org: string) {
     parse(z.uuid(), org);
     const user = await authenticate(this.db, req);
     const m = await this.db.membership.findUnique({
@@ -505,7 +505,11 @@ export class WorkspaceToolsController implements OnModuleInit, OnModuleDestroy {
     res.json(data);
   }
   @Get('organizations/:org/waiting-display')
-  async waiting(@Req() req: Request, @Param('org') org: string, @Query('branch') branch?: string) {
+  async waiting(
+    @Req() req: SessionRequest,
+    @Param('org') org: string,
+    @Query('branch') branch?: string,
+  ) {
     const s = await this.member(req, org),
       system = s.m.organization.system;
     if (

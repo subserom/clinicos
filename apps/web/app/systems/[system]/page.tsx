@@ -3,7 +3,7 @@ import Link from 'next/link';
 import SpecialistWorkspace from '../workspace';
 import type { Identity } from '../../../../../packages/contracts/src';
 import type { SpecialistData } from '../../../../../packages/contracts/src/specialist';
-import { labWorkspaces, managementPath } from '../../components/systems/workspace-path';
+import { labWorkspaces } from '../../components/systems/workspace-path';
 import { selectedLoginPath } from '../../components/systems/login-catalog';
 import { redirect, notFound } from 'next/navigation';
 import { systems, labLabels, labSpecialties } from '../../../../../packages/contracts/src/platform';
@@ -130,9 +130,11 @@ export default async function SystemPage({
               {labLabels[key]}
             </Link>
           ))}
-        <Link className="ui-button secondary" href={managementPath()}>
-          إدارة الجهة
-        </Link>
+        {!me.workspaces.some((w) => w.system === selected) && (
+          <Link className="ui-button secondary" href={selectedLoginPath(selected, specialty, true)}>
+            تسجيل الدخول بحساب آخر
+          </Link>
+        )}
       </div>
     </main>
   );

@@ -27,7 +27,7 @@ import { VetFarmsController } from './vet-farms';
 import { VetFinanceController, VetReportsController } from './vet-finance';
 import { systemAccess } from './system-access';
 import { systemSchema, labSpecialties } from '../../../packages/contracts/src/platform';
-import { authenticate } from './security';
+import { type SessionRequest, authenticate } from './security';
 import { parse } from './service';
 import { z } from 'zod';
 import { PlatformService } from './platform-service';
@@ -112,7 +112,7 @@ export class ApiController {
     });
   }
   @Get('auth/access') async access(
-    @Req() req: Request,
+    @Req() req: SessionRequest,
     @Query('system') system: unknown,
     @Query('specialty') specialty: unknown,
   ) {

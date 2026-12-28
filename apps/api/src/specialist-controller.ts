@@ -25,7 +25,7 @@ import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
-import { authenticate, digest } from './security';
+import { type SessionRequest, authenticate, digest } from './security';
 import { tenantAccess } from './system-access';
 import { labSpecialties } from '../../../packages/contracts/src/platform';
 import { baghdadDay } from '../../../packages/config/src/clinic-time';
@@ -55,7 +55,12 @@ export class SpecialistController {
   get db() {
     return this.foundation.db;
   }
-  async scope(req: Request, systemValue: unknown, branchValue: unknown, specialtyValue: unknown) {
+  async scope(
+    req: SessionRequest,
+    systemValue: unknown,
+    branchValue: unknown,
+    specialtyValue: unknown,
+  ) {
     const system = parse(systemSchema, systemValue),
       branchId = parse(z.uuid(), branchValue);
     const specialty =
@@ -140,7 +145,7 @@ export class SpecialistController {
     );
   }
   @Get(':system/:branch') async data(
-    @Req() req: Request,
+    @Req() req: SessionRequest,
     @Param('system') system: string,
     @Param('branch') branch: string,
     @Query('specialty') specialty?: string,

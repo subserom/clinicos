@@ -29,7 +29,7 @@ import {
   type VetTemplateSettings,
 } from '../../../packages/contracts/src/vet-visit-templates';
 import { subscriptionState } from '../../../packages/contracts/src/platform';
-import { authenticate, authorize } from './security';
+import { type SessionRequest, authenticate, authorize } from './security';
 import { audit, ClinicService, parse } from './service';
 import { effectivePeriods, tenantAccess } from './system-access';
 
@@ -74,7 +74,7 @@ export class VetController {
     return this.foundation.db;
   }
 
-  private async scope(req: Request, org: string, branch: string, write = false) {
+  private async scope(req: SessionRequest, org: string, branch: string, write = false) {
     parse(z.uuid(), branch);
     const actor = await authorize(this.db, req, org, 'workspace.view', branch);
     if (
@@ -87,7 +87,7 @@ export class VetController {
     return actor;
   }
 
-  @Get('clinics') async clinics(@Req() req: Request): Promise<VetClinicOption[]> {
+  @Get('clinics') async clinics(@Req() req: SessionRequest): Promise<VetClinicOption[]> {
     const user = await authenticate(this.db, req);
     if (user.platformAdmin) throw new ForbiddenException();
     const memberships = await this.db.membership.findMany({
@@ -136,7 +136,7 @@ export class VetController {
   }
 
   @Get(':org/branches/:branch') async get(
-    @Req() req: Request,
+    @Req() req: SessionRequest,
     @Param('org') org: string,
     @Param('branch') branchId: string,
   ): Promise<VetClinic> {

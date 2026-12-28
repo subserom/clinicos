@@ -79,3 +79,24 @@ test('LabOS only offers allowed specialties and opens a single one directly', as
     await db.$disconnect();
   }
 });
+
+test('a pharmacy session can resume or reach another system’s login without granting access', async ({
+  page,
+  baseURL,
+}) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  await page.goto('/login');
+  await expect(page).toHaveURL(baseURL + '/systems/PharmaOS');
+  await expect(page.locator('.special-shell[data-system="PharmaOS"]')).toBeVisible();
+  await page.goto('/systems/ClinicOS');
+  await expect(page.getByRole('heading', { name: 'الاختيار غير متاح لحسابك' })).toBeVisible();
+  await page.getByRole('link', { name: 'تسجيل الدخول بحساب آخر' }).click();
+  await expect(page).toHaveURL(baseURL + '/login/clinicos');
+  await expect(page.locator('input[name=username]')).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('link', { name: 'اختيار نظام VetOS', exact: true }).click();
+  await expect(page.locator('input[name=username]')).toBeVisible();
+  await page.goto('/login/pharmaos');
+  await expect(page).toHaveURL(baseURL + '/systems/PharmaOS');
+});

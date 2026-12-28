@@ -8,11 +8,13 @@ export default async function LoginContent({
   specialty,
   canonical = false,
   invitation = false,
+  resume = false,
 }: {
   system: (typeof systems)[number];
   specialty?: (typeof labSpecialties)[number];
   canonical?: boolean;
   invitation?: boolean;
+  resume?: boolean;
 }) {
   const me = await identity();
   if (me?.user.mustChangePassword)
@@ -23,9 +25,9 @@ export default async function LoginContent({
     );
   if (me?.user.platformAdmin) redirect('/owner');
   if (invitation) return <Gateway key={system} system={system} canonical={canonical} invitation />;
-  if (me && system === 'LabOS' && !specialty && !me.workspaces.some((w) => w.system === system))
-    return <Gateway key={system} system={system} canonical={canonical} />;
-  if (me)
+  if (me && resume) redirect('/workspace');
+  // An existing session for a different product must not skip this product's login.
+  if (me?.workspaces.some((w) => w.system === system))
     redirect(
       system === 'VetOS'
         ? '/vet'

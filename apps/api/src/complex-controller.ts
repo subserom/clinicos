@@ -19,7 +19,7 @@ import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ClinicService, parse, audit } from './service';
-import { authenticate, hashPassword } from './security';
+import { type SessionRequest, authenticate, hashPassword } from './security';
 import { tenantAccess } from './system-access';
 import { baghdadDay, dayStart, addDays } from '../../../packages/config/src/clinic-time';
 import * as c from '../../../packages/contracts/src/complex';
@@ -29,7 +29,7 @@ export class ComplexController {
   get db() {
     return this.foundation.db;
   }
-  async scope(req: Request, org: string, permission = 'workspace.view') {
+  async scope(req: SessionRequest, org: string, permission = 'workspace.view') {
     parse(z.uuid(), org);
     const user = await authenticate(this.db, req);
     const member = await this.db.membership.findUnique({
@@ -112,7 +112,7 @@ export class ComplexController {
     return d;
   }
   @Get() async data(
-    @Req() req: Request,
+    @Req() req: SessionRequest,
     @Param('org') org: string,
     @Query('day') requestedDay?: string,
   ) {
