@@ -245,7 +245,7 @@ export class ClinicService {
     if (typeof raw === 'string')
       await this.db.session.deleteMany({ where: { tokenHash: digest(raw) } });
   }
-  async me(req: Request): Promise<contract.Identity> {
+  async me(req: Pick<Request, 'cookies' | 'path' | 'url'>): Promise<contract.Identity> {
     const user = await authenticate(this.db, req);
     const memberships = await this.db.membership.findMany({
       where: { userId: user.id, active: true },

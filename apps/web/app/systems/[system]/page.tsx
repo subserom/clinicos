@@ -4,10 +4,9 @@ import SpecialistWorkspace from '../workspace';
 import type { Identity } from '../../../../../packages/contracts/src';
 import type { SpecialistData } from '../../../../../packages/contracts/src/specialist';
 import { selectedLoginPath } from '../../components/systems/login-catalog';
-import { cookies } from 'next/headers';
 import { redirect, notFound } from 'next/navigation';
 import { systems, labLabels, labSpecialties } from '../../../../../packages/contracts/src/platform';
-import { identity } from '../../components/ui/server-identity';
+import { sessionGet, identity } from '../../components/ui/server-identity';
 import { SystemIcon } from '../../components/ui/system-icon';
 export default async function SystemPage({
   params,
@@ -37,37 +36,37 @@ export default async function SystemPage({
   const me: Identity | null = await identity();
   if (!me || me.user.mustChangePassword) redirect(selectedLoginPath(selected, specialty));
   if (me.user.platformAdmin) redirect('/owner');
-  const raw = (await cookies()).get('clinicos_session')!.value;
-  const res = await fetch(
-    (process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') +
-      '/api/auth/access?system=' +
+  const access = await sessionGet<{ ready: boolean; system: string }>(
+    '/api/auth/access?system=' +
       encodeURIComponent(system) +
       (specialty ? '&specialty=' + encodeURIComponent(specialty) : ''),
-    { headers: { Cookie: 'clinicos_session=' + raw }, cache: 'no-store' },
   );
-  if (res.ok && system === 'ClinicOS+') redirect('/complex');
-  if (res.ok && system === 'ClinicOS') redirect('/clinic?system=' + encodeURIComponent(system));
-  if (res.ok && (system === 'PharmaOS' || system === 'LabOS')) {
+  const allowed = access.ok && access.data.ready === true && access.data.system === system;
+  if (!access.ok && access.status >= 500)
+    return (
+      <main className="ui-card">
+        <h1>تعذّر التحقق من صلاحية الدخول</h1>
+        <p>حاول مجدداً بعد قليل.</p>
+        <Link href="/">العودة لاختيار النظام</Link>
+      </main>
+    );
+  if (allowed && system === 'ClinicOS+') redirect('/complex');
+  if (allowed && system === 'ClinicOS') redirect('/clinic?system=' + encodeURIComponent(system));
+  if (allowed && (system === 'PharmaOS' || system === 'LabOS')) {
     const workspaces = me.workspaces.filter((w) => w.system === system);
     const branch =
       workspaces.flatMap((w) => w.branches).find((b) => b.id === query.branch) ||
       (!query.branch ? workspaces.flatMap((w) => w.branches)[0] : undefined);
     if (branch) {
-      const response = await fetch(
-        (process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') +
-          '/api/specialist/' +
+      const response = await sessionGet<SpecialistData>(
+        '/api/specialist/' +
           system +
           '/' +
           branch.id +
           (specialty ? '?specialty=' + encodeURIComponent(specialty) : ''),
-        {
-          headers: { Cookie: 'clinicos_session=' + raw },
-          cache: 'no-store',
-          signal: AbortSignal.timeout(10000),
-        },
-      ).catch(() => null);
-      if (response?.ok) {
-        const initial: SpecialistData = await response.json();
+      );
+      if (response.ok) {
+        const initial = response.data;
         return (
           <>
             <WorkspaceIntro system={system} />
@@ -82,7 +81,7 @@ export default async function SystemPage({
           </>
         );
       }
-      if (!response || response.status >= 500)
+      if (response.status >= 500)
         return (
           <main className="ui-card">
             <h1>تعذّر تحميل مساحة العمل</h1>
@@ -102,7 +101,7 @@ export default async function SystemPage({
       <p>
         {system === 'LabOS' && !specialty
           ? 'اختر اختصاصًا للمتابعة. يتأكد النظام من صلاحية حسابك للاختصاص المختار.'
-          : res.ok
+          : allowed
             ? 'الموقع المختار غير مصرح به لحسابك أو لا توجد مواقع متاحة. راجع مسؤول الحساب.'
             : 'الجهة أو الاختصاص غير مفعّل لحسابك، أو الوصول موقوف، أو الاشتراك غير سارٍ. يمكنك تغيير اختيارك أو التواصل مع المسؤول.'}
       </p>

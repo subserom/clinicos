@@ -1,7 +1,6 @@
 import type { Identity } from '../../../../packages/contracts/src';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { identity } from '../components/ui/server-identity';
+import { sessionGet, identity } from '../components/ui/server-identity';
 import WaitingDisplay from './screen';
 export const metadata = { title: 'شاشة الانتظار', robots: { index: false, follow: false } };
 export default async function Page({
@@ -28,12 +27,8 @@ export default async function Page({
     w.id +
     '/waiting-display' +
     (q.branch ? '?branch=' + encodeURIComponent(q.branch) : '');
-  const r = await fetch((process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') + url, {
-    headers: { Cookie: 'clinicos_session=' + (await cookies()).get('clinicos_session')!.value },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(10000),
-  }).catch(() => null);
-  if (!r?.ok)
+  const r = await sessionGet<React.ComponentProps<typeof WaitingDisplay>['initial']>(url);
+  if (!r.ok)
     return (
       <main className="ui-card">
         <h1>تعذّر فتح شاشة الانتظار</h1>
@@ -42,7 +37,7 @@ export default async function Page({
     );
   return (
     <WaitingDisplay
-      initial={await r.json()}
+      initial={r.data}
       endpoint={url}
       back={
         w.system === 'ClinicOS+'

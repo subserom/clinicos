@@ -1,7 +1,6 @@
 import { WorkspaceIntro } from '../login/system-intro';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { identity as getIdentity } from '../components/ui/server-identity';
+import { sessionGet, identity as getIdentity } from '../components/ui/server-identity';
 import type { Identity } from '../../../../packages/contracts/src';
 import type { ComplexData } from '../../../../packages/contracts/src/complex';
 import ComplexWorkspace from './workspace';
@@ -23,16 +22,8 @@ export default async function Page({
         <a href="/">العودة لاختيار النظام</a>
       </main>
     );
-  const raw = (await cookies()).get('clinicos_session')!.value;
-  const response = await fetch(
-    (process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') + '/api/complex/' + workspace.id,
-    {
-      headers: { Cookie: 'clinicos_session=' + raw },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
-    },
-  ).catch(() => null);
-  if (!response?.ok)
+  const response = await sessionGet<ComplexData>('/api/complex/' + workspace.id);
+  if (!response.ok)
     return (
       <main className="ui-card">
         <h1>تعذّر تحميل المجمع</h1>
@@ -40,7 +31,7 @@ export default async function Page({
         <a href="/">العودة لاختيار النظام</a>
       </main>
     );
-  const initial: ComplexData = await response.json();
+  const initial: ComplexData = response.data;
   const rules: Record<string, string> = {
     reception: 'queue.manage',
     team: 'staff.manage',

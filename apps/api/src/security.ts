@@ -21,7 +21,10 @@ export async function verifyPassword(password: string, stored: string) {
   const expected = Buffer.from(hex, 'hex');
   return expected.length === actual.length && timingSafeEqual(actual, expected);
 }
-export async function authenticate(db: PrismaClient, req: Request) {
+export async function authenticate(
+  db: PrismaClient,
+  req: Pick<Request, 'cookies' | 'path' | 'url'>,
+) {
   const raw: unknown = req.cookies?.clinicos_session;
   if (typeof raw !== 'string' || !/^[a-f0-9]{64}$/.test(raw)) throw new UnauthorizedException();
   const session = await db.session.findUnique({

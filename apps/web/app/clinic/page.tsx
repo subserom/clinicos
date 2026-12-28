@@ -1,5 +1,4 @@
 import { WorkspaceIntro } from '../login/system-intro';
-import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import type { Identity } from '../../../../packages/contracts/src';
 import {
@@ -11,7 +10,7 @@ import ClinicSelector from './sites';
 import ClinicPortfolio from './portfolio';
 import { daySchema } from '../../../../packages/contracts/src/clinic';
 import { z } from 'zod';
-import { identity as getIdentity } from '../components/ui/server-identity';
+import { sessionGet, identity as getIdentity } from '../components/ui/server-identity';
 export default async function ClinicPage({
   searchParams,
 }: {
@@ -40,23 +39,15 @@ export default async function ClinicPage({
       </main>
     );
   if (system === 'ClinicOS+') redirect('/complex');
-  const raw = (await cookies()).get('clinicos_session')!.value;
-  const result = await fetch(
-    (process.env.API_INTERNAL_URL || 'http://127.0.0.1:4000') + '/api/clinic-sites',
-    {
-      headers: { Cookie: 'clinicos_session=' + raw },
-      cache: 'no-store',
-      signal: AbortSignal.timeout(10000),
-    },
-  ).catch(() => null);
-  if (!result?.ok)
+  const result = await sessionGet<SiteDirectory>('/api/clinic-sites');
+  if (!result.ok)
     return (
       <main className="ui-card">
         <h1>تعذّر تحميل العيادات</h1>
         <p>حاول مجدداً أو تواصل مع مالك العيادة.</p>
       </main>
     );
-  const directory: SiteDirectory = await result.json();
+  const directory: SiteDirectory = result.data;
   const accessibleOrganizations = directory.organizations.filter((org) => org.sites.length > 0);
   const [onlyOrganization] = accessibleOrganizations;
   const singleReceptionClinic =

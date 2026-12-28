@@ -42,7 +42,7 @@ async function bundleApi() {
   // so the function never needs to require() an ES module at runtime.
   const dependencies = (file) => Object.keys(JSON.parse(readFileSync(file, 'utf8')).dependencies);
   await build({
-    entryPoints: ['apps/api/dist/apps/api/src/app.js'],
+    entryPoints: ['apps/api/dist/apps/api/src/vercel.js'],
     outfile: 'apps/api/dist/vercel.cjs',
     bundle: true,
     platform: 'node',
@@ -84,7 +84,14 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
   await bundleApi();
   run(['build', '-w', '@clinicos/web']);
   const route = 'apps/web/.next/server/pages/api/[...path].js';
-  assertDemoBundle(JSON.parse(readFileSync(route + '.nft.json', 'utf8')).files);
+  for (const entry of [
+    route,
+    'apps/web/.next/server/app/login/[system]/page.js',
+    'apps/web/.next/server/app/owner/page.js',
+    'apps/web/.next/server/app/systems/[system]/page.js',
+  ]) {
+    assertDemoBundle(JSON.parse(readFileSync(entry + '.nft.json', 'utf8')).files);
+  }
   // Check the actual Next entry with the same restriction as the hosted runtime.
   // Loading the module does not start Nest or touch the database.
   execFileSync(process.execPath, ['--no-experimental-require-module', resolve(route)], {

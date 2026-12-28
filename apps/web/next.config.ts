@@ -22,14 +22,18 @@ const codespacesOrigin =
       ).resolveAppOrigin()
     : undefined;
 const config: NextConfig = {
+  env: {
+    OS_HOSTED_SESSION: onVercel ? '1' : '0',
+    ...(onVercel ? { API_INTERNAL_URL: hostedOrigin() } : {}),
+  },
   ...(codespacesOrigin ? { allowedDevOrigins: [new URL(codespacesOrigin).hostname] } : {}),
   ...(onVercel
     ? {
-        env: { API_INTERNAL_URL: hostedOrigin() },
         pageExtensions: ['tsx', 'ts', 'jsx', 'js', 'mjs'],
         outputFileTracingRoot: resolve(__dirname, '../..'),
         outputFileTracingIncludes: {
-          '/api/*': ['../api/dist/vercel.cjs', '../../node_modules/.prisma/client/**'],
+          '/*': ['../../node_modules/.prisma/client/**'],
+          '/api/*': ['../api/dist/vercel.cjs'],
         },
         outputFileTracingExcludes: {
           '/*': ['../../**/.data/**', '../../**/.env*'],
