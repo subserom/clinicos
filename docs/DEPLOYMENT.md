@@ -11,6 +11,12 @@ Browser customers need no installed software. Prepare Node 24 and managed Postgr
 7. Check `/api/health` through the gateway, then register/sign in with synthetic data and test branch/tenant denials in a staging environment. Configure body/cookie-redacted logging and incident monitoring.
 8. Before multiple API replicas: replace in-process rate limiting with a shared store. Add recovery, verification, MFA and all SECURITY.md gates before admitting real clinical data. Run restore, isolation, accessibility and load tests.
 
+## فصل التطوير عن الموقع العام
+
+- نطوّر ونختبر في GitHub Codespaces على فرع `development` ونستخدم قاعدة بيانات تطوير منفصلة. يبقى منفذ الويب خاصاً. راجع [تشغيل Codespaces](CODESPACES_ORIGIN.md).
+- يتابع موقع Vercel العام فرع `main`. يتجاهل ملف `apps/web/vercel.json` بناء معاينات الفروع. ننقل التعديل إلى `main` بعد اختباره واعتماد نشره، ثم نتحقق من حالة النشر.
+- رابط `/workspace` يفتح النظام المرتبط بالحساب، أو يعرض اختيار النظام للحسابات المتعددة. إدارة المؤسسة متاحة من الإعدادات للمخوّلين عبر `/workspace?manage=1`. يبقى اختيار اختصاص المختبر خاضعاً لصلاحيات الحساب.
+
 ## تجربة OS على Vercel وNeon
 
 هذا المسار لتجربة شخصية غير تجارية ببيانات اصطناعية. اختر **Hobby** في Vercel و**Free** في Neon وراجع حدود الخطتين قبل التفعيل. قد يطلب المزوّد تحققاً إضافياً. يستخدم الموقع عنوان HTTPS من Vercel، ويعمل بعد إغلاق جهازك ضمن حدود الاستضافة.

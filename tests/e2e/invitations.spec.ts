@@ -15,7 +15,7 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
     organizationName: 'مؤسسة الدعوات',
     branchName: 'فرع الاستقبال',
   });
-  await page.goto('/workspace');
+  await page.goto('/workspace?manage=1');
   await expect(page.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
   await page.getByRole('button', { name: 'دعوة زميل', exact: true }).click();
   await page.getByLabel('اسم المستخدم').fill(staffEmail);
@@ -35,7 +35,9 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
     await colleague.getByLabel('كلمة المرور', { exact: true }).fill('testpass');
     await colleague.getByLabel('رمز الدعوة', { exact: true }).fill(raw);
     await colleague.getByRole('button', { name: 'الانضمام بدعوة', exact: true }).last().click();
-    await expect(colleague.getByRole('heading', { name: /أهلاً بعودتك/ })).toBeVisible();
+    await expect(colleague).toHaveURL(baseURL + '/systems/PharmaOS');
+    await expect(colleague.locator('.special-shell')).toBeVisible();
+    await expect(colleague.getByRole('button', { name: 'البيع', exact: true })).toHaveCount(0);
     await expect(
       colleague.getByRole('button', { name: 'إعدادات المؤسسة', exact: true }),
     ).toHaveCount(0);
@@ -58,6 +60,10 @@ test('owner invites branch-scoped colleague and can suspend workspace access', a
       .click();
     await expect(page.getByRole('row').filter({ hasText: staffEmail })).toContainText('موقوف');
     await colleague.reload();
+    await expect(
+      colleague.getByRole('heading', { name: 'الاختيار غير متاح لحسابك' }),
+    ).toBeVisible();
+    await colleague.goto(baseURL! + '/join');
     await expect(colleague.getByRole('heading', { name: 'قبول الدعوة' })).toBeVisible();
   } finally {
     await context.close();

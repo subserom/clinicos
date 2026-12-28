@@ -1,19 +1,20 @@
 import { redirect } from 'next/navigation';
 import { identity } from '../components/ui/server-identity';
+import { workspaceDestination } from '../components/systems/workspace-path';
 import Application from '../components/application';
-export default async function WorkspacePage() {
+
+export default async function WorkspacePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ manage?: string; org?: string }>;
+}) {
   const me = await identity();
-  if (!me || me.user.mustChangePassword) redirect('/login');
-  if (me.user.platformAdmin) redirect('/owner');
-  if (
-    me.workspaces.some((w: { system?: string }) => w.system === 'ClinicOS') &&
-    !me.workspaces.some((w: { system?: string }) => w.system === 'ClinicOS+')
-  )
-    redirect('/clinic');
-  if (
-    me.workspaces.length &&
-    me.workspaces.every((w: { system?: string }) => w.system === 'ClinicOS+')
-  )
-    redirect('/complex');
-  return <Application />;
+  if (!me) redirect('/login');
+  const query = await searchParams;
+  const manage = query.manage === '1';
+  const destination = workspaceDestination(me, manage);
+  if (destination) redirect(destination);
+  return (
+    <Application manage={manage} initialOrg={me.workspaces.find((w) => w.id === query.org)?.id} />
+  );
 }

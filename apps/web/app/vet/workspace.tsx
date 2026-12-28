@@ -28,6 +28,7 @@ import type {
 } from '../../../../packages/contracts/src/vet';
 import { vetText, type VetLanguage } from '../../../../packages/localization/src/vet';
 import WorkspaceHeading from '../components/ui/workspace-heading';
+import { managementPath } from '../components/systems/workspace-path';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import { SystemIcon } from '../components/ui/system-icon';
 import { VetClinicFields, vetApi, vetError } from './clinic-fields';
@@ -299,6 +300,11 @@ export default function VetWorkspace({
               }}
               teamLink={canStaff ? clinicLink(selected, 'team') : undefined}
             />
+            {canStaff && (
+              <Link className="ui-button secondary" href={managementPath(selected.organizationId)}>
+                {language === 'ar' ? 'إدارة المؤسسة' : 'Organization management'}
+              </Link>
+            )}
             {canAdd && <BranchPanel organization={selected.organizationId} language={language} />}
             <VetTemplateSettingsPanel
               key={selected.branchId}

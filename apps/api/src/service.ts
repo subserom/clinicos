@@ -269,6 +269,13 @@ export class ClinicService {
         id: m.organizationId,
         name: m.organization.name,
         system: m.organization.system,
+        ...(m.organization.system === 'LabOS'
+          ? {
+              labSpecialties: labSpecialties.filter(
+                (key) => m.labScopes.includes(key) && m.organization.labSpecialties.includes(key),
+              ),
+            }
+          : {}),
         clinicMode: m.organization.clinicMode as 'comprehensive' | 'separate' | null,
         roleKey: m.role.systemKey,
         timezone: m.organization.timezone,

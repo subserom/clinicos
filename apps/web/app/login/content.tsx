@@ -23,7 +23,7 @@ export default async function LoginContent({
     );
   if (me?.user.platformAdmin) redirect('/owner');
   if (invitation) return <Gateway key={system} system={system} canonical={canonical} invitation />;
-  if (me && system === 'LabOS' && !specialty)
+  if (me && system === 'LabOS' && !specialty && !me.workspaces.some((w) => w.system === system))
     return <Gateway key={system} system={system} canonical={canonical} />;
   if (me)
     redirect(

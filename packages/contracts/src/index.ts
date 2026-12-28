@@ -134,6 +134,7 @@ export const settingsSchema = z.strictObject({
 export const pageSchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1) });
 export type BranchView = { id: string; name: string; address: string };
 export type Workspace = {
+  labSpecialties?: string[];
   system?: string;
   clinicMode?: 'comprehensive' | 'separate' | null;
   roleKey?: string | null;

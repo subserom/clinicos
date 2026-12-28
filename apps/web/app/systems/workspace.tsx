@@ -1,4 +1,5 @@
 'use client';
+import { managementPath } from '../components/systems/workspace-path';
 import WorkspaceSidebar from '../components/ui/workspace-sidebar';
 import WorkspaceHeading from '../components/ui/workspace-heading';
 import DataExport from '../components/ui/data-export';
@@ -196,7 +197,11 @@ export default function SpecialistWorkspace({
     return () => window.removeEventListener('popstate', pop);
   }, []);
   const branches = identity.workspaces
-    .filter((w) => w.system === system)
+    .filter(
+      (w) =>
+        w.system === system &&
+        (system !== 'LabOS' || !specialty || w.labSpecialties?.includes(specialty)),
+    )
     .flatMap((w) => w.branches.map((b) => ({ ...b, organizationName: w.name })));
   const branchPicker = (
     <label className="special-branch">
@@ -661,11 +666,16 @@ function WorkspaceSettings({
                     </div>
                   </>
                 )}
-                {!pharmacy && can('staff.manage') && (
-                  <a className="ui-button secondary" href="/workspace">
-                    إدارة الفريق والدعوات
-                  </a>
-                )}
+                {workspace?.system === system &&
+                  workspace.organizationWide &&
+                  (can('staff.manage') ||
+                    can('branches.manage') ||
+                    can('roles.manage') ||
+                    can('audit.view')) && (
+                    <a className="ui-button secondary" href={managementPath(workspace.id)}>
+                      {pharmacy ? 'إدارة المؤسسة' : 'إدارة الفريق والدعوات'}
+                    </a>
+                  )}
                 {system === 'LabOS' && (
                   <p className="special-notice">
                     تخصيص اختصاصات أعضاء المختبر يتم من لوحة مالك المنصّة. اعتماد التقارير صلاحية

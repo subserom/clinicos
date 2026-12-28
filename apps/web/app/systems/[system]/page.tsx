@@ -3,6 +3,7 @@ import Link from 'next/link';
 import SpecialistWorkspace from '../workspace';
 import type { Identity } from '../../../../../packages/contracts/src';
 import type { SpecialistData } from '../../../../../packages/contracts/src/specialist';
+import { labWorkspaces, managementPath } from '../../components/systems/workspace-path';
 import { selectedLoginPath } from '../../components/systems/login-catalog';
 import { redirect, notFound } from 'next/navigation';
 import { systems, labLabels, labSpecialties } from '../../../../../packages/contracts/src/platform';
@@ -36,13 +37,25 @@ export default async function SystemPage({
   const me: Identity | null = await identity();
   if (!me || me.user.mustChangePassword) redirect(selectedLoginPath(selected, specialty));
   if (me.user.platformAdmin) redirect('/owner');
-  const access = await sessionGet<{ ready: boolean; system: string }>(
-    '/api/auth/access?system=' +
-      encodeURIComponent(system) +
-      (specialty ? '&specialty=' + encodeURIComponent(specialty) : ''),
-  );
-  const allowed = access.ok && access.data.ready === true && access.data.system === system;
-  if (!access.ok && access.status >= 500)
+  const labs = labWorkspaces(me.workspaces, query.branch);
+  const choices = labSpecialties.filter((key) => labs.some((w) => w.labSpecialties?.includes(key)));
+  const labLink = (key: string) => {
+    const params = new URLSearchParams({ specialty: key });
+    if (query.branch) params.set('branch', query.branch);
+    if (query.view) params.set('view', query.view);
+    return '/systems/LabOS?' + params;
+  };
+  const chooseLab = system === 'LabOS' && !specialty;
+  if (chooseLab && choices.length === 1) redirect(labLink(choices[0]));
+  const access = chooseLab
+    ? null
+    : await sessionGet<{ ready: boolean; system: string }>(
+        '/api/auth/access?system=' +
+          encodeURIComponent(system) +
+          (specialty ? '&specialty=' + encodeURIComponent(specialty) : ''),
+      );
+  const allowed = access?.ok && access.data.ready === true && access.data.system === system;
+  if (access && !access.ok && access.status >= 500)
     return (
       <main className="ui-card">
         <h1>تعذّر التحقق من صلاحية الدخول</h1>
@@ -53,7 +66,10 @@ export default async function SystemPage({
   if (allowed && system === 'ClinicOS+') redirect('/complex');
   if (allowed && system === 'ClinicOS') redirect('/clinic?system=' + encodeURIComponent(system));
   if (allowed && (system === 'PharmaOS' || system === 'LabOS')) {
-    const workspaces = me.workspaces.filter((w) => w.system === system);
+    const workspaces =
+      system === 'LabOS'
+        ? labs.filter((w) => specialty && w.labSpecialties?.includes(specialty))
+        : me.workspaces.filter((w) => w.system === system);
     const branch =
       workspaces.flatMap((w) => w.branches).find((b) => b.id === query.branch) ||
       (!query.branch ? workspaces.flatMap((w) => w.branches)[0] : undefined);
@@ -95,11 +111,9 @@ export default async function SystemPage({
     <main className="ui-card" style={{ maxWidth: 650, margin: '70px auto', padding: 32 }}>
       <SystemIcon />
       <h1>{system}</h1>
-      <h2>
-        {system === 'LabOS' && !specialty ? 'اختر اختصاص المختبر' : 'الاختيار غير متاح لحسابك'}
-      </h2>
+      <h2>{chooseLab && choices.length ? 'اختر اختصاص المختبر' : 'الاختيار غير متاح لحسابك'}</h2>
       <p>
-        {system === 'LabOS' && !specialty
+        {chooseLab && choices.length
           ? 'اختر اختصاصًا للمتابعة. يتأكد النظام من صلاحية حسابك للاختصاص المختار.'
           : allowed
             ? 'الموقع المختار غير مصرح به لحسابك أو لا توجد مواقع متاحة. راجع مسؤول الحساب.'
@@ -111,16 +125,12 @@ export default async function SystemPage({
           العودة لاختيار النظام
         </Link>
         {system === 'LabOS' &&
-          Object.entries(labLabels).map(([key, name]) => (
-            <Link
-              className="ui-button secondary"
-              key={key}
-              href={'/systems/LabOS?specialty=' + key}
-            >
-              {name}
+          choices.map((key) => (
+            <Link className="ui-button secondary" key={key} href={labLink(key)}>
+              {labLabels[key]}
             </Link>
           ))}
-        <Link className="ui-button secondary" href="/workspace">
+        <Link className="ui-button secondary" href={managementPath()}>
           إدارة الجهة
         </Link>
       </div>

@@ -1,4 +1,5 @@
 'use client';
+import { systemPath, workspaceDestination } from './systems/workspace-path';
 import WorkspaceSidebar from './ui/workspace-sidebar';
 import WorkspaceHeading from './ui/workspace-heading';
 import { useCallback, useEffect, useState } from 'react';
@@ -122,7 +123,11 @@ function Panel({
 
 export default function Application({
   initialMode = 'login',
+  manage = false,
+  initialOrg = '',
 }: {
+  manage?: boolean;
+  initialOrg?: string;
   initialMode?: 'login' | 'invited';
 }) {
   const [locale, setLocale] = useState<'ar' | 'en'>('ar');
@@ -133,7 +138,7 @@ export default function Application({
   const [initial, setInitial] = useState(true);
   const [developerEnabled, setDeveloperEnabled] = useState(false);
   const [developerOrigin, setDeveloperOrigin] = useState<string | null>(null);
-  const [workspaceId, setWorkspaceId] = useState('');
+  const [workspaceId, setWorkspaceId] = useState(initialOrg);
   const [branch, setBranch] = useState('');
   const [page, setPage] = useState<Page>('overview');
   const [mobile, setMobile] = useState(false);
@@ -163,26 +168,16 @@ export default function Application({
   }, [mobile]);
   const reload = useCallback(async () => {
     const me = await api<Identity>('auth/me');
+    const destination = workspaceDestination(me, manage);
+    if (destination) {
+      window.location.replace(destination);
+      return;
+    }
     setIdentity(me);
-    if (me.user.platformAdmin) {
-      window.location.assign('/owner');
-      return;
-    }
-    if (me.workspaces.length && me.workspaces.every((w) => w.system === 'ClinicOS+')) {
-      location.assign('/complex');
-      return;
-    }
-    if (
-      me.workspaces.some((w) => w.system === 'ClinicOS') &&
-      !me.workspaces.some((w) => w.system === 'ClinicOS+')
-    ) {
-      window.location.assign('/clinic');
-      return;
-    }
     setWorkspaceId((id) =>
       me.workspaces.some((w) => w.id === id) ? id : me.workspaces[0]?.id || '',
     );
-  }, []);
+  }, [manage]);
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setMobile(false);
@@ -322,7 +317,7 @@ export default function Application({
     { key: 'roles' as Page, icon: ShieldCheck, permission: 'roles.manage' },
     { key: 'audit' as Page, icon: ClipboardList, permission: 'audit.view' },
     { key: 'settings' as Page, icon: Settings, permission: 'settings.manage' },
-    { key: 'modules' as Page, icon: Activity },
+    ...(workspace?.system === 'ClinicOS' ? [{ key: 'modules' as Page, icon: Activity }] : []),
     { key: 'invitations' as Page, icon: Users },
   ];
   const notice = (
@@ -394,6 +389,16 @@ export default function Application({
       />
     );
   const pageTitle = t(page);
+  const isClinic = workspace?.system === 'ClinicOS';
+  const systemLink =
+    workspace?.system &&
+    (workspace.roleKey === 'owner' || workspace.permissions.includes('workspace.view'))
+      ? systemPath(workspace.system, branch || workspace.branches[0]?.id)
+      : null;
+  const openLabel = isClinic
+    ? t('clinicWorkspace')
+    : (locale === 'ar' ? 'فتح ' : 'Open ') + workspace?.system;
+  const OpenIcon = isClinic ? Stethoscope : Arrow;
   const denied =
     (page === 'team' && !can('staff.manage')) ||
     (page === 'roles' && !can('roles.manage')) ||
@@ -455,15 +460,12 @@ export default function Application({
               {n.key === 'modules' && <span className="nav-dot" />}
             </button>
           ))}
-        {workspace?.permissions.some((p) =>
-          ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(p),
-        ) && (
-          <a className="nav-link" href="/clinic">
-            <Stethoscope size={19} />
-            <span className="workspace-sidebar-label">{t('clinicWorkspace')}</span>
+        {systemLink && (
+          <a className="nav-link" href={systemLink}>
+            <OpenIcon size={19} />
+            <span className="workspace-sidebar-label">{openLabel}</span>
           </a>
         )}
-
         <div className="workspace-select">
           <span className="workspace-symbol">
             <Building2 size={20} />
@@ -511,13 +513,9 @@ export default function Application({
               </h1>
             </div>
             <div className="date-branch">
-              {workspace?.permissions.some((p) =>
-                ['patients.manage', 'clinical.manage', 'queue.manage', 'finance.manage'].includes(
-                  p,
-                ),
-              ) && (
-                <a className="button primary" href="/clinic">
-                  {t('clinicWorkspace')}
+              {systemLink && (
+                <a className="button primary" href={systemLink}>
+                  {openLabel}
                 </a>
               )}
               {workspace && (
@@ -661,19 +659,21 @@ export default function Application({
                         </button>
                       ))}
                   </div>
-                  <div className="clinical-note">
-                    <span className="note-icon">
-                      <Stethoscope size={23} />
-                    </span>
-                    <div>
-                      <h3>{t('clinicalTitle')}</h3>
-                      <p>{t('clinicalDescription')}</p>
+                  {isClinic && (
+                    <div className="clinical-note">
+                      <span className="note-icon">
+                        <Stethoscope size={23} />
+                      </span>
+                      <div>
+                        <h3>{t('clinicalTitle')}</h3>
+                        <p>{t('clinicalDescription')}</p>
+                      </div>
+                      <button className="text-button" onClick={() => go('modules')}>
+                        {t('roadmap')}
+                        <Arrow size={15} />
+                      </button>
                     </div>
-                    <button className="text-button" onClick={() => go('modules')}>
-                      {t('roadmap')}
-                      <Arrow size={15} />
-                    </button>
-                  </div>
+                  )}
                 </>
               )}
               {page === 'branches' && (
@@ -1070,9 +1070,7 @@ export default function Application({
             </>
           )}
           <footer className="footer">
-            <span dir="ltr">
-              ClinicOS <span>·</span> 0.1
-            </span>
+            <span dir="ltr">{workspace?.system || 'OS'}</span>
             <span>
               <ShieldCheck size={14} />
               {t('scopeNote')}
