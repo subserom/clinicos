@@ -126,18 +126,16 @@ export default function SpecialistWorkspace({
   const unread = alerts.filter((alert) => !alert.read && !alert.archived).length;
   useEffect(() => {
     if (!canSeeAlerts) return;
-    let activeRequest = true;
+    const controller = new AbortController();
     setAlertError('');
-    void api(base + '/alerts')
+    void api(base + '/alerts', undefined, 'GET', controller.signal)
       .then((rows: PharmacyAlert[]) => {
-        if (activeRequest) setAlerts(rows);
+        if (!controller.signal.aborted) setAlerts(rows);
       })
       .catch((failure: Error) => {
-        if (activeRequest) setAlertError(failure.message);
+        if (!controller.signal.aborted) setAlertError(failure.message);
       });
-    return () => {
-      activeRequest = false;
-    };
+    return () => controller.abort();
   }, [base, canSeeAlerts, data, viewingAlerts]);
   const link = (v: string, branch = data.branch.id, scope = specialty) =>
     (routeBase || '/systems/' + system) +

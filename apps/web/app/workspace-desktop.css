@@ -1,0 +1,279 @@
+/* The sidebar becomes a drawer below this breakpoint. Keep print and touch layouts separate. */
+@media screen and (min-width: 1150px) {
+  body .unified-workspace .workspace-content {
+    --special-control-size: var(--workspace-field-height);
+    --workspace-card-padding: 18px;
+
+    > .workspace-section-heading,
+    .pharmacy-report-heading {
+      margin-block: 0 var(--space-12);
+      min-block-size: 36px;
+      align-items: center;
+    }
+    .workspace-section-heading h1 {
+      font-weight: 750;
+      overflow-wrap: anywhere;
+      line-height: 1.6;
+    }
+    :is(.ui-card, .clinic-card, .cx-panel) > h2,
+    .card-heading h2 {
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+      font-size: var(--type-body);
+    }
+    .card-heading {
+      flex-wrap: wrap;
+      row-gap: var(--space-8);
+    }
+
+    /* Let the last line share all the available space when permissions hide a metric. */
+    .pharmacy-kpis,
+    > .cx-metrics:not(.three) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-12);
+    }
+    .pharmacy-kpi {
+      flex: 1 1 calc(25% - 12px);
+      min-inline-size: 0;
+    }
+    > .cx-metrics:not(.three) > .cx-metric {
+      flex: 1 1 150px;
+      padding: var(--space-12);
+      gap: var(--space-8);
+      border-radius: var(--radius-sm);
+    }
+    :is(.pharmacy-kpi, .cx-metric) > div {
+      min-inline-size: 0;
+      overflow-wrap: anywhere;
+    }
+    > .cx-metrics .cx-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: var(--radius-sm);
+    }
+
+    :is(.special-toolbar, .cx-toolbar, .clinic-filters, .reception-filters) {
+      column-gap: var(--space-12);
+      row-gap: var(--space-8);
+    }
+    :is(.special-toolbar, .cx-toolbar, .clinic-filters):has(> :is(.field, label, select)) {
+      align-items: end;
+    }
+    :is(.special-toolbar, .clinic-filters, .reception-filters, .pharmacy-report-filters) > .field {
+      gap: var(--space-4);
+    }
+    :is(.special-search, .cx-search) {
+      border-radius: var(--radius-sm);
+      font-size: var(--type-small);
+    }
+    :is(.special-search, .cx-search) > svg {
+      flex: none;
+      color: var(--muted);
+    }
+    :is(
+        .special-toolbar,
+        .cx-toolbar,
+        .pharmacy-section-actions,
+        .pharmacy-report-filters,
+        .clinic-filters,
+        .vet-work-toolbar,
+        .vet-queue-toolbar
+      )
+      :is(.cx-button, .button, .ui-button) {
+      min-block-size: var(--workspace-field-height);
+      padding: 6px var(--space-12);
+      font-size: var(--type-small);
+      line-height: 1.5;
+    }
+    :is(
+        .special-toolbar,
+        .cx-toolbar,
+        .clinic-filters,
+        .reception-filters,
+        .special-context,
+        .pharmacy-report-filters
+      )
+      :is(select, .field > input:not([type='checkbox'], [type='radio'], [type='file'])) {
+      block-size: var(--workspace-field-height);
+      padding-block: var(--space-4);
+      font-size: var(--type-small);
+      border-radius: var(--radius-sm);
+    }
+    :is(.ui-button, .cx-button, .button) {
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-8);
+      max-inline-size: 100%;
+      overflow-wrap: anywhere;
+    }
+    :is(.ui-button, .cx-button, .button) > svg {
+      flex: none;
+    }
+    :is(.ui-button, .cx-button, .button):enabled:hover {
+      border-color: currentColor;
+    }
+    :is(.ui-button, .cx-button, .button, .icon-button):disabled {
+      cursor: not-allowed;
+    }
+
+    :is(.table-wrap, .cx-table, .special-table-wrap, .table-scroll) {
+      max-inline-size: 100%;
+      min-inline-size: 0;
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      scrollbar-width: thin;
+      scrollbar-color: var(--muted) var(--surface);
+      border-radius: var(--radius-sm);
+      font-variant-numeric: tabular-nums;
+    }
+    :is(.table-wrap, .cx-table, .special-table-wrap, .table-scroll) :is(th, td) {
+      text-align: start;
+      vertical-align: middle;
+      padding-block: 10px;
+      line-height: 1.6;
+    }
+    :is(.table-wrap, .cx-table, .special-table-wrap, .table-scroll) thead th {
+      background: var(--surface);
+      font-weight: 700;
+      color: var(--ink);
+    }
+    :is(.table-wrap, .cx-table, .special-table-wrap, .table-scroll) tbody tr:focus-within {
+      outline: 1px solid var(--focus-ring);
+      outline-offset: -1px;
+    }
+    td :is(.ui-button, .cx-button, .button) {
+      font-size: var(--type-caption);
+      padding: 6px 10px;
+      min-block-size: 34px;
+      line-height: 1.5;
+    }
+  }
+
+  /* Shared dialogs also mount through a portal directly below body. */
+  body:has(.workspace-content)
+    :is(.ui-dialog:not(.special-invoice), .clinic-dialog:not(.print-dialog)) {
+    --special-control-size: var(--workspace-field-height);
+    max-block-size: calc(100dvh - 48px);
+    overscroll-behavior: contain;
+    scroll-padding-block: 76px 20px;
+    padding: var(--space-20);
+    border-radius: var(--radius);
+    scrollbar-width: thin;
+    > :is(header, .card-heading):has(.icon-button) {
+      position: sticky;
+      inset-block-start: -20px;
+      z-index: 2;
+      background: var(--glass-solid, var(--panel));
+      margin: -20px -20px 16px;
+      padding: 12px 20px;
+      border-bottom: 1px solid var(--border);
+      gap: var(--space-12);
+    }
+    > :is(header, .card-heading) h2 {
+      margin: 0;
+      font-size: var(--workspace-heading-size);
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    .icon-button {
+      flex: none;
+    }
+    .ui-form > label:not(.check) {
+      min-inline-size: 0;
+      gap: var(--space-4);
+    }
+    :is(.ui-form label, .field)
+      > :is(
+        select:not([multiple]),
+        input:not([type='checkbox'], [type='radio'], [type='file'], [type='range'], [type='color'])
+      ) {
+      block-size: var(--workspace-field-height);
+      padding-block: var(--space-4);
+      font-size: var(--type-small);
+      border-radius: var(--radius-sm);
+      max-inline-size: 100%;
+    }
+    .ui-form > .ui-button,
+    .pharmacy-intake-modes > .ui-button,
+    .pharmacy-intake-search .ui-button {
+      align-self: end;
+      font-size: var(--type-small);
+      min-block-size: var(--workspace-field-height);
+      padding-block: 6px;
+      line-height: 1.5;
+    }
+    .ui-form > .actions.full {
+      margin: 0;
+      border-top: 1px solid var(--border);
+      padding-top: var(--space-16);
+      gap: var(--space-8);
+    }
+    .ui-form > .actions.full > .ui-button {
+      min-block-size: var(--workspace-field-height);
+      padding-block: 6px;
+      font-size: var(--type-small);
+    }
+  }
+
+  :is(.workspace-content, .workbench-dialog) {
+    :is(.notice, .ui-error, .ui-success, p.special-notice, .cx-alert) {
+      padding: 10px 14px;
+      margin-block: var(--space-12);
+      font-size: var(--type-small);
+      line-height: 1.65;
+      border-radius: var(--radius-sm);
+      overflow-wrap: anywhere;
+      border-inline-start: 3px solid var(--control-border);
+    }
+    :is(.notice.error, .ui-error) {
+      background: var(--danger-bg);
+      color: var(--danger);
+      border-inline-start-color: currentColor;
+    }
+    :is(.notice.success, .ui-success) {
+      background: var(--success-bg);
+      color: var(--success);
+      border-inline-start-color: currentColor;
+    }
+    :is(.notice.warning, .special-notice[role='alert']) {
+      background: var(--warning-bg);
+      color: var(--warning);
+      border-inline-start-color: currentColor;
+    }
+    :is(.ui-button, .cx-button, .button, .icon-button):focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  /* Keep the glass gradient, but avoid a separate backdrop blur pass per scrolling card. */
+  html[data-theme^='glass']
+    body
+    .workspace-content
+    :is(.ui-card, .clinic-card, .cx-panel, .cx-metric, .stat-card) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      0 4px 14px -8px var(--overlay),
+      inset 0 1px var(--glass-edge);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    :is(.workspace-content, .workbench-dialog)
+      :is(.notice, .ui-error, .ui-success, .special-notice)[role] {
+      transition: opacity 150ms ease-out;
+      @starting-style {
+        opacity: 0;
+      }
+    }
+    .workspace-content :is(.ui-button, .cx-button, .button) {
+      transition:
+        border-color 120ms ease,
+        background-color 120ms ease,
+        transform 100ms ease;
+    }
+    .workspace-content :is(.ui-button, .cx-button, .button):enabled:active {
+      transform: translateY(1px);
+    }
+  }
+}

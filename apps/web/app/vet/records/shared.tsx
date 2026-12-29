@@ -71,20 +71,23 @@ export type Records = {
   reload: () => void;
 };
 export type Rows<T> = { rows: T[]; more: boolean };
-export const today = () =>
-  new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Baghdad',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+const dayFormat = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Asia/Baghdad',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
+export const today = () => dayFormat.format(new Date());
 export const titleOf = (a: Animal) => a.animalName || a.tagNumber || a.animalNumber;
 export const breedOf = (a: Animal, t: T) => a.customBreed || t(a.breed);
+const dateOptions = { dateStyle: 'medium', timeZone: 'Asia/Baghdad' } as const;
+const dateFormats = {
+  ar: new Intl.DateTimeFormat('ar-IQ', dateOptions),
+  en: new Intl.DateTimeFormat('en', dateOptions),
+};
 export function dateLabel(value: string, locale: string) {
-  return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-IQ' : 'en', {
-    dateStyle: 'medium',
-    timeZone: 'Asia/Baghdad',
-  }).format(new Date(value.length === 10 ? value + 'T12:00:00Z' : value));
+  const formatter = dateFormats[locale === 'ar' ? 'ar' : 'en'];
+  return formatter.format(new Date(value.length === 10 ? value + 'T12:00:00Z' : value));
 }
 export function ageLabel(a: Animal, locale: 'ar' | 'en') {
   return (

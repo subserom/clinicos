@@ -177,8 +177,15 @@ export default function PortfolioSection({
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (section !== 'sites' && section !== 'schedule') return;
-    const poll = setInterval(() => setTick((value) => value + 1), 15000);
-    return () => clearInterval(poll);
+    const refresh = () => {
+      if (!document.hidden) setTick((value) => value + 1);
+    };
+    const poll = setInterval(refresh, 15000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(poll);
+      document.removeEventListener('visibilitychange', refresh);
+    };
   }, [section]);
   const [page, setPage] = useState(1);
   const query = new URLSearchParams({ section });

@@ -25,3 +25,30 @@ test('LabOS aligns the request filters with the registration action', async ({ p
   await expect(toolbar).toBeVisible();
   await expectAlignedControls(toolbar.locator('.special-search, select, button'), 3);
 });
+
+test('Desktop stock entry keeps the scanner aligned and the close button visible', async ({
+  page,
+  baseURL,
+}) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1150, 'Desktop workspace');
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  await page.goto('/systems/PharmaOS?view=inventory');
+  await page.getByRole('button', { name: 'إضافة للمخزون' }).click();
+  const dialog = page.getByRole('dialog', { name: 'إضافة للمخزون' });
+  await expect(dialog).toBeVisible();
+  for (const width of [1150, 1366, 1920]) {
+    await page.setViewportSize({ width, height: 720 });
+    await expectAlignedControls(dialog.locator('.pharmacy-intake-search :is(input, button)'), 2);
+    await expectAlignedControls(
+      dialog.locator('.ui-form > button.ui-button, input[name="paid"]'),
+      2,
+    );
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await dialog.evaluate((el) => {
+      el.scrollTop = el.scrollHeight;
+    });
+    await expect(dialog.getByRole('button', { name: 'إغلاق', exact: true })).toBeInViewport();
+  }
+  await dialog.getByRole('button', { name: 'إغلاق', exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+});

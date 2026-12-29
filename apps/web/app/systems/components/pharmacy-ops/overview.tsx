@@ -28,6 +28,11 @@ import { api, date, Empty, money, number } from '../shared';
 import PharmacyTrend, { type PharmacyTrendRow } from './trend';
 import type { SpecialistInvoice } from '../../../../../../packages/contracts/src/specialist';
 
+const weekdayFormat = new Intl.DateTimeFormat('ar-IQ', {
+  weekday: 'short',
+  timeZone: 'Asia/Baghdad',
+});
+
 type Action = { label: string; icon: typeof ShoppingCart; run: () => void; primary?: boolean };
 type StockAction = 'expired' | 'soon' | 'low';
 const periods = {
@@ -176,10 +181,7 @@ export default function PharmacyOverview({
   const trend = new Map(data.trend.map((row) => [row.day + ':' + row.kind, row.value]));
   const weekly = Array.from({ length: 7 }, (_, i) => addDays(data.today, i - 6)).map(
     (day): PharmacyTrendRow => ({
-      label: new Date(day + 'T12:00:00Z').toLocaleDateString('ar-IQ', {
-        weekday: 'short',
-        timeZone: 'Asia/Baghdad',
-      }),
+      label: weekdayFormat.format(new Date(day + 'T12:00:00Z')),
       sales: trend.get(day + ':sale') || 0,
       purchases: 0,
       today: day === data.today,

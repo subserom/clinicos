@@ -23,7 +23,8 @@ test('PharmaOS shares the compact workspace heading and refreshes stock without 
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
     await expect(title).toHaveCSS('font-size', '18px');
-    await expect(header).toHaveCSS('margin-bottom', '4px');
+    const desktop = await page.evaluate(() => matchMedia('(min-width: 1150px)').matches);
+    await expect(header).toHaveCSS('margin-bottom', desktop ? '12px' : '4px');
     await expect(top.locator('small')).toHaveCSS('font-size', '12px');
     if (theme.startsWith('glass'))
       await expect(page.locator('.special-shell')).toHaveCSS(

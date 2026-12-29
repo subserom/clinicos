@@ -162,6 +162,7 @@ export function EntryDialog({
   return (
     <dialog
       ref={ref}
+      aria-label={title}
       className={className ? 'ui-dialog ' + className : 'ui-dialog'}
       onCancel={(e) => {
         if (busy) e.preventDefault();
@@ -180,9 +181,14 @@ export function EntryDialog({
           <X size={20} />
         </button>
       </header>
-      {notice && <p className="special-notice">{notice}</p>}
+      {notice && (
+        <p className="special-notice" role="status">
+          {notice}
+        </p>
+      )}
       <form
         className="ui-form"
+        aria-busy={busy}
         onSubmit={async (e) => {
           e.preventDefault();
           if (busyRef.current) return;
