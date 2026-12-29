@@ -601,6 +601,8 @@ body .clinic-notification-entry {
 .bar-search { display: none; }
 @media screen and (min-width: 1150px) {
   body:has(.workspace-sidebar) .global-theme {
+    min-height: 52px;
+    padding-block: 4px;
     gap: 12px;
     .appearance-toggles {
       gap: 0;
