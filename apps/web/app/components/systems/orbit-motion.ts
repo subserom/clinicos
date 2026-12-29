@@ -12,20 +12,13 @@ export function startOrbitMotion(screen: HTMLElement) {
   const nav = layer('orbit'),
     hub = layer('hub'),
     field = layer('field'),
-    sky = layer('sky'),
-    stars = layer('stars'),
-    dust = layer('stardust'),
-    pool = layer('lightpool');
-  const logo = hub.querySelector<SVGSVGElement>('.os-icon')!;
+    backdrop = layer('backdrop'),
+    dust = layer('stardust');
   const cuts = field.querySelectorAll<SVGEllipseElement>('mask ellipse');
   const bodies = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a'), (link) => ({
     link,
     caption: link.querySelector<HTMLElement>('.' + s.name)!,
-    glass: link.querySelector<HTMLElement>('.' + s.specular)!,
-    cover: link.querySelector<HTMLElement>('.' + s.cover)!,
-    icon: link.querySelector<SVGSVGElement>('.' + s.badge + ' svg')!,
-    texture: link.querySelector<HTMLElement>('.' + s.strata)!,
-    rings: link.querySelectorAll<HTMLElement>('.' + s.equator),
+    portrait: link.querySelector<HTMLElement>('.' + s.portrait)!,
     cx: 0,
     cy: 0,
   }));
@@ -62,56 +55,66 @@ export function startOrbitMotion(screen: HTMLElement) {
     return {
       width: rect.width,
       height: h,
-      unit: links[0].width,
-      tilt: mobile ? 4.2 : 9.4,
       moveX: Math.max(0, Math.min(gapX, rect.width * (mobile ? 0.019 : 0.062))),
       moveUp: Math.max(0, Math.min(gapY, h * 0.06)),
       mobile,
     };
   }
   let limits = measure();
+  let light = false;
+  let slowFrames = 0;
+  let warmup = 16;
+  // Only switch down after sustained frame loss. Stay at that level for this visit
+  // so the visual effects don't keep restarting when the frame rate recovers.
+  function sampleFrame(elapsed: number) {
+    if (light || elapsed <= 0) return;
+    slowFrames = Math.max(0, slowFrames + (elapsed > 26 ? 1 : -1));
+    if (slowFrames < 6) return;
+    light = true;
+    warmup = 0;
+    screen.dataset.effects = 'light';
+    backdrop.style.removeProperty('transform');
+    for (const body of bodies) body.portrait.style.removeProperty('transform');
+  }
   function render() {
-    const { width, height, unit, tilt, moveX, moveUp, mobile } = limits;
-    sky.style.transform = shift(x * width * 0.018, y * height * 0.017);
-    stars.style.transform = shift(x * width * 0.043, y * height * 0.037);
+    const { width, height, moveX, moveUp, mobile } = limits;
+    // Keep the full-size artwork flat and move each depth plane as one cached layer.
     dust.style.transform = shift(x * width * 0.068, y * height * 0.075);
-    pool.style.transform = shift(x * width * 0.31, y * height * 0.37);
-    const orbitShift = shift(
+    field.style.transform = shift(
       x * width * (mobile ? 0.018 : 0.034),
       y * height * (mobile ? 0.026 : 0.037),
     );
-    field.style.transform = `${orbitShift} perspective(${Math.max(width * 1.5, 980)}px) rotateX(${-y * tilt}deg) rotateY(${x * tilt}deg) rotateZ(${(x - y) * 1.25}deg)`;
     const hubShift = shift(x * moveX, y * (y < 0 ? moveUp : height * 0.057));
-    hub.style.transform = `translate(-50%,-50%) ${hubShift} perspective(760px) rotateX(${-y * tilt * 1.12}deg) rotateY(${x * tilt * 1.32}deg)`;
-    logo.style.transform = 'translateY(-24%) ' + shift(x * unit * 0.042, y * unit * 0.039);
-    const ringTilt = `translate(-50%,-50%) rotate(calc(var(--angle) + ${(x * 7.5 - y * 4).toFixed(2)}deg)) scaleY(${(1 + y * 0.19).toFixed(3)})`;
-    for (const body of bodies) {
-      const u = clip((x - body.cx * 0.72) * 1.06),
-        v = clip((y - body.cy * 0.7) * 1.06);
-      body.cover.style.transform = shift(u * unit * 0.034, v * unit * 0.033);
-      body.glass.style.transform = shift(u * unit * 0.335, v * unit * 0.29);
-      body.icon.style.transform =
-        shift(u * unit * 0.012, v * unit * 0.012) + ` rotate(${u * 5}deg)`;
-      body.texture.style.transform =
-        shift(u * unit * 0.035, v * unit * 0.035) + ' rotate(var(--angle))';
-      for (const r of body.rings) r.style.transform = ringTilt;
-    }
+    hub.style.transform = `translate(-50%,-50%) ${hubShift}`;
+    if (light) return;
+    backdrop.style.transform = shift(x * width * 0.024, y * height * 0.022);
+    // The rings, texture and icon share an axis. Never rotate the link or its label.
+    const tilt = `rotate(${(x * 5.5 - y * 3).toFixed(2)}deg)`;
+    for (const body of bodies) body.portrait.style.transform = tilt;
   }
   function tick(time: number) {
-    const dt = last ? Math.min(64, time - last) : 16.67;
-    const amount = 1 - Math.exp(-dt / 105);
-    last = time;
-    x += (targetX - x) * amount;
-    y += (targetY - y) * amount;
-    if (Math.abs(targetX - x) + Math.abs(targetY - y) < 0.00045) {
-      x = targetX;
-      y = targetY;
-      frame = last = 0;
-    } else frame = requestAnimationFrame(tick);
-    render();
+    const elapsed = last ? time - last : 0;
+    sampleFrame(elapsed);
+    if (warmup) warmup--;
+    if (x !== targetX || y !== targetY) {
+      const dt = Math.min(64, elapsed || 16.67);
+      const amount = 1 - Math.exp(-dt / 76);
+      x += (targetX - x) * amount;
+      y += (targetY - y) * amount;
+      if (Math.abs(targetX - x) + Math.abs(targetY - y) < 0.001) {
+        x = targetX;
+        y = targetY;
+      }
+      render();
+    }
+    if (warmup || x !== targetX || y !== targetY) {
+      last = time;
+      frame = requestAnimationFrame(tick);
+    } else frame = last = 0;
   }
   function move(u: number, v: number) {
     if (reduced.matches || document.hidden) return;
+    if (!frame && x === u && y === v) return;
     targetX = clip(u);
     targetY = clip(v);
     if (!frame) frame = requestAnimationFrame(tick);
@@ -157,11 +160,14 @@ export function startOrbitMotion(screen: HTMLElement) {
     limits = measure();
     render();
   });
+  // Sample idle motion briefly, then sleep until the pointer or focus changes.
+  if (!reduced.matches && !document.hidden) frame = requestAnimationFrame(tick);
   observer.observe(nav);
   bodies.forEach((body) => observer.observe(body.caption));
   return () => {
     events.abort();
     observer.disconnect();
+    delete screen.dataset.effects;
     cancelAnimationFrame(frame);
   };
 }

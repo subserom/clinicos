@@ -20,7 +20,6 @@ export function orbitPoint(degrees: number, rx = 387, ry = 363) {
 export const planets = clockwise.map((system, i) => {
   const degrees = i * 72 - 90;
   const [x, y] = orbitPoint(degrees);
-  const angle = (degrees * Math.PI) / 180;
   const { dark, light, ...details } = catalog[system];
   return {
     system,
@@ -30,9 +29,11 @@ export const planets = clockwise.map((system, i) => {
     style: {
       '--x': x / 10 + '%',
       '--y': y / 10 + '%',
+      '--dest-x': x / 10 + 'cqw',
+      '--dest-y': y / 10 + 'cqh',
       '--cd': dark,
       '--cl': light,
     } as CSSProperties,
-    ray: `M500 510 Q${((500 + x) / 2 + Math.sin(angle) * 36).toFixed(2)} ${((510 + y) / 2 - Math.cos(angle) * 61).toFixed(2)} ${x} ${y}`,
+    ray: `M500 510 L${x} ${y}`,
   };
 });

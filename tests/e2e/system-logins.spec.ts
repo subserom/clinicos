@@ -256,3 +256,31 @@ test('planet links remain fixed during parallax and support keyboard, image mode
   expect(await center()).toBeCloseTo(before, 0);
   expect(errors).toEqual([]);
 });
+
+test('slow frames pause background effects without disabling the active planet', async ({
+  page,
+}) => {
+  // Simulate missed frames without depending on the speed of the CI host.
+  await page.addInitScript(() => {
+    const schedule = requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => schedule((time) => callback(time * 6));
+  });
+  await page.goto('/');
+  const chooser = page.locator('[data-effects="light"]');
+  await expect(chooser).toBeVisible();
+  const clinic = chooser.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true });
+  const running = () =>
+    clinic.evaluate(
+      (node) =>
+        node
+          .getAnimations({ subtree: true })
+          .filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations === Infinity)
+          .length,
+    );
+  await expect.poll(running).toBe(0);
+  await clinic.focus();
+  await expect.poll(running).toBeGreaterThan(0);
+  await expect(chooser.locator('[data-lit="true"]')).toHaveCount(1);
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/login\/clinicos$/);
+});

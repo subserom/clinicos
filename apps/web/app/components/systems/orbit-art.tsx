@@ -17,14 +17,16 @@ const flares = Array.from(
 export function Sky() {
   return (
     <div aria-hidden="true">
-      <div className={styles.sky} />
+      <div className={styles.backdrop}>
+        <div className={styles.sky} />
+        <div className={styles.stars} />
+        <div className={styles.lightpool} />
+      </div>
       <div className={styles.stardust}>
         {flares.map((style, i) => (
           <i key={i} style={style} />
         ))}
       </div>
-      <div className={styles.lightpool} />
-      <div className={styles.stars} />
     </div>
   );
 }
@@ -86,18 +88,20 @@ export function OrbitPaths({ active }: { active?: LoginSystem }) {
               />
               <g className={styles.strand} data-lit={active === system}>
                 <path d={ray} pathLength="100" stroke="currentColor" strokeWidth="1.4" />
-                <path
-                  d={ray}
-                  pathLength="100"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeDasharray="8 96"
-                />
               </g>
             </g>
           ))}
         </g>
       </svg>
+      {active && (
+        <div
+          className={styles.signal}
+          key={active}
+          style={planets.find((p) => p.system === active)?.style}
+        >
+          <i />
+        </div>
+      )}
       {lights.map((style, i) => (
         <i key={i} className={styles.starline} style={style} />
       ))}
@@ -107,17 +111,25 @@ export function OrbitPaths({ active }: { active?: LoginSystem }) {
 
 export function Dial() {
   return (
-    <svg
-      className={styles.tracks}
-      viewBox="0 0 200 200"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-    >
-      <circle cx="100" cy="100" r="98" opacity=".14" strokeWidth=".6" />
-      <circle cx="100" cy="100" r="92" opacity=".36" strokeWidth="1.8" strokeDasharray=".7 4.1" />
-      <circle cx="100" cy="100" r="85" opacity=".33" strokeWidth=".75" />
-      <g className={styles.loop}>
+    <>
+      <svg
+        className={styles.tracks}
+        viewBox="0 0 200 200"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+      >
+        <circle cx="100" cy="100" r="98" opacity=".14" strokeWidth=".6" />
+        <circle cx="100" cy="100" r="92" opacity=".36" strokeWidth="1.8" strokeDasharray=".7 4.1" />
+        <circle cx="100" cy="100" r="85" opacity=".33" strokeWidth=".75" />
+      </svg>
+      <svg
+        className={styles.loop}
+        viewBox="0 0 200 200"
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+      >
         <circle
           cx="100"
           cy="100"
@@ -128,7 +140,7 @@ export function Dial() {
         />
         <circle cx="185" cy="100" r="2" fill="currentColor" />
         <circle cx="15" cy="100" r="2" fill="currentColor" />
-      </g>
-    </svg>
+      </svg>
+    </>
   );
 }
