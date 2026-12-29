@@ -56,8 +56,8 @@ test('reference sign-in is responsive, preserves privacy, and supports errors, v
   await page.unroute('**/api/auth/login');
   await page.getByRole('link', { name: 'العودة لاختيار النظام', exact: true }).click();
   await expect(page).toHaveURL(/\/$/);
-  await page.getByRole('link', { name: 'تسجيل الدخول', exact: true }).click();
-  await expect(page).toHaveURL(/\/login$/);
+  await page.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true }).click();
+  await expect(page).toHaveURL(/\/login\/clinicos$/);
   await page.getByRole('button', { name: 'English', exact: true }).click();
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
   await expect(page.getByRole('heading', { name: 'Sign in', level: 1, exact: true })).toBeVisible();

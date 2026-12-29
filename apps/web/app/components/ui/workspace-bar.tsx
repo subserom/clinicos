@@ -51,6 +51,7 @@ function VisibleBar({ path }: { path: string }) {
     >
       <div className="workspace-bell-slot" />
       <ThemeSwitch
+        defaultTheme={path.startsWith('/login') || path === '/join' ? 'dark' : 'system'}
         label={language === 'en' ? 'Appearance' : undefined}
         locale={language === 'en' ? 'en' : 'ar'}
       />

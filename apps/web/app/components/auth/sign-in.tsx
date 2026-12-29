@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Eye, EyeOff, X } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole, UserRound, X } from 'lucide-react';
 import { labLabels } from '../../../../../packages/contracts/src/platform';
 import AuthShell from './shell';
 import { loginCatalog, type LoginSystem } from '../systems/login-catalog';
@@ -12,9 +12,7 @@ const copy = {
   ar: {
     title: 'تسجيل الدخول',
     username: 'اسم المستخدم',
-    usernamePlaceholder: 'أدخل اسم المستخدم',
     password: 'كلمة المرور',
-    passwordPlaceholder: 'أدخل كلمة المرور',
     forgot: 'نسيت كلمة المرور؟',
     show: 'إظهار كلمة المرور',
     hide: 'إخفاء كلمة المرور',
@@ -41,9 +39,7 @@ const copy = {
   en: {
     title: 'Sign in',
     username: 'Username',
-    usernamePlaceholder: 'Enter your username',
     password: 'Password',
-    passwordPlaceholder: 'Enter your password',
     forgot: 'Forgot your password?',
     show: 'Show password',
     hide: 'Hide password',
@@ -158,29 +154,41 @@ export default function SignIn({
     <AuthShell
       locale={locale}
       system={selectedSystem}
-      footer={
-        <>
-          <button className={styles.language} type="button" disabled={!ready} onClick={onLanguage}>
-            {locale === 'ar' ? 'English' : 'العربية'}
-          </button>
-          {onModeChange ? (
-            <button
-              type="button"
-              className={styles.language}
-              disabled={busy}
-              onClick={() => {
-                setError('');
-                onModeChange(!invited);
-              }}
+      overlay={
+        help && (
+          <div
+            className={styles.backdrop}
+            onClick={(event) => {
+              if (event.currentTarget === event.target) setHelp(false);
+            }}
+          >
+            <section
+              ref={dialog}
+              className={styles.help}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="recovery-title"
+              aria-describedby="recovery-description"
             >
-              {invited ? t.backLogin : t.invited}
-            </button>
-          ) : invited ? (
-            <a href="/login">{t.backLogin}</a>
-          ) : (
-            <a href="/join">{t.invited}</a>
-          )}
-        </>
+              <button
+                ref={closeButton}
+                className={styles.close}
+                type="button"
+                aria-label={t.close}
+                onClick={() => setHelp(false)}
+              >
+                <X />
+              </button>
+              <h2 id="recovery-title">{t.forgot}</h2>
+              <p id="recovery-description">{t.recovery}</p>
+            </section>
+          </div>
+        )
+      }
+      language={
+        <button className={styles.language} type="button" disabled={!ready} onClick={onLanguage}>
+          {locale === 'ar' ? 'English' : 'العربية'}
+        </button>
       }
     >
       <div className={styles.intro}>
@@ -286,23 +294,26 @@ export default function SignIn({
         )}
         <label className={styles.field}>
           <span>{t.username}</span>
-          <input
-            name="username"
-            required
-            minLength={3}
-            maxLength={64}
-            autoComplete="username"
-            autoCapitalize="none"
-            spellCheck={false}
-            placeholder={t.usernamePlaceholder}
-            dir="auto"
-            disabled={busy || !ready}
-            aria-describedby={error ? 'signin-error' : undefined}
-          />
+          <span className={styles.inputBox}>
+            <UserRound aria-hidden="true" />
+            <input
+              name="username"
+              required
+              minLength={3}
+              maxLength={64}
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              dir="auto"
+              disabled={busy || !ready}
+              aria-describedby={error ? 'signin-error' : undefined}
+            />
+          </span>
         </label>
         <label className={styles.field}>
           <span>{t.password}</span>
-          <span className={styles.passwordField}>
+          <span className={styles.inputBox}>
+            <LockKeyhole aria-hidden="true" />
             <input
               name="password"
               type={visible ? 'text' : 'password'}
@@ -310,7 +321,6 @@ export default function SignIn({
               minLength={4}
               maxLength={12}
               autoComplete={invited ? 'new-password' : 'current-password'}
-              placeholder={t.passwordPlaceholder}
               dir="auto"
               disabled={busy || !ready}
               aria-describedby={error ? 'signin-error' : undefined}
@@ -358,6 +368,11 @@ export default function SignIn({
           {busy ? (invited ? t.inviteBusy : t.loading) : invited ? t.invited : t.submit}
         </button>
       </form>
+      {!onModeChange && (
+        <a className={styles.alternate} href={invited ? '/login' : '/join'}>
+          {invited ? t.backLogin : t.invited}
+        </a>
+      )}
       {onDeveloper && (
         <button
           className={styles.developer}
@@ -367,35 +382,6 @@ export default function SignIn({
         >
           {locale === 'ar' ? 'دخول كمطوّر' : 'Developer login'}
         </button>
-      )}
-      {help && (
-        <div
-          className={styles.backdrop}
-          onClick={(event) => {
-            if (event.currentTarget === event.target) setHelp(false);
-          }}
-        >
-          <section
-            ref={dialog}
-            className={styles.help}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="recovery-title"
-            aria-describedby="recovery-description"
-          >
-            <button
-              ref={closeButton}
-              className={styles.close}
-              type="button"
-              aria-label={t.close}
-              onClick={() => setHelp(false)}
-            >
-              <X />
-            </button>
-            <h2 id="recovery-title">{t.forgot}</h2>
-            <p id="recovery-description">{t.recovery}</p>
-          </section>
-        </div>
       )}
     </AuthShell>
   );

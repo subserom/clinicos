@@ -284,3 +284,40 @@ test('slow frames pause background effects without disabling the active planet',
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/login\/clinicos$/);
 });
+
+test('planet launch animates once and respects reduced motion on the next selection', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'الوضع الداكن' })).toBeEnabled();
+  await page.evaluate(() => {
+    const root = document.documentElement;
+    document.addEventListener('animationstart', ({ target }) => {
+      if (!(target instanceof HTMLElement)) return;
+      if (target.matches('nav a[data-system][data-active="true"]'))
+        root.dataset.zoom = target.dataset.system;
+      if (target.matches('main section:has(form)')) root.dataset.arrival = 'true';
+    });
+  });
+  await page.getByRole('link', { name: 'اختيار نظام PharmaOS', exact: true }).click();
+  const root = page.locator('html');
+  await expect(root).toHaveAttribute('data-zoom', 'PharmaOS');
+  await expect(root).toHaveAttribute('data-arrival', 'true');
+  await expect(page.locator('main section header')).toHaveText('PharmaOS');
+  await page.goBack();
+  await expect(page.locator('[data-launching="false"]')).toBeVisible();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await root.evaluate((el) => {
+    delete el.dataset.zoom;
+    delete el.dataset.arrival;
+  });
+  await page.getByRole('link', { name: 'اختيار نظام VetOS', exact: true }).press('Enter');
+  await expect(page.locator('main section header')).toHaveText('VetOS');
+  await expect(page.locator('input[name=username]')).toBeEnabled();
+  expect(await root.getAttribute('data-zoom')).toBeNull();
+  expect(await root.getAttribute('data-arrival')).toBeNull();
+  await page.setViewportSize({ width: 320, height: 568 });
+  const theme = await page.locator('.appearance-toggles').boundingBox();
+  const language = await page.getByRole('button', { name: 'English' }).boundingBox();
+  expect(language!.x + language!.width).toBeLessThan(theme!.x);
+});

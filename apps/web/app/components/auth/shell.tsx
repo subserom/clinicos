@@ -3,47 +3,46 @@ import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { LoginSystem } from '../systems/login-catalog';
-import { cairo } from './font';
 import styles from './auth.module.css';
 import { signInScenes } from './scenes';
 
-export function AuthBrand({ system = 'ClinicOS' }: { system?: LoginSystem }) {
-  return (
-    <span className={styles.brand} dir="ltr">
-      <SystemIcon />
-      {system}
-    </span>
-  );
-}
 export default function AuthShell({
   children,
-  locale = 'ar',
-  footer,
-  system = 'ClinicOS',
+  locale,
+  language,
+  overlay,
+  system,
 }: {
   children: ReactNode;
-  locale?: 'ar' | 'en';
-  footer?: ReactNode;
-  system?: LoginSystem;
+  locale: 'ar' | 'en';
+  language: ReactNode;
+  overlay: ReactNode;
+  system: LoginSystem;
 }) {
   return (
-    <div className={`${styles.shell} ${cairo.variable}`} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
-      <header className={styles.header}>
-        <a className={styles.brandLink} href="/" aria-label={system}>
-          <AuthBrand system={system} />
-        </a>
+    <div className={styles.shell} dir={locale === 'ar' ? 'rtl' : 'ltr'}>
+      <nav className={styles.header}>
+        {language}
         <a className={styles.back} href="/">
           {locale === 'ar' ? <ArrowLeft aria-hidden="true" /> : <ArrowRight aria-hidden="true" />}
           {locale === 'ar' ? 'العودة لاختيار النظام' : 'Back to systems'}
         </a>
-      </header>
+      </nav>
       <main className={styles.layout}>
-        <section className={styles.panel}>{children}</section>
-        <div className={styles.illustration} aria-hidden="true">
-          <Image src={signInScenes[system]} alt="" fill unoptimized />
+        <section className={styles.panel}>
+          <header className={styles.identity}>
+            <a className={styles.brand} href="/" aria-label={system} dir="ltr">
+              <SystemIcon />
+              {system}
+            </a>
+          </header>
+          {children}
+        </section>
+        <div className={styles.illustration} data-system={system} aria-hidden="true">
+          <Image src={signInScenes[system]} alt="" fill loading="eager" unoptimized />
         </div>
       </main>
-      {footer && <footer className={styles.footer}>{footer}</footer>}
+      {overlay}
     </div>
   );
 }

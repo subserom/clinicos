@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="silk" x1="0" y1="0" x2="0.2" y2="1">
+      <stop stop-color="#02dcd8" stop-opacity="0"/>
+      <stop offset=".5" stop-color="#0ac6ca" stop-opacity=".12"/>
+      <stop offset=".86" stop-color="#00dbce" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#70ffff" stop-opacity=".7"/>
+    </linearGradient>
+    <linearGradient id="edge">
+      <stop stop-color="#10ddd8" stop-opacity="0"/>
+      <stop offset=".25" stop-color="#16ebea" stop-opacity=".6"/>
+      <stop offset=".42" stop-color="#02cacc" stop-opacity=".14"/>
+      <stop offset=".76" stop-color="#91fff9"/>
+      <stop offset="1" stop-color="#04d5cb" stop-opacity=".1"/>
+    </linearGradient>
+    <radialGradient id="fold" cx="0" cy="0" r="1" gradientUnits="userSpaceOnUse" gradientTransform="translate(954 116) rotate(-33) scale(235 52)">
+      <stop stop-color="#d4ffff" stop-opacity=".82"/>
+      <stop offset=".4" stop-color="#44e7df" stop-opacity=".55"/>
+      <stop offset="1" stop-color="#0bece4" stop-opacity="0"/>
+    </radialGradient>
+    <path id="crest" d="M-10 330C335 -48 527 525 971 50Q1082 -69 1310 -30C967 26 959 241 674 248C390 255 271 24 -10 330Z"/>
+    <path id="swell" d="M-30 185C437 61 453 518 998 -52H1140C634 472 461 101 -30 185Z"/>
+    <path id="base" d="M-40 881C388 642 594 1040 1135 663S1503 373 1660 435V665C1059 578 891 1015 480 888C290 831 134 884 -40 993Z"/>
+    <radialGradient id="halo">
+      <stop stop-color="#38fff4" stop-opacity=".45"/>
+      <stop offset="1" stop-color="#00fdf1" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <ellipse cx="0" cy="0" rx="334" ry="96" transform="translate(944 146) rotate(-33)" fill="url(#halo)"/>
+  <ellipse cx="278" cy="844" rx="310" ry="60" fill="url(#halo)"/>
+  <use href="#crest" fill="url(#silk)" stroke="url(#edge)" stroke-width="1.6"/>
+  <use href="#crest" fill="url(#fold)"/>
+  <use href="#swell" fill="url(#silk)" stroke="url(#edge)" opacity=".55"/>
+  <use href="#base" fill="url(#silk)" stroke="url(#edge)" stroke-width="1.5" opacity=".8"/>
+  <path d="M-40 861C466 588 661 1181 1460 340C948 918 631 906 400 867S114 905 -40 957Z" fill="url(#silk)" opacity=".45"/>
+  <path d="M-10 892C360 686 537 950 991 754" fill="none" stroke="url(#edge)" stroke-width="2"/>
+</svg>

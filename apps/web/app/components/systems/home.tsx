@@ -2,6 +2,8 @@
 
 import Link from 'next/link';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
+import { preload } from 'react-dom';
 import { Images, LayoutGrid, UserRoundPlus } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { vetText } from '../../../../../packages/localization/src/vet';
@@ -108,13 +110,25 @@ export default function SystemsHome() {
   const [illustrated, setIllustrated] = useState(false);
   const [hover, setHover] = useState<LoginSystem>();
   const [focused, setFocused] = useState<LoginSystem>();
-  const active = hover ?? focused;
+  const router = useRouter();
+  const [launch, setLaunch] = useState<LoginSystem>();
+  const active = launch ?? hover ?? focused;
   const selection = planets.find((p) => p.system === active);
-  useEffect(() => startOrbitMotion(screen.current!), []);
+  useEffect(() => {
+    if (!launch) return startOrbitMotion(screen.current!);
+    const navigate = window.setTimeout(() => router.push(loginPath(launch)), 340);
+    // Restore the chooser if the navigation stalls or is cancelled.
+    const reset = window.setTimeout(() => setLaunch(undefined), 5000);
+    return () => {
+      window.clearTimeout(navigate);
+      window.clearTimeout(reset);
+    };
+  }, [launch, router]);
   return (
     <div
       className={styles.screen}
       ref={screen}
+      data-launching={!!launch}
       data-style={illustrated ? 'art' : 'icons'}
       dir="rtl"
       lang="ar"
@@ -147,6 +161,13 @@ export default function SystemsHome() {
                 aria-description={system === 'VetOS' ? vetText.ar.description : name}
                 href={loginPath(system)}
                 prefetch={false}
+                onNavigate={(event) => {
+                  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+                  event.preventDefault();
+                  if (launch) return;
+                  preload(signInScenes[system].src, { as: 'image' });
+                  setLaunch(system);
+                }}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== 'touch') setHover(system);
                 }}
@@ -166,6 +187,11 @@ export default function SystemsHome() {
           })}
         </nav>
       </main>
+      {launch && (
+        <div role="status" className={styles.waiting}>
+          {launch}
+        </div>
+      )}
     </div>
   );
 }
