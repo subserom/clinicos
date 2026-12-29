@@ -28,8 +28,8 @@ export default function WorkspaceSearch({ english }: { english: boolean }) {
     document.addEventListener('pointerdown', outside);
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
-  function search() {
-    const term = normalize(query);
+  function search(value: string) {
+    const term = normalize(value);
     input.current?.focus();
     if (!term) return setResults(null);
     const items = document.querySelectorAll<HTMLElement>(
@@ -68,19 +68,21 @@ export default function WorkspaceSearch({ english }: { english: boolean }) {
           className="search-trigger"
           hidden={open}
           aria-expanded={open}
+          aria-label={title}
+          title={title}
           onClick={() => {
             setOpen(true);
+            search(query);
           }}
         >
           <Search size={16} />
-          {title}
         </button>
         {open && (
           <form
             role="search"
             onSubmit={(event) => {
               event.preventDefault();
-              search();
+              search(query);
             }}
           >
             <input
@@ -91,7 +93,7 @@ export default function WorkspaceSearch({ english }: { english: boolean }) {
               placeholder={english ? 'Search sections' : 'ابحث في الأقسام'}
               onChange={(event) => {
                 setQuery(event.target.value);
-                setResults(null);
+                search(event.target.value);
               }}
             />
             <button

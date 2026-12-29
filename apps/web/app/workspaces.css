@@ -636,7 +636,9 @@ body .clinic-notification-entry {
       position: relative;
       flex: 1 0 170px;
       min-width: 0;
-      justify-items: center;
+      justify-items: left;
+      pointer-events: none;
+      .search-pill, .search-matches { pointer-events: auto; }
       color: var(--ink);
       button, input {
         background: transparent;
@@ -651,7 +653,7 @@ body .clinic-notification-entry {
       }
       button { cursor: pointer; }
       .search-pill {
-        width: 84px;
+        width: 32px;
         max-width: 100%;
         border: 1px solid var(--border);
         border-radius: 20px;
@@ -663,16 +665,17 @@ body .clinic-notification-entry {
           display: flex;
           align-items: center;
           justify-content: center;
-          height: 32px;
+          height: 30px;
           gap: 6px;
         }
         button { width: 100%; }
-        form button { flex: 0 0 34px; }
+        form button { flex: 0 0 30px; }
         input { flex: 1; height: 30px; padding-inline-start: 12px; outline: none; }
       }
       .search-matches {
         position: absolute;
         top: calc(100% + 8px);
+        left: 0;
         width: min(100%, 360px);
         max-height: 45vh;
         overflow: auto;
