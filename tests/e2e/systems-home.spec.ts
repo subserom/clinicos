@@ -80,31 +80,28 @@ test('all systems share the OS mark and use their selected login, enforce lab sp
     expect(provision.status()).toBe(201);
     await page.context().clearCookies();
     await page.goto('/');
-    await expect(
-      page.getByRole('heading', { name: 'اختر النظام المناسب لعملك', exact: true }),
-    ).toBeVisible();
-    const homeMark = page.locator('header a[href="/"] svg.os-icon');
+    await expect(page.getByRole('heading', { name: 'اختر نظامك', exact: true })).toBeVisible();
+    const homeMark = page.locator('main svg.os-icon');
     await expect(homeMark).toBeVisible();
     const paths = await homeMark
       .locator('path')
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d')));
     expect(paths).toHaveLength(3);
-    const card = page.getByRole('article', { name: system, exact: true });
-    await expect(card.locator('svg.os-icon')).toBeVisible();
-    expect(
-      await card
-        .locator('svg.os-icon path')
-        .evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d'))),
-    ).toEqual(paths);
+    const planet = page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true });
+    await expect(planet.locator('svg')).toBeVisible();
+    await expect(planet.locator('bdi')).toHaveText(system);
+    await setTheme(page, 'light');
     await setTheme(page, 'dark');
     const bar = page.locator('.global-theme');
-    await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
-    await page.getByRole('link', { name: 'اختيار نظام ' + system, exact: true }).click();
+    await planet.click();
     await expect(
       page.locator('header').getByRole('link', { name: system, exact: true }),
     ).toBeVisible();
     const loginMark = page.locator('header svg.os-icon');
     await expect(loginMark).toBeVisible();
+    expect(
+      await loginMark.locator('path').evaluateAll((nodes) => nodes.map((n) => n.getAttribute('d'))),
+    ).toEqual(paths);
     expect(
       await page.locator('header a').evaluateAll((links) =>
         links.every((link) => {

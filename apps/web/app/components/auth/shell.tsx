@@ -1,23 +1,11 @@
 import { SystemIcon } from '../ui/system-icon';
-import Image, { type StaticImageData } from 'next/image';
+import Image from 'next/image';
 import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { LoginSystem } from '../systems/login-catalog';
 import { cairo } from './font';
 import styles from './auth.module.css';
-import clinicScene from './clinic-scene.webp';
-import complexScene from './complex-scene.webp';
-import labScene from './lab-scene.webp';
-import pharmaScene from './pharma-scene.webp';
-import vetExam from './vet-exam.webp';
-
-const signInScenes: Record<LoginSystem, StaticImageData> = {
-  ClinicOS: clinicScene,
-  'ClinicOS+': complexScene,
-  LabOS: labScene,
-  PharmaOS: pharmaScene,
-  VetOS: vetExam,
-};
+import { signInScenes } from './scenes';
 
 export function AuthBrand({ system = 'ClinicOS' }: { system?: LoginSystem }) {
   return (

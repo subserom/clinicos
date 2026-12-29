@@ -5,14 +5,15 @@ type Theme = 'light' | 'dark' | 'glass' | 'glass-dark' | 'system';
 export default function ThemeSwitch({
   label = 'اختيار مظهر الواجهة',
   locale = 'ar',
-}: { label?: string; locale?: 'ar' | 'en' } = {}) {
-  const [theme, setTheme] = useState<Theme>('system'),
+  defaultTheme = 'system',
+}: { label?: string; locale?: 'ar' | 'en'; defaultTheme?: Theme } = {}) {
+  const [theme, setTheme] = useState<Theme>(defaultTheme),
     [ready, setReady] = useState(false),
     [deviceDark, setDeviceDark] = useState(false);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const sync = () => {
-      let value: Theme = 'system';
+      let value: Theme = defaultTheme;
       try {
         const saved = localStorage.getItem('clinicos-theme');
         if (['light', 'dark', 'glass', 'glass-dark', 'system'].includes(saved || ''))
@@ -37,7 +38,7 @@ export default function ThemeSwitch({
       window.removeEventListener('storage', sync);
       window.removeEventListener('clinicos-theme-change', sync);
     };
-  }, []);
+  }, [defaultTheme]);
   const dark = theme === 'dark' || theme === 'glass-dark' || (theme === 'system' && deviceDark),
     glass = theme === 'glass' || theme === 'glass-dark';
   const choose = (value: Theme) => {

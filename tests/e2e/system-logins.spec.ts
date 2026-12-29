@@ -17,9 +17,11 @@ test('system chooser fits the viewport and shares the entry theme with sign-in',
           { width: 390, height: 664 },
           { width: 360, height: 664 },
           { width: 320, height: 664 },
+          { width: 320, height: 568 },
+          { width: 667, height: 375 },
         ];
   const controls = page.getByRole('link', { name: /^اختيار نظام / });
-  const bar = page.locator('.global-theme');
+  const bar = page.locator('.theme-control.appearance-toggles');
   await page.goto('/');
   for (const theme of ['light', 'dark', 'glass', 'glass-dark']) {
     await setTheme(page, theme);
@@ -28,17 +30,35 @@ test('system chooser fits the viewport and shares the entry theme with sign-in',
     for (const viewport of viewports) {
       await page.setViewportSize(viewport);
       await expect(bar).toBeInViewport();
-      for (const control of await controls.all()) {
-        await expect(control).toBeInViewport({ ratio: 1 });
-      }
-      if (viewport.width <= 480) {
-        const card = page.getByRole('article', { name: 'VetOS' });
-        const edges = await card
-          .locator('h2, p')
-          .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().right));
-        expect(edges.length).toBeGreaterThan(1);
-        expect(Math.max(...edges) - Math.min(...edges)).toBeLessThanOrEqual(1);
-      }
+      const fits = await controls.evaluateAll((links) => {
+        const inside = (box: DOMRect) =>
+          box.width > 0 &&
+          box.height > 0 &&
+          box.left >= 0 &&
+          box.right <= innerWidth &&
+          box.top >= 0 &&
+          box.bottom <= innerHeight;
+        return links.every((link) => {
+          const planet = link.getBoundingClientRect();
+          const labels = link.querySelectorAll('strong, bdi');
+          return (
+            inside(planet) &&
+            labels.length === 2 &&
+            Array.from(labels).every((node) => {
+              const label = node.getBoundingClientRect();
+              return (
+                inside(label) &&
+                Math.abs(planet.left + planet.width / 2 - label.left - label.width / 2) < 1
+              );
+            })
+          );
+        });
+      });
+      expect(fits, 'Planet bounds and labels at ' + viewport.width).toBe(true);
+      const heights = await page
+        .locator('header a, header button')
+        .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().height));
+      expect(new Set(heights).size).toBe(1);
       expect(
         await page.evaluate(() => ({
           width: document.documentElement.scrollWidth - innerWidth,
@@ -48,10 +68,10 @@ test('system chooser fits the viewport and shares the entry theme with sign-in',
     }
   }
   await setTheme(page, 'dark');
-  await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
-  await controls.first().click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.getByRole('link', { name: 'اختيار نظام ' + systems[0], exact: true }).click();
   await expect(page).toHaveURL(new RegExp(loginPath(systems[0]) + '$'));
-  await expect(bar).toHaveCSS('background-color', 'rgb(16, 30, 42)');
+  await expect(page.locator('.global-theme')).toHaveCSS('background-color', 'rgb(16, 30, 42)');
 });
 
 test('each system has its own branded login route, keeps selection on submit and supports shared themes', async ({
@@ -182,4 +202,57 @@ test('all login and invitation controls fit a 16:9 desktop and the shorter brows
     await page.goto(path);
     await fits();
   }
+});
+
+test('planet links remain fixed during parallax and support keyboard, image mode and reduced motion', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'الوضع الداكن' })).toBeEnabled();
+  await page.evaluate(() => document.fonts.ready);
+  const links = page.locator('nav a[data-system]');
+  await expect(links).toHaveCount(systems.length);
+  const positions = () =>
+    links.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        return [x, y, width, height];
+      }),
+    );
+  const initial = await positions();
+  const logo = page.locator('main .os-icon');
+  const center = () => logo.evaluate((node) => node.getBoundingClientRect().left);
+  const before = await center();
+  const clinic = page.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true });
+  await clinic.hover();
+  await expect(clinic).toHaveAttribute('data-active', 'true');
+  await expect(page.locator('nav [data-lit="true"]')).toHaveCount(1);
+  await expect.poll(center).toBeGreaterThan(before + 1);
+  expect(await positions()).toEqual(initial);
+  await page.getByRole('button', { name: 'عرض الصور' }).click();
+  await expect(links.locator('img')).toHaveCount(systems.length);
+  await expect
+    .poll(() =>
+      links
+        .locator('img')
+        .evaluateAll((nodes) => nodes.every((node) => (node as HTMLImageElement).naturalWidth > 0)),
+    )
+    .toBe(true);
+  await page.getByRole('button', { name: 'عرض الكواكب' }).click();
+  await expect(links.locator('img')).toHaveCount(0);
+  await links.first().focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(clinic).toBeFocused();
+  await expect(clinic).toHaveAttribute('data-active', 'true');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect
+    .poll(() => page.locator('nav').evaluate((e) => e.getAnimations({ subtree: true }).length))
+    .toBe(0);
+  await expect.poll(center).toBeCloseTo(before, 0);
+  await links.last().hover();
+  expect(await positions()).toEqual(initial);
+  expect(await center()).toBeCloseTo(before, 0);
+  expect(errors).toEqual([]);
 });

@@ -8,7 +8,7 @@ for (const theme of ['glass', 'glass-dark']) {
     const name = 'التأثير الزجاجي';
     await setTheme(page, theme);
     await expect(
-      page.locator('.global-theme').getByRole('button', { name, exact: true }),
+      page.locator('.theme-control.appearance-toggles').getByRole('button', { name, exact: true }),
     ).toHaveAttribute('aria-pressed', 'true');
     expect(await page.evaluate(() => localStorage.getItem('clinicos-theme'))).toBe(theme);
     await page.emulateMedia({ colorScheme: theme === 'glass' ? 'dark' : 'light' });
@@ -20,14 +20,10 @@ for (const theme of ['glass', 'glass-dark']) {
     expect(
       await page.evaluate(() => getComputedStyle(document.documentElement).backgroundImage),
     ).toContain('radial-gradient');
-    const card = page.getByRole('article', { name: 'ClinicOS', exact: true });
-    expect(await card.evaluate((e) => getComputedStyle(e).boxShadow)).not.toBe('none');
-    expect(
-      await card
-        .locator('div')
-        .first()
-        .evaluate((e) => getComputedStyle(e).boxShadow),
-    ).not.toBe('none');
+    const card = page.getByRole('link', { name: 'اختيار نظام ClinicOS', exact: true });
+    const center = page.locator('main svg.os-icon').locator('..');
+    expect(await center.evaluate((e) => getComputedStyle(e).boxShadow)).not.toBe('none');
+    expect(await center.evaluate((e) => getComputedStyle(e).backdropFilter)).toContain('blur');
     const button = await page.getByRole('button', { name, exact: true }).boundingBox();
     expect(button!.y).toBeLessThan(62);
     await page.evaluate(() => document.fonts.ready);
@@ -61,6 +57,8 @@ for (const theme of ['glass', 'glass-dark']) {
     }
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await card.hover();
-    expect(await card.evaluate((e) => getComputedStyle(e).transform)).toBe('none');
+    await expect
+      .poll(() => card.evaluate((e) => e.getAnimations({ subtree: true }).length))
+      .toBe(0);
   });
 }

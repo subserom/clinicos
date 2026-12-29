@@ -8,7 +8,7 @@ export async function setTheme(page: Page, theme: string) {
     });
     return;
   }
-  const control = page.locator('.global-theme'),
+  const control = page.locator('.theme-control.appearance-toggles'),
     dark = control.getByRole('button', { name: 'الوضع الداكن', exact: true }),
     glass = control.getByRole('button', { name: 'التأثير الزجاجي', exact: true });
   await expect(dark).toBeEnabled();

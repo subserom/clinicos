@@ -7,7 +7,7 @@ import { useMinuteClock } from './use-minute-clock';
 
 export default function WorkspaceBar() {
   const path = usePathname();
-  if (!path || path.startsWith('/waiting')) return null;
+  if (!path || path === '/' || path.startsWith('/waiting')) return null;
   return <VisibleBar path={path} />;
 }
 
@@ -47,9 +47,7 @@ function VisibleBar({ path }: { path: string }) {
   return (
     <div
       className="global-theme"
-      data-entry={
-        path === '/' || path === '/welcome' || path === '/join' || path.startsWith('/login')
-      }
+      data-entry={path === '/welcome' || path === '/join' || path.startsWith('/login')}
     >
       <div className="workspace-bell-slot" />
       <ThemeSwitch

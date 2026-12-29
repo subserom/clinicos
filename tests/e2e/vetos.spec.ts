@@ -61,13 +61,13 @@ test('provisions a veterinary clinic in the platform and opens its real workspac
 
     await page.context().clearCookies();
     await page.goto('/');
-    const vet = page.getByRole('article', { name: 'VetOS', exact: true });
-    await expect(vet.getByText('إدارة العيادات البيطرية', { exact: true })).toBeVisible();
-    await expect(
-      vet.getByText('إدارة الحيوانات والمواعيد والزيارات واللقاحات والعلاجات البيطرية.'),
-    ).toBeVisible();
-    await expect(vet.locator('svg.os-icon path')).toHaveCount(3);
-    await vet.getByRole('link', { name: 'اختيار نظام VetOS' }).click();
+    const vet = page.getByRole('link', { name: 'اختيار نظام VetOS', exact: true });
+    await expect(vet.getByText('VetOS', { exact: true })).toBeVisible();
+    await expect(vet).toHaveAccessibleDescription(
+      'إدارة الحيوانات والمواعيد والزيارات واللقاحات والعلاجات البيطرية.',
+    );
+    await expect(page.locator('main svg.os-icon path')).toHaveCount(3);
+    await vet.click();
     await expect(page).toHaveURL(/\/login\/vetos$/);
     await page.getByLabel('اسم المستخدم', { exact: true }).fill(username);
     await page.getByLabel('كلمة المرور', { exact: true }).fill(password);
