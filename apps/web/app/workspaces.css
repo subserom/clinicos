@@ -597,3 +597,94 @@ body .clinic-notification-entry {
     grid-column: 1 / -1;
   }
 }
+
+.bar-search { display: none; }
+@media screen and (min-width: 1150px) {
+  body:has(.workspace-sidebar) .global-theme {
+    gap: 12px;
+    .appearance-toggles {
+      gap: 0;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      flex: none;
+    }
+    :is(.appearance-circle, .clinic-notification-entry) {
+      min-width: 0;
+      min-height: 0;
+      width: 32px;
+      height: 32px;
+      padding: 0;
+      display: grid;
+      place-items: center;
+      svg { width: 16px; height: 16px; }
+    }
+    .appearance-circle {
+      height: 30px;
+      width: 33px;
+      border: 0;
+      border-radius: 0;
+      box-shadow: none;
+      background: transparent;
+      &:hover, &:focus-visible { background: var(--surface-strong); outline-offset: -3px; }
+      & + button { border-inline-start: 1px solid var(--border); }
+    }
+    .bar-search {
+      display: grid;
+      position: relative;
+      flex: 1 0 170px;
+      min-width: 0;
+      justify-items: center;
+      color: var(--ink);
+      button, input {
+        background: transparent;
+        color: inherit;
+        border: none;
+        box-shadow: none;
+        margin: 0;
+        min-width: 0;
+        min-height: 0;
+        padding: 0;
+        font: inherit;
+      }
+      button { cursor: pointer; }
+      .search-pill {
+        width: 84px;
+        max-width: 100%;
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        overflow: hidden;
+        background: var(--surface);
+        &[data-open="true"] { width: min(100%, 360px); }
+        &:focus-within { border-color: var(--accent, #38bdb6); }
+        form, button:not([hidden]) {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          height: 32px;
+          gap: 6px;
+        }
+        button { width: 100%; }
+        form button { flex: 0 0 34px; }
+        input { flex: 1; height: 30px; padding-inline-start: 12px; outline: none; }
+      }
+      .search-matches {
+        position: absolute;
+        top: calc(100% + 8px);
+        width: min(100%, 360px);
+        max-height: 45vh;
+        overflow: auto;
+        background: var(--surface-strong);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        padding: 6px;
+        box-shadow: var(--shadow);
+        button, span { display: block; width: 100%; text-align: start; padding: 8px; }
+        button:hover, button:focus-visible { background: var(--border); }
+      }
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .search-pill { transition: width 180ms ease-out; }
+  }
+}

@@ -1,4 +1,5 @@
 'use client';
+import WorkspaceSearch from './workspace-search';
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { Clock3, CalendarDays } from 'lucide-react';
@@ -70,6 +71,7 @@ function VisibleBar({ path }: { path: string }) {
           {date || zone}
         </span>
       </time>
+      <WorkspaceSearch key={path} english={language === 'en'} />
       <div className="workspace-heading-slot" />
     </div>
   );
