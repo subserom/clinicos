@@ -3,6 +3,44 @@ import { provisionSpecialist } from './specialist-fixture';
 import { addDays, baghdadDay } from '../../packages/config/src/clinic-time';
 import { setTheme } from './theme-helper';
 
+test('PharmaOS keeps desktop section tabs on one line beside the title', async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop workspace layout');
+  await page.setViewportSize({ width: 1150, height: 900 });
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  await page.goto('/systems/PharmaOS');
+  const nav = page.getByRole('navigation', { name: 'تنقل PharmaOS' });
+  const main = page.getByRole('main');
+  for (const name of [
+    'البيع',
+    'الأدوية والمخزون',
+    'المشتريات والموردون',
+    'العملاء والديون',
+    'التقارير',
+    'إعدادات الصيدلية',
+  ]) {
+    await nav.getByRole('button', { name, exact: true }).click();
+    const title = main.getByRole('heading', { name, level: 1, exact: true });
+    const tabs = main.getByRole('tablist');
+    await expect(title).toBeVisible();
+    await expect(tabs).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const heading = (await title.boundingBox())!;
+    const strip = (await tabs.boundingBox())!;
+    expect(strip.height, name).toBe(48);
+    expect(strip.x, name).toBeGreaterThanOrEqual(0);
+    expect(strip.x + strip.width, name).toBeLessThan(heading.x);
+    expect(
+      Math.abs(strip.y + strip.height / 2 - heading.y - heading.height / 2),
+      name,
+    ).toBeLessThan(1);
+    await expect(tabs.getByRole('tab', { selected: true })).toHaveCSS('height', '38px');
+  }
+});
+
 test('PharmaOS shares the compact workspace heading and refreshes stock without resetting filters', async ({
   page,
   baseURL,

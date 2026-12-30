@@ -452,7 +452,7 @@ body .workspace-content .pharmacy-report-heading h1 {
   }
 }
 
-/* Pharmacy sales and record layouts */
+/* Pharmacy section tabs */
 .special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs > .workspace-settings-tabs {
   background: color-mix(in srgb, var(--panel) 88%, var(--surface));
 }
@@ -466,6 +466,79 @@ body .workspace-content .pharmacy-report-heading h1 {
     var(--pharmacy-selection)
   );
 }
+@media screen and (min-width: 1150px) {
+  .special-main[data-system='PharmaOS'] {
+    /* Leave the title on its own row when a notice precedes the tabs. */
+    > .workspace-section-heading:has(
+        + .workspace-settings-tabs,
+        + .pharmacy-workspace-tabs > .workspace-settings-tabs:first-child
+      ) {
+      float: inline-start;
+      min-block-size: 48px;
+      margin-inline-end: var(--space-20);
+    }
+
+    > .workspace-settings-tabs,
+    .pharmacy-workspace-tabs > .workspace-settings-tabs {
+      display: flex;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      margin-block: 0 var(--space-16);
+      padding: var(--space-4);
+      gap: 3px;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--panel);
+
+      > button {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-block-size: var(--workspace-button-height);
+        padding-block: var(--space-4);
+        line-height: 1.5;
+        font-weight: 650;
+        border-color: transparent;
+        background: transparent;
+      }
+      > button:hover {
+        background: var(--surface);
+      }
+      > button[aria-selected='true'] {
+        color: var(--ink);
+        background: var(--pharmacy-selection);
+        border-color: var(--pharmacy-accent);
+        box-shadow: none;
+      }
+    }
+    .pharmacy-workspace-tabs:not(.pharmacy-report-workspace) > .workspace-settings-tabs > button {
+      min-inline-size: 142px;
+    }
+    @media (max-width: 1239px) {
+      > .workspace-settings-tabs > button {
+        padding-inline: 6px;
+      }
+    }
+
+    /* Reports share the top row with the print and export actions. */
+    .pharmacy-report-workspace {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      > * {
+        grid-column: 1 / -1;
+      }
+      > .pharmacy-report-heading {
+        display: contents;
+      }
+      > .workspace-settings-tabs {
+        grid-area: 1 / 2;
+        margin: 0;
+      }
+    }
+  }
+}
+
+/* Pharmacy sales and record layouts */
 .pharmacy-search-row {
   display: flex;
   align-items: center;
