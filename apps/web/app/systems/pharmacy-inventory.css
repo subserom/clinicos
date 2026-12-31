@@ -2,7 +2,7 @@
   min-width: 0;
   container-type: inline-size;
   .inv-split {
-    grid-template-columns: minmax(0, 1.65fr) minmax(340px, 1fr);
+    grid-template-columns: minmax(0, 1.68fr) minmax(340px, 1fr);
   }
   .inv-split.inv-wide {
     grid-template-columns: minmax(0, 1.93fr) minmax(332px, 1fr);
@@ -12,7 +12,7 @@
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
     min-width: 0;
-    gap: var(--pharmacy-gap);
+    gap: 14px;
     padding: var(--pharmacy-gap);
     margin: 0;
     h2,
@@ -283,20 +283,6 @@
       color: var(--muted);
     }
   }
-  .inv-heading {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    margin: 0 0 12px;
-  }
-  .inv-heading strong {
-    margin-inline-end: auto;
-  }
-  .inv-heading button {
-    font-size: 13px;
-    min-height: 36px;
-  }
   .inv-panel.inv-archive {
     margin-bottom: 14px;
   }
@@ -330,4 +316,49 @@
   margin: 0;
   padding: 0;
   border: 0;
+}
+.special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs {
+  .inv-panel .ui-table .text-button {
+    display: block;
+    line-height: 1.45;
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .inv-period {
+    display: flex;
+    align-items: center;
+    margin: 0;
+    position: relative;
+    svg {
+      position: absolute;
+      inset-inline-start: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--pharmacy-accent);
+      pointer-events: none;
+    }
+    select {
+      padding-inline: 34px 8px;
+      font-size: 13px;
+      min-height: 40px;
+      block-size: 40px;
+      min-block-size: 40px;
+      padding-block: 4px;
+      border-radius: 10px;
+    }
+  }
+}
+html[data-theme='glass-dark'] .inv-panel .special-badge {
+  &[data-kind='sale_return'] {
+    background: #153a58;
+    color: #99d9ff;
+  }
+  &[data-kind='purchase'] {
+    background: #134454;
+    color: #89efe7;
+  }
+  &[data-kind='opening'] {
+    background: #223e51;
+    color: #cbe0ee;
+  }
 }

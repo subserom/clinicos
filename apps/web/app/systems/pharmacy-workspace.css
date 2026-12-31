@@ -4,7 +4,7 @@
 }
 html[data-theme='glass-dark'] .special-main[data-system='PharmaOS'] {
   --pharmacy-accent: #50e4d4;
-  --pharmacy-selection: #14505c;
+  --pharmacy-selection: #154751;
 }
 .pharmacy-workspace-tabs > .workspace-settings-tabs {
   display: grid;
@@ -752,7 +752,7 @@ body .workspace-content .pharmacy-report-heading h1 {
 }
 @media (min-width: 1180px) {
   .pharmacy-record-layout {
-    grid-template-columns: minmax(0, 1.55fr) minmax(270px, 1fr);
+    grid-template-columns: minmax(0, 1.74fr) minmax(270px, 1fr);
   }
   .pharmacy-count-layout {
     grid-template-columns: minmax(250px, 0.7fr) minmax(0, 1.6fr);

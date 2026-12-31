@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import {
   ArrowLeftRight,
+  CalendarDays,
   Boxes,
   ClipboardCheck,
   FileClock,
@@ -14,9 +15,12 @@ import {
   ShoppingCart,
   Undo2,
 } from 'lucide-react';
+import { baghdadDay, addDays } from '../../../../../../packages/config/src/clinic-time';
 import type { SpecialistData } from '../../../../../../packages/contracts/src/specialist';
 import { api, date, Empty, InvoicePreview, number, SearchBox } from '../shared';
 import { FilterMenu, MetricCards } from './controls';
+import { InventoryActions } from './inventory-actions';
+import { StockTableTools } from './inventory-tables';
 import { PharmacyPagination } from './pagination';
 
 const kinds = [
@@ -150,11 +154,72 @@ export function PharmacyMovements({
     change(blank);
   };
   const count = (v: number) => number(v) + (stock ? ' ' + stock.product.unit : '');
+  const today = baghdadDay();
+  const periods = [
+    { from: '', to: '', label: 'كل الفترات' },
+    { from: today, to: today, label: 'اليوم · ' + date(today) },
+    { from: addDays(today, -6), to: today, label: 'آخر ٧ أيام' },
+    { from: today.slice(0, 8) + '01', to: today, label: 'هذا الشهر' },
+  ];
+  const period = periods.findIndex((p) => p.from === filters.from && p.to === filters.to);
   const label = filters.batchId
     ? lots.get(filters.batchId)?.batch
     : data.products.find((p) => p.id === filters.productId)?.name;
   return (
     <div className="inv-area">
+      <InventoryActions>
+        <label className="inv-period">
+          <CalendarDays size={16} aria-hidden />
+          <select
+            aria-label="فترة حركة المخزون"
+            value={period}
+            onChange={(e) => {
+              const chosen = periods[Number(e.target.value)];
+              if (chosen) change({ ...filters, from: chosen.from, to: chosen.to });
+            }}
+          >
+            {period === -1 && (
+              <option disabled value={-1}>
+                فترة مخصصة
+              </option>
+            )}
+            {periods.map((p, i) => (
+              <option key={p.label} value={i}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <StockTableTools
+          title="حركة المخزون · الصفحة الحالية"
+          filename="stock-movements"
+          labeled
+          columns={[
+            'الصنف',
+            'التشغيلة',
+            'التاريخ',
+            'الوقت',
+            'الحركة',
+            'قبل',
+            'التغيّر',
+            'بعد',
+            'الموظف',
+            'المرجع',
+          ]}
+          rows={(result?.rows ?? []).map((v) => [
+            lots.get(v.batchId)?.product.name ?? '',
+            lots.get(v.batchId)?.batch ?? '',
+            date(v.createdAt),
+            stamp.format(new Date(v.createdAt)),
+            kind(v.kind),
+            v.balanceAfter - v.quantity,
+            v.quantity,
+            v.balanceAfter,
+            v.employee ?? '',
+            v.reference ?? '',
+          ])}
+        />
+      </InventoryActions>
       <MetricCards
         items={kinds.map(({ id, label, icon, tone }) => ({
           label,
@@ -335,6 +400,7 @@ export function PharmacyMovements({
                           </td>
                           <td>
                             <span
+                              data-kind={v.kind}
                               className={
                                 'special-badge ' +
                                 (v.kind === 'count'
@@ -370,7 +436,11 @@ export function PharmacyMovements({
             <h2>
               <FileClock size={18} /> تفاصيل الحركة
             </h2>
-            {active && <span className="special-badge">{kind(active.kind)}</span>}
+            {active && (
+              <span className="special-badge" data-kind={active.kind}>
+                {kind(active.kind)}
+              </span>
+            )}
           </div>
           {active ? (
             <>

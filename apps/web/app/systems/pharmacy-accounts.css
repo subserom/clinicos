@@ -49,7 +49,7 @@
   font-variant-numeric: tabular-nums;
   &.account-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.55fr) minmax(365px, 1fr);
+    grid-template-columns: minmax(0, 1.68fr) minmax(365px, 1fr);
     gap: var(--pharmacy-gap);
     align-items: start;
   }

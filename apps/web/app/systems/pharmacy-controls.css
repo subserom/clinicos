@@ -151,8 +151,8 @@
   margin: 0;
 }
 .pharmacy-metrics .pharmacy-metric {
-  --hue: #20ccc9;
-  --glow: #7ce9ef;
+  --hue: #22c7c3;
+  --glow: #83e6e1;
   &[data-tone='green'] {
     --hue: #27c48f;
     --glow: #89f2c6;
@@ -162,11 +162,11 @@
     --glow: #ffbb7f;
   }
   &[data-tone='red'] {
-    --hue: #fd626b;
-    --glow: #ffa6aa;
+    --hue: #f7585c;
+    --glow: #ff9d9f;
   }
   &[data-tone='gold'] {
-    --hue: #ebaf23;
+    --hue: #f6b920;
     --glow: #ffdb7c;
   }
   &[data-tone='blue'] {
@@ -184,13 +184,13 @@
   color: #edf7ff;
   background:
     linear-gradient(
-      115deg,
+      110deg,
       color-mix(in srgb, var(--hue) 10%, transparent),
-      color-mix(in srgb, var(--hue) 20%, transparent)
+      color-mix(in srgb, var(--hue) 19%, transparent)
     ),
-    #0d2636ed;
+    #0b2331;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--hue) 43%, transparent);
+  border: 1px solid color-mix(in srgb, var(--hue) 31%, transparent);
   box-shadow: inset -3px 0 var(--hue);
   font: inherit;
   svg {
@@ -208,7 +208,7 @@
     display: block;
     color: #fff;
     font-weight: 800;
-    font-size: clamp(18px, 1.45vw, 22px);
+    font-size: clamp(18px, 1.55vw, 22px);
     line-height: 1.42;
   }
   small {
@@ -353,4 +353,151 @@
 }
 .special-main[data-system='PharmaOS'] > .pharmacy-workspace-tabs + .ui-card {
   margin-block-start: 16px;
+}
+
+/* Desktop dimensions of the approved 1536px workspace. Leave settings and dialogs alone. */
+@media screen and (min-width: 1150px) {
+  .special-main.workspace-content[data-system='PharmaOS']:has(
+      .pharmacy-workspace-tabs,
+      .pharmacy-kpis
+    ) {
+    padding: 16px 20px;
+    .pharmacy-workspace-tabs {
+      --pharmacy-gap: 16px;
+      :is(.pharmacy-invoice-view, .pharmacy-return-list) > .ui-card {
+        padding: 16px;
+        gap: 14px;
+      }
+      .ui-table thead tr {
+        height: 39px;
+      }
+      .inv-panel .ui-table tbody tr {
+        height: 57px;
+      }
+      .inv-panel + .inv-panel .ui-table tbody tr {
+        height: 49px;
+      }
+      .account-panel .ui-table td {
+        line-height: 1.46;
+        padding-block: 7px;
+      }
+      .account-panel .ui-table td small {
+        line-height: 1.45;
+        font-size: 12.5px;
+      }
+      .pr-table tbody tr {
+        height: 36px;
+      }
+    }
+  }
+}
+@media screen {
+  html[data-theme='glass-dark'] .special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs {
+    --pharmacy-accent: #76e1d7;
+    .ui-card:not([role='dialog']) {
+      background: linear-gradient(115deg, #123142, #0e2736);
+      border-color: #2e5061;
+      box-shadow: 0 5px 18px #04141d2b;
+    }
+    .pharmacy-pos > .ui-card {
+      background: linear-gradient(115deg, #102e3f, #0e2737);
+      border-color: #294c5e;
+      border-radius: 18px;
+    }
+    .pharmacy-product:not(:hover) {
+      background: linear-gradient(130deg, #153a4b, #102d3e);
+      border-color: #315366;
+    }
+    .pharmacy-product-name small {
+      color: #acc4d1;
+    }
+    .pharmacy-product-meta span {
+      color: #8faebb;
+    }
+    .pharmacy-product-add {
+      background: #79dbd4;
+    }
+    .pharmacy-checkout .special-total strong {
+      color: #aefbf0;
+    }
+    .pharmacy-checkout .pharmacy-complete-sale:not(:disabled, :hover),
+    .pharmacy-head-actions .ui-button:not(.secondary, :disabled, :hover) {
+      background: linear-gradient(110deg, #80d6f0, #78dec6);
+      color: #082331;
+      border-color: transparent;
+      font-weight: 800;
+    }
+    .pharmacy-pos .special-cart-line {
+      border-color: #244554;
+    }
+    .pharmacy-pos
+      :is(
+        .special-cart-line select,
+        .special-cart-line .actions,
+        .pharmacy-checkout button.secondary,
+        .pharmacy-payment-methods button[aria-pressed='false']
+      ) {
+      border-radius: 10px;
+      background-color: #0e2a3a;
+      border-color: #294c5e;
+    }
+    :is(.workspace-settings-tabs, .account-switch)[data-measured] {
+      background: #0a1e2d;
+      border-color: #325569;
+      &::before {
+        background: #144955;
+        border-color: #4ac8c0;
+      }
+    }
+    .special-search:not(:focus-within) {
+      background: #091f2e;
+      border-color: #325569;
+    }
+    .special-table-wrap {
+      background: #0e2837;
+      border-color: #294c5d;
+    }
+    .ui-table {
+      th {
+        background: #193e4f;
+        color: #c7dce7;
+      }
+      td {
+        border-color: #294857;
+      }
+      tbody tr:not(:hover, [aria-selected='true']) td {
+        background: transparent;
+      }
+      tbody tr[aria-selected='true'] td {
+        background: var(--pharmacy-selection);
+      }
+      tfoot td {
+        background: #164450;
+      }
+    }
+  }
+}
+.special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs {
+  .pharmacy-pagination .actions .ui-button {
+    min-inline-size: 32px;
+    min-block-size: 32px;
+    padding: 3px 6px;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--muted);
+    &:is(:enabled:hover, [aria-current='page']) {
+      background: var(--pharmacy-selection);
+      color: var(--pharmacy-accent);
+    }
+  }
+  .pharmacy-head-actions .inv-export {
+    margin: 0;
+    gap: 8px;
+  }
+  .pharmacy-head-actions .inv-export button {
+    min-height: 40px;
+    font-size: 14px;
+  }
 }

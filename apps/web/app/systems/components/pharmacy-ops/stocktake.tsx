@@ -22,6 +22,7 @@ import {
 import type { OpsProps } from './context';
 import { api, date, Empty, number, SearchBox } from '../shared';
 import { MetricCards } from './controls';
+import { InventoryActions } from './inventory-actions';
 import { PharmacyPagination } from './pagination';
 
 type CountLine = { batchId: string; expected: number; counted: number };
@@ -194,8 +195,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
   };
   return (
     <div className="inv-area">
-      <div className="inv-heading">
-        <strong>{full ? 'جرد شامل' : 'جرد جزئي'}</strong>
+      <InventoryActions>
         <button
           type="button"
           disabled={saving}
@@ -226,7 +226,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
           <Plus size={16} />
           جرد جديد
         </button>
-      </div>
+      </InventoryActions>
       {panel && (
         <section className="ui-card inv-panel inv-archive">
           <div className="inv-row">
@@ -520,7 +520,7 @@ export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
           <div className="inv-row">
             <h2>
               <ClipboardCheck size={18} />
-              مراجعة الجرد
+              مراجعة الجرد · {full ? 'جرد شامل' : 'جرد جزئي'}
             </h2>
             {complete && <span className="special-badge">اكتمل العدّ</span>}
           </div>

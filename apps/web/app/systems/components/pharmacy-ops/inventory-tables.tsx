@@ -26,7 +26,9 @@ export function StockTableTools({
   filename,
   columns,
   rows,
+  labeled = false,
 }: {
+  labeled?: boolean;
   title: string;
   filename: string;
   columns: string[];
@@ -48,21 +50,21 @@ export function StockTableTools({
         type="button"
         className="ui-button secondary"
         aria-label="تصدير"
-        title="تصدير CSV"
+        title={labeled ? 'تصدير الصفحة الحالية CSV' : 'تصدير CSV'}
         disabled={!rows.length}
         onClick={() => downloadCsv(filename + '-' + baghdadDay() + '.csv', [columns, ...rows])}
       >
-        <Download size={16} />
+        <Download size={16} /> {labeled && 'تصدير'}
       </button>
       <button
         type="button"
         className="ui-button secondary"
         disabled={!rows.length}
         aria-label="طباعة"
-        title="طباعة"
+        title={labeled ? 'طباعة الصفحة الحالية' : 'طباعة'}
         onClick={() => setPrinting(true)}
       >
-        <Printer size={16} />
+        <Printer size={16} /> {labeled && 'طباعة'}
       </button>
       {printing && (
         <PrintDocument>

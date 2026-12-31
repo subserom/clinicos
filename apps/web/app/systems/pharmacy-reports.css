@@ -221,7 +221,7 @@
     font-size: 14px;
     font-weight: 630;
     padding: 10px 12px;
-    min-height: 61px;
+    min-height: 73px;
     border: 1px solid var(--border);
     border-radius: 12px;
     background: color-mix(in srgb, var(--panel) 75%, var(--bg));
@@ -311,7 +311,7 @@
   .pr-donut {
     display: grid;
     place-items: center;
-    width: min(100%, 214px);
+    width: min(100%, 226px);
     aspect-ratio: 1;
     border-radius: 50%;
     margin: auto;
@@ -342,7 +342,7 @@
     div {
       justify-content: space-between;
       flex-wrap: wrap;
-      min-height: 48px;
+      min-height: 52px;
       padding-block: 9px;
       font-size: 13px;
     }

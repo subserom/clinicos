@@ -12,6 +12,8 @@ import {
 } from '../../../../../packages/contracts/src/pharmacy-operations';
 import {
   Plus,
+  ClipboardList,
+  ArrowLeftRight,
   Minus,
   Trash2,
   CheckCheck,
@@ -23,6 +25,8 @@ import {
   Play,
   ReceiptText,
   UserRoundPlus,
+  UserRound,
+  Info,
   Banknote,
   CreditCard,
   ScanLine,
@@ -42,6 +46,7 @@ import PharmacyCustomers from './pharmacy-ops/customers';
 import PharmacyReports from './pharmacy-ops/reports';
 import { PharmacyPurchases } from './pharmacy-ops/purchases';
 import { InventoryProducts, PharmacyPurchaseList } from './pharmacy-ops/inventory-tables';
+import { InventoryActionTarget } from './pharmacy-ops/inventory-actions';
 import { PharmacyMovements } from './pharmacy-ops/movements';
 import { PharmacyPagination } from './pharmacy-ops/pagination';
 import { shouldAutoPrint } from './pharmacy-print-settings';
@@ -130,6 +135,7 @@ export default function Pharmacy({
     [catalogFilter, setCatalogFilter] = useState<StockFilter>('all'),
     [checkoutMethod, setCheckoutMethod] = useState<'cash' | 'card' | 'transfer' | 'credit'>('cash'),
     [inventoryTab, setInventoryTab] = useState('products'),
+    [inventoryActions, setInventoryActions] = useState<HTMLDivElement | null>(null),
     [showPurchaseList, setShowPurchaseList] = useState(false),
     [movementProduct, setMovementProduct] = useState(''),
     [movementBatch, setMovementBatch] = useState(''),
@@ -692,6 +698,7 @@ export default function Pharmacy({
                           </div>
                           <div className="pharmacy-customer-line">
                             <label className="field">
+                              <UserRound size={18} aria-hidden />
                               <select
                                 aria-label="عميل الفاتورة"
                                 value={selectedContact}
@@ -876,7 +883,8 @@ export default function Pharmacy({
                             </button>
                           </div>
                           <p className="special-help">
-                            البيع الآجل يتطلب اختيار عميل. المنتهي غير متاح للبيع.
+                            <Info size={15} aria-hidden /> البيع الآجل يتطلب اختيار عميل. المنتهي
+                            غير متاح للبيع.
                           </p>
                         </aside>
                       </div>
@@ -1129,7 +1137,7 @@ export default function Pharmacy({
                 aria-expanded={showPurchaseList}
                 onClick={() => setShowPurchaseList((v) => !v)}
               >
-                قائمة شراء النواقص
+                <ClipboardList size={16} /> قائمة شراء النواقص
               </button>
               <button type="button" className="ui-button" onClick={() => setModal('product')}>
                 <Plus size={18} />
@@ -1137,91 +1145,98 @@ export default function Pharmacy({
               </button>
             </div>
           )}
-          <SettingsTabs
-            label="أقسام الأدوية والمخزون"
-            value={inventoryTab}
-            onChange={setInventoryTab}
-            activeOnly
-            tabs={[
-              {
-                id: 'products',
-                label: 'الأدوية والأصناف',
-                icon: <Package size={18} />,
-                content: (
-                  <>
-                    {showPurchaseList && can('pharmacy.manage') && (
-                      <PharmacyPurchaseList
-                        rows={catalog.low
-                          .filter((p) => p.active !== false)
-                          .map((product) => ({
-                            id: product.id,
-                            name: product.name,
-                            barcode: product.barcode,
-                            unit: product.unit,
-                            available: stock(product),
-                            threshold: product.lowThreshold,
-                          }))}
-                      />
-                    )}
-                    <InventoryProducts
-                      products={products}
-                      initialFilter={filter}
-                      stock={stock}
-                      canManage={can('pharmacy.manage')}
-                      onMovement={(productId, batchId) => {
-                        setMovementProduct(productId);
-                        setMovementBatch(batchId || '');
-                        setInventoryTab('movements');
-                      }}
-                      editor={(id, select) => (
-                        <PharmacyOperations
-                          data={data}
-                          view="inventory"
-                          base={base}
-                          refresh={refresh}
-                          can={can}
-                          onPending={onPending}
-                          selectedProductId={id}
-                          onSelectProduct={select}
+          {inventoryTab !== 'products' && can('pharmacy.manage') && (
+            <div className="pharmacy-head-actions" ref={setInventoryActions} />
+          )}
+          <InventoryActionTarget.Provider value={inventoryActions}>
+            <SettingsTabs
+              label="أقسام الأدوية والمخزون"
+              value={inventoryTab}
+              onChange={setInventoryTab}
+              activeOnly
+              tabs={[
+                {
+                  id: 'products',
+                  label: 'الأدوية والأصناف',
+                  icon: <Package size={18} />,
+                  content: (
+                    <>
+                      {showPurchaseList && can('pharmacy.manage') && (
+                        <PharmacyPurchaseList
+                          rows={catalog.low
+                            .filter((p) => p.active !== false)
+                            .map((product) => ({
+                              id: product.id,
+                              name: product.name,
+                              barcode: product.barcode,
+                              unit: product.unit,
+                              available: stock(product),
+                              threshold: product.lowThreshold,
+                            }))}
                         />
                       )}
-                    />
-                  </>
-                ),
-              },
-              ...(can('pharmacy.manage')
-                ? [
-                    {
-                      id: 'count',
-                      label: 'الجرد',
-                      content: (
-                        <PharmacyOperations
-                          data={data}
-                          view="inventory"
-                          inventoryPane="count"
-                          base={base}
-                          refresh={refresh}
-                          can={can}
-                          onPending={onPending}
-                        />
-                      ),
-                    },
-                    {
-                      id: 'movements',
-                      label: 'حركة المخزون',
-                      content: (
-                        <PharmacyMovements
-                          base={base}
-                          data={data}
-                          initialBatch={movementBatch}
-                          initialProduct={movementProduct}
-                        />
-                      ),
-                    },
-                  ]
-                : []),
-            ]}
-          />
+                      <InventoryProducts
+                        products={products}
+                        initialFilter={filter}
+                        stock={stock}
+                        canManage={can('pharmacy.manage')}
+                        onMovement={(productId, batchId) => {
+                          setMovementProduct(productId);
+                          setMovementBatch(batchId || '');
+                          setInventoryTab('movements');
+                        }}
+                        editor={(id, select) => (
+                          <PharmacyOperations
+                            data={data}
+                            view="inventory"
+                            base={base}
+                            refresh={refresh}
+                            can={can}
+                            onPending={onPending}
+                            selectedProductId={id}
+                            onSelectProduct={select}
+                          />
+                        )}
+                      />
+                    </>
+                  ),
+                },
+                ...(can('pharmacy.manage')
+                  ? [
+                      {
+                        id: 'count',
+                        label: 'الجرد',
+                        icon: <ClipboardList size={17} />,
+                        content: (
+                          <PharmacyOperations
+                            data={data}
+                            view="inventory"
+                            inventoryPane="count"
+                            base={base}
+                            refresh={refresh}
+                            can={can}
+                            onPending={onPending}
+                          />
+                        ),
+                      },
+                      {
+                        id: 'movements',
+                        label: 'حركة المخزون',
+                        icon: <ArrowLeftRight size={17} />,
+                        content: (
+                          <PharmacyMovements
+                            base={base}
+                            data={data}
+                            initialBatch={movementBatch}
+                            initialProduct={movementProduct}
+                          />
+                        ),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+          </InventoryActionTarget.Provider>
         </div>
       )}
       {view === 'purchases' && (

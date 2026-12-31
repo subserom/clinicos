@@ -322,3 +322,45 @@ test('PharmaOS saves a branch logo and sends a backup only to a confirmed pharma
     await recipient.close();
   }
 });
+
+test('PharmaOS matches the approved cashier proportions and keeps stock actions beside tabs', async ({
+  page,
+  baseURL,
+  isMobile,
+}) => {
+  test.skip(isMobile, 'Desktop workspace layout');
+  await page.setViewportSize({ width: 1536, height: 960 });
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  await page.goto('/systems/PharmaOS?view=sales');
+  await setTheme(page, 'glass-dark');
+  const catalog = page.locator('.pharmacy-pos .pharmacy-catalog');
+  const cart = page.locator('.pharmacy-pos .special-cart');
+  await expect(catalog).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const left = (await cart.boundingBox())!;
+  const right = (await catalog.boundingBox())!;
+  expect(left.y).toBe(right.y);
+  expect(left.height).toBe(right.height);
+  expect(left.height).toBeGreaterThanOrEqual(780);
+  expect(Math.abs(right.width / left.width - 1.25)).toBeLessThan(0.01);
+  expect(right.x - left.x - left.width).toBeCloseTo(16, 0);
+  await page.goto('/systems/PharmaOS?view=inventory');
+  for (const name of ['الجرد', 'حركة المخزون']) {
+    const tab = page.getByRole('tab', { name, exact: true });
+    await tab.click();
+    const action = page.getByRole('button', {
+      name: name === 'الجرد' ? 'جرد جديد' : 'تصدير',
+      exact: true,
+    });
+    await expect(action).toBeVisible();
+    for (const width of [1150, 1536]) {
+      await page.setViewportSize({ width, height: 960 });
+      const a = (await action.boundingBox())!,
+        t = (await tab.boundingBox())!;
+      expect(Math.abs(a.y + a.height / 2 - t.y - t.height / 2), name).toBeLessThan(1);
+    }
+  }
+  const period = page.getByLabel('فترة حركة المخزون');
+  await period.selectOption('1');
+  await expect(period).toHaveValue('1');
+});
