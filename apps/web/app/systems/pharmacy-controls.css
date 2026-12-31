@@ -109,8 +109,6 @@
     width: var(--tab-w);
     height: var(--tab-h);
     box-sizing: border-box;
-    background: color-mix(in srgb, var(--pharmacy-accent) 7%, var(--pharmacy-selection));
-    border: 1px solid var(--pharmacy-accent);
     border-radius: 10px;
     pointer-events: none;
     z-index: -1;
@@ -444,10 +442,6 @@
     :is(.workspace-settings-tabs, .account-switch)[data-measured] {
       background: #0a1e2d;
       border-color: #325569;
-      &::before {
-        background: #144955;
-        border-color: #4ac8c0;
-      }
     }
     .special-search:not(:focus-within) {
       background: #091f2e;

@@ -706,16 +706,41 @@ html:not([data-theme^='glass']) body :is(.unified-workspace, .unified-workspace 
   background: var(--bg);
 }
 
-/* Selected pills retain their fill with a transparent edge. */
-body :is(.workspace-settings-tabs, .account-switch, .cx-tabs, .reception-tabs, .pharmacy-filter-pills, .pharmacy-payment-methods) > button:is([aria-selected='true'], [aria-pressed='true']) {
-  border-color: transparent !important;
+/* Approved teal fill shared by static and sliding tab indicators. */
+body :is(
+  .workspace-settings-tabs,
+  .account-switch,
+  .cx-tabs,
+  .reception-tabs,
+  .pharmacy-filter-pills,
+  .pharmacy-payment-methods
+) {
+  --selected-tab-fill: #247a80;
 }
-body :is(.workspace-settings-tabs, .account-switch, .cx-tabs, .reception-tabs):not([data-measured]) > button:is([aria-selected='true'], [aria-pressed='true']) {
-  background: var(--pharmacy-selection, var(--surface-strong));
-  color: var(--ink);
+body :is(
+  .workspace-settings-tabs,
+  .account-switch,
+  .cx-tabs,
+  .reception-tabs,
+  .pharmacy-filter-pills,
+  .pharmacy-payment-methods
+) > button:is([aria-selected='true'], [aria-pressed='true']) {
+  border-color: transparent !important;
+  color: #fff !important;
+}
+body :is(
+  .workspace-settings-tabs,
+  .account-switch,
+  .cx-tabs,
+  .reception-tabs,
+  .pharmacy-filter-pills,
+  .pharmacy-payment-methods
+):not([data-measured]) > button:is([aria-selected='true'], [aria-pressed='true']) {
+  background: var(--selected-tab-fill);
 }
 body :is(.workspace-settings-tabs, .account-switch)[data-measured]::before {
-  border-color: transparent !important;
+  background: var(--selected-tab-fill);
+  border: none;
 }
 
 /* Reserve room for the chevron at the inline end in both reading directions. */
