@@ -1,3 +1,4 @@
+import SettingsTabs from '../components/ui/settings-tabs';
 import { useRef, useState, type FormEvent } from 'react';
 import {
   vetStockCategories,
@@ -49,141 +50,170 @@ export default function VetStock({ base, locale }: { base: string; locale: VetLo
     history ? base + '/stock/' + history.id + '/movements?page=' + historyPage : '',
     revision,
   );
+  const sections = [
+    { id: 'items', label: locale === 'ar' ? 'الأصناف والتشغيلات' : 'Products and lots' },
+    { id: 'count', label: locale === 'ar' ? 'الجرد' : 'Stock count' },
+    { id: 'history', label: t('movements') },
+  ];
   return (
-    <div className="ui-form">
-      <section className="ui-card ui-form">
-        <div className="actions">
-          <label className="field">
-            <span>{t('search')}</span>
-            <input
-              type="search"
-              maxLength={120}
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setPage(1);
-              }}
-            />
-          </label>
-          <button
-            type="button"
-            className="ui-button primary"
-            onClick={() => setModal({ type: 'addItem' })}
-          >
-            {t('newItem')}
-          </button>
-        </div>
-        {!!data?.error && <p role="alert">{vetError(data.error, locale)}</p>}
-        {data?.data?.rows.length === 0 && <p>{t('empty')}</p>}
-        {!!data?.data?.rows.length && (
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {(['item', 'category', 'available', 'lots', 'actions'] as const).map((id) => (
-                    <th key={id}>{t(id)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.data.rows.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <strong>{item.name}</strong>
-                      <small>
-                        <bdi>{item.sku}</bdi> {item.supplier}
-                      </small>
-                    </td>
-                    <td>{t(item.category)}</td>
-                    <td>
-                      {item.available} {item.unit}
-                      {Number(item.available) <= Number(item.reorderLevel) && (
-                        <small>{t('low')}</small>
-                      )}
-                      {item.expiring && <small>{t('expiring')}</small>}
-                    </td>
-                    <td>
-                      {!!item.lots.length && (
-                        <details>
-                          <summary>{t('lots')}</summary>
-                          {item.lots.map((lot) => (
-                            <section key={lot.id} className="vet-diagnostic-card">
-                              <strong>{lot.lot}</strong> · {lot.onHand} {item.unit}
-                              <small>
-                                {lot.expiry ? dateLabel(lot.expiry, locale) : '—'} · {lot.location}
-                              </small>
-                              <div className="actions">
-                                {(['adjust', 'waste', 'expired'] as const).map((type) => (
-                                  <button
-                                    key={type}
-                                    className="text-button"
-                                    onClick={() => setModal({ type, item, lotId: lot.id })}
-                                  >
-                                    {t(type)}
-                                  </button>
+    <div className="ui-form vet-stock-tabs">
+      <SettingsTabs
+        label={t('stock')}
+        activeOnly
+        tabs={sections.map(({ id: mode, label }) => ({
+          id: mode,
+          label,
+          content: (
+            <section className="ui-card ui-form">
+              <div className="actions">
+                <label className="field">
+                  <span>{t('search')}</span>
+                  <input
+                    type="search"
+                    maxLength={120}
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(1);
+                    }}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="ui-button primary"
+                  hidden={mode !== 'items'}
+                  onClick={() => setModal({ type: 'addItem' })}
+                >
+                  {t('newItem')}
+                </button>
+              </div>
+              {!!data?.error && <p role="alert">{vetError(data.error, locale)}</p>}
+              {data?.data?.rows.length === 0 && <p>{t('empty')}</p>}
+              {!!data?.data?.rows.length && (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        {(['item', 'category', 'available', 'lots', 'actions'] as const).map(
+                          (id) => (
+                            <th
+                              key={id}
+                              hidden={
+                                (mode === 'history' && id === 'lots') ||
+                                (mode === 'count' && id === 'actions')
+                              }
+                            >
+                              {t(id)}
+                            </th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {data.data.rows.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.name}</strong>
+                            <small>
+                              <bdi>{item.sku}</bdi> {item.supplier}
+                            </small>
+                          </td>
+                          <td>{t(item.category)}</td>
+                          <td>
+                            {item.available} {item.unit}
+                            {Number(item.available) <= Number(item.reorderLevel) && (
+                              <small>{t('low')}</small>
+                            )}
+                            {item.expiring && <small>{t('expiring')}</small>}
+                          </td>
+                          <td hidden={mode === 'history'}>
+                            {mode !== 'history' && !!item.lots.length && (
+                              <details open={mode === 'count' || undefined}>
+                                <summary>{t('lots')}</summary>
+                                {item.lots.map((lot) => (
+                                  <section key={lot.id} className="vet-diagnostic-card">
+                                    <strong>{lot.lot}</strong> · {lot.onHand} {item.unit}
+                                    <small>
+                                      {lot.expiry ? dateLabel(lot.expiry, locale) : '—'} ·{' '}
+                                      {lot.location}
+                                    </small>
+                                    <div className="actions">
+                                      {(['adjust', 'waste', 'expired'] as const).map((type) => (
+                                        <button
+                                          key={type}
+                                          className="text-button"
+                                          onClick={() => setModal({ type, item, lotId: lot.id })}
+                                        >
+                                          {t(type)}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </section>
                                 ))}
-                              </div>
-                            </section>
-                          ))}
-                        </details>
-                      )}
-                    </td>
-                    <td>
-                      <div className="actions">
-                        <button
-                          className="text-button"
-                          type="button"
-                          onClick={() => setModal({ type: 'receive', item })}
-                        >
-                          {t('receive')}
-                        </button>
-                        <button
-                          className="text-button"
-                          type="button"
-                          onClick={() => setModal({ type: 'dispense', item })}
-                        >
-                          {t('dispense')}
-                        </button>
-                        <button
-                          className="text-button"
-                          type="button"
-                          onClick={() => {
-                            showHistory(item);
-                            setHistoryPage(1);
-                          }}
-                        >
-                          {t('movements')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {data?.data && (page > 1 || data.data.pages > 1) && (
-          <div className="actions">
-            <button
-              className="ui-button secondary"
-              disabled={page <= 1}
-              onClick={() => setPage(page - 1)}
-            >
-              {queueText(locale, 'previous')}
-            </button>
-            <span>
-              {page} / {data.data.pages}
-            </span>
-            <button
-              className="ui-button secondary"
-              disabled={page >= data.data.pages}
-              onClick={() => setPage(page + 1)}
-            >
-              {queueText(locale, 'next')}
-            </button>
-          </div>
-        )}
-      </section>
+                              </details>
+                            )}
+                          </td>
+                          <td hidden={mode === 'count'}>
+                            <div className="actions">
+                              <button
+                                hidden={mode !== 'items'}
+                                className="text-button"
+                                type="button"
+                                onClick={() => setModal({ type: 'receive', item })}
+                              >
+                                {t('receive')}
+                              </button>
+                              <button
+                                hidden={mode !== 'items'}
+                                className="text-button"
+                                type="button"
+                                onClick={() => setModal({ type: 'dispense', item })}
+                              >
+                                {t('dispense')}
+                              </button>
+                              <button
+                                className="text-button"
+                                type="button"
+                                onClick={() => {
+                                  showHistory(item);
+                                  setHistoryPage(1);
+                                }}
+                              >
+                                {t('movements')}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {data?.data && (page > 1 || data.data.pages > 1) && (
+                <div className="actions">
+                  <button
+                    className="ui-button secondary"
+                    disabled={page <= 1}
+                    onClick={() => setPage(page - 1)}
+                  >
+                    {queueText(locale, 'previous')}
+                  </button>
+                  <span>
+                    {page} / {data.data.pages}
+                  </span>
+                  <button
+                    className="ui-button secondary"
+                    disabled={page >= data.data.pages}
+                    onClick={() => setPage(page + 1)}
+                  >
+                    {queueText(locale, 'next')}
+                  </button>
+                </div>
+              )}
+            </section>
+          ),
+        }))}
+      />
       {history && !modal && (
         <WorkbenchDialog
           title={t('movements')}

@@ -162,6 +162,8 @@ export default function VetFinance({
       : '',
     revision,
   );
+  const [summaryId, setSummaryId] = useState('');
+  const summary = invoices?.data?.rows.find((row) => row.id === summaryId) ?? invoices?.data?.rows[0];
   const data = tab === 'invoices' ? invoices : tab === 'expenses' ? expenses : shifts;
   const complete = () => {
     refresh((n) => n + 1);
@@ -267,7 +269,7 @@ export default function VetFinance({
               </div>
             )}
             {!!invoices?.data?.rows.length && (
-              <div className="table-wrap">
+              <div className="vet-invoice-layout"><div className="table-wrap">
                 <table>
                   <thead>
                     <tr>
@@ -280,7 +282,7 @@ export default function VetFinance({
                   </thead>
                   <tbody>
                     {invoices.data.rows.map((row) => (
-                      <tr key={row.id}>
+                      <tr key={row.id} data-current={row.id === summary?.id} onClick={() => setSummaryId(row.id)} onFocus={() => setSummaryId(row.id)}>
                         <td>
                           <button
                             className="text-button"
@@ -312,6 +314,15 @@ export default function VetFinance({
                     ))}
                   </tbody>
                 </table>
+              </div>
+              {summary && <aside className="vet-invoice-summary">
+                <h2>{t('preview')}</h2>
+                <strong>{summary.ownerName}</strong><bdi>{summary.serial}</bdi>
+                {(['totalIqd', 'paidIqd', 'balance'] as const).map((key) => (
+                  <p key={key}><span>{t(key)}</span><b>{asMoney(locale, key === 'balance' ? summary.totalIqd - summary.paidIqd : summary[key])} {t('iqd')}</b></p>
+                ))}
+                <button className="ui-button secondary" onClick={() => { setInvoiceId(summary.id); setOpen('invoice'); }}>{t('preview')}</button>
+              </aside>}
               </div>
             )}
           </>

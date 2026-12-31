@@ -9,7 +9,7 @@ export function useTabMotion(value?: string) {
 
   useLayoutEffect(() => {
     const list = ref.current;
-    if (!list?.closest('.pharmacy-workspace-tabs')) return;
+    if (!list?.closest('.pharmacy-workspace-tabs, .vet-stock-tabs')) return;
     const buttons = Array.from(list.querySelectorAll<HTMLButtonElement>(':scope > button'));
     const index = buttons.findIndex((b) =>
       b.matches('[aria-selected="true"],[aria-pressed="true"]'),
