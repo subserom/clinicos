@@ -693,3 +693,58 @@ body .clinic-notification-entry {
     .search-pill { transition: width 180ms ease-out; }
   }
 }
+
+/* Use the same canvas from the toolbar to the bottom of every solid workspace. */
+html:not([data-theme^='glass']) body:has(.unified-workspace) {
+  background: var(--bg);
+}
+html:not([data-theme^='glass']) body:has(.unified-workspace) .global-theme {
+  margin-block-end: 8px;
+  background: var(--bg);
+}
+html:not([data-theme^='glass']) body :is(.unified-workspace, .unified-workspace > :is(.workspace-content, .clinic-main, .main-column)) {
+  background: var(--bg);
+}
+
+/* Selected pills retain their fill with a transparent edge. */
+body :is(.workspace-settings-tabs, .account-switch, .cx-tabs, .reception-tabs, .pharmacy-filter-pills, .pharmacy-payment-methods) > button:is([aria-selected='true'], [aria-pressed='true']) {
+  border-color: transparent !important;
+}
+body :is(.workspace-settings-tabs, .account-switch, .cx-tabs, .reception-tabs):not([data-measured]) > button:is([aria-selected='true'], [aria-pressed='true']) {
+  background: var(--pharmacy-selection, var(--surface-strong));
+  color: var(--ink);
+}
+body :is(.workspace-settings-tabs, .account-switch)[data-measured]::before {
+  border-color: transparent !important;
+}
+
+/* Reserve room for the chevron at the inline end in both reading directions. */
+body select:not([multiple], [size]:not([size='1']), .branch-filter select) {
+  appearance: none;
+  padding-inline-end: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='none' stroke='%23436679' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7' d='m3 5 4 4 4-4'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 14px 14px;
+  background-position: right 10px center;
+}
+body select:dir(rtl):not([multiple], [size]:not([size='1']), .branch-filter select) {
+  background-position: left 10px center;
+}
+html:is([data-theme='dark'], [data-theme='glass-dark']) body select:not([multiple], [size]:not([size='1']), .branch-filter select) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='none' stroke='%23d4edf7' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.7' d='m3 5 4 4 4-4'/%3E%3C/svg%3E");
+}
+
+html[data-planet-navigation]::view-transition-group(login-planet) {
+  animation-duration: 640ms;
+  animation-timing-function: cubic-bezier(.2,.75,.22,1);
+  z-index: 2;
+}
+html[data-planet-navigation]::view-transition-group(root) {
+  animation-duration: 420ms;
+}
+html[data-planet-navigation]::view-transition-new(login-form) {
+  animation: reveal-login-form 480ms 140ms cubic-bezier(.2,.75,.22,1) both;
+}
+@keyframes reveal-login-form {
+  from { opacity: 0; transform: translateX(24px); }
+}

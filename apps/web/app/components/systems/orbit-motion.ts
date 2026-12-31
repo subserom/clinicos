@@ -43,6 +43,7 @@ export function startOrbitMotion(screen: HTMLElement) {
       body.cx = ((links[i].left + links[i].width * 0.5) * 2) / innerWidth - 1;
       body.cy = ((links[i].top + links[i].height * 0.5) * 2) / innerHeight - 1;
       // Fade orbital lines where a system name would cross them.
+      if (w === 0 || h === 0) return;
       const q = captions[i],
         mask = cuts[i];
       mask.setAttribute('cx', String((1000 * (q.x + q.width * 0.5 - left)) / w));

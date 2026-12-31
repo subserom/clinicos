@@ -512,3 +512,75 @@
     transition: none;
   }
 }
+
+/* Match the final position of the planet to the illustration in the login layout. */
+.shell .illustration {
+  view-transition-name: login-planet;
+  width: min(94%, 71svh);
+  max-height: none;
+  aspect-ratio: 1;
+  mask-image: none;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 2px solid var(--cd, var(--aqua));
+  box-shadow: 0 0 32px color-mix(in srgb, var(--cd, var(--aqua)) 35%, transparent);
+}
+.shell .illustration img {
+  scale: 1;
+  transform: none;
+}
+@media (min-width: 761px) {
+  .shell[dir='ltr'] .illustration {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .shell[dir='ltr'] .panel {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .shell[dir='ltr'] .layout {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  }
+}
+@media (max-width: 760px) {
+  .shell .illustration {
+    width: min(75%, 24svh);
+  }
+}
+:global(html[data-planet-navigation]) .panel {
+  view-transition-name: login-form;
+}
+:global(html[data-planet-navigation]) :is(.illustration, .panel, .header) {
+  animation: none;
+}
+
+:global(html:is([data-theme='dark'], [data-theme='glass-dark'])) .shell::before {
+  background:
+    linear-gradient(to right, #00131c12 5%, #00131c 75%),
+    url('../systems/orbit/sky.webp') left center / cover no-repeat;
+}
+.shell .illustration {
+  overflow: visible;
+}
+.shell .illustration img {
+  border-radius: inherit;
+}
+.shell .illustration::after {
+  content: '';
+  position: absolute;
+  inset: 14% -12%;
+  border: 1px solid color-mix(in srgb, var(--cd, var(--aqua)) 58%, transparent);
+  border-radius: 50%;
+  box-shadow: 0 0 9px color-mix(in srgb, var(--cd, var(--aqua)) 24%, transparent);
+  transform: rotate(-24deg) scaleY(0.54);
+  pointer-events: none;
+}
+
+/* Keep a visible landing point on phones without crowding the sign-in form. */
+@media (max-width: 760px) {
+  .shell:not(:has([data-invited='true'])) .illustration {
+    display: block;
+    width: min(55vw, 16svh);
+    margin-block: 0 8px;
+  }
+}

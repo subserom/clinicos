@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { LoginSystem } from '../systems/login-catalog';
 import styles from './auth.module.css';
+import { planets } from '../systems/planets';
 import { signInScenes } from './scenes';
 
 export default function AuthShell({
@@ -38,7 +39,13 @@ export default function AuthShell({
           </header>
           {children}
         </section>
-        <div className={styles.illustration} data-system={system} aria-hidden="true">
+        <div
+          className={styles.illustration}
+          data-system={system}
+          data-login-planet={system}
+          style={planets.find((planet) => planet.system === system)?.style}
+          aria-hidden="true"
+        >
           <Image src={signInScenes[system]} alt="" fill loading="eager" unoptimized />
         </div>
       </main>

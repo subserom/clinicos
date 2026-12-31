@@ -3,7 +3,6 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { preload } from 'react-dom';
 import { Images, LayoutGrid, UserRoundPlus } from 'lucide-react';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { vetText } from '../../../../../packages/localization/src/vet';
@@ -59,7 +58,7 @@ function SystemPlanet({
   const { system, name, icon: Icon } = planet;
   return (
     <>
-      <span className={styles.portrait} aria-hidden="true">
+      <span className={styles.portrait} data-planet-portrait aria-hidden="true">
         <span className={styles.corona} />
         {['back', 'front'].map((side) => (
           <span className={styles.equator} data-side={side} key={side}>
@@ -111,24 +110,59 @@ export default function SystemsHome() {
   const [hover, setHover] = useState<LoginSystem>();
   const [focused, setFocused] = useState<LoginSystem>();
   const router = useRouter();
-  const [launch, setLaunch] = useState<LoginSystem>();
-  const active = launch ?? hover ?? focused;
+  const navigating = useRef(false);
+  const active = hover ?? focused;
   const selection = planets.find((p) => p.system === active);
-  useEffect(() => {
-    if (!launch) return startOrbitMotion(screen.current!);
-    const navigate = window.setTimeout(() => router.push(loginPath(launch)), 340);
-    // Restore the chooser if the navigation stalls or is cancelled.
-    const reset = window.setTimeout(() => setLaunch(undefined), 5000);
-    return () => {
-      window.clearTimeout(navigate);
-      window.clearTimeout(reset);
+  useEffect(() => startOrbitMotion(screen.current!), []);
+
+  function openSystem(system: LoginSystem, item: HTMLElement) {
+    const portrait = item.querySelector<HTMLElement>('[data-planet-portrait]');
+    if (
+      !portrait ||
+      !document.startViewTransition ||
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+    )
+      return false;
+    if (navigating.current) return true;
+
+    navigating.current = true;
+    portrait.style.viewTransitionName = 'login-planet';
+    document.documentElement.dataset.planetNavigation = 'true';
+
+    const transition = document.startViewTransition(
+      () =>
+        new Promise<void>((resolve) => {
+          const finish = () => {
+            clearTimeout(timeout);
+            observer.disconnect();
+            resolve();
+          };
+          const observer = new MutationObserver(() => {
+            if (
+              document.querySelector('[data-login-planet]')?.getAttribute('data-login-planet') ===
+              system
+            ) {
+              finish();
+            }
+          });
+          const timeout = window.setTimeout(finish, 2800);
+          observer.observe(document.body, { childList: true, subtree: true });
+          router.push(loginPath(system), { scroll: false });
+        }),
+    );
+
+    const cleanup = () => {
+      document.documentElement.removeAttribute('data-planet-navigation');
+      portrait.style.removeProperty('view-transition-name');
+      navigating.current = false;
     };
-  }, [launch, router]);
+    void transition.finished.then(cleanup, cleanup);
+    return true;
+  }
   return (
     <div
       className={styles.screen}
       ref={screen}
-      data-launching={!!launch}
       data-style={illustrated ? 'art' : 'icons'}
       dir="rtl"
       lang="ar"
@@ -160,13 +194,18 @@ export default function SystemsHome() {
                 aria-label={'اختيار نظام ' + system}
                 aria-description={system === 'VetOS' ? vetText.ar.description : name}
                 href={loginPath(system)}
-                prefetch={false}
-                onNavigate={(event) => {
-                  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-                  event.preventDefault();
-                  if (launch) return;
-                  preload(signInScenes[system].src, { as: 'image' });
-                  setLaunch(system);
+                prefetch={true}
+                onClick={(event) => {
+                  if (
+                    event.defaultPrevented ||
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  if (openSystem(system, event.currentTarget)) event.preventDefault();
                 }}
                 onPointerEnter={(e) => {
                   if (e.pointerType !== 'touch') setHover(system);
@@ -187,11 +226,6 @@ export default function SystemsHome() {
           })}
         </nav>
       </main>
-      {launch && (
-        <div role="status" className={styles.waiting}>
-          {launch}
-        </div>
-      )}
     </div>
   );
 }
