@@ -95,6 +95,10 @@
 .tools > a {
   padding-inline: 19px;
 }
+.tools > .installButton {
+  padding-inline: 14px;
+  color: var(--focus);
+}
 .tools > :is(a, button):hover,
 .tools :global(.appearance-circle):hover {
   color: var(--focus);
@@ -1041,6 +1045,16 @@
   .tools :global(.appearance-circle) {
     width: 36px;
     height: 36px;
+  }
+  .tools > .installButton {
+    padding-inline: 9px;
+  }
+  .installButton span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }
 @media (max-width: 419px) {
