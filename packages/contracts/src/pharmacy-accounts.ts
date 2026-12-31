@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { daySchema } from './clinic';
 
-export const pharmacyReportTabs = ['sales', 'profit', 'stock', 'purchases', 'debts'] as const;
+export const pharmacyReportTabs = [
+  'sales',
+  'profit',
+  'stock',
+  'purchases',
+  'debts',
+  'sales-profit',
+  'purchases-stock',
+] as const;
 export const pharmacyReportQuery = z
   .strictObject({
     from: daySchema,
@@ -31,6 +39,7 @@ export type PharmacyReport = {
       id: string;
       cells: PharmacyReportCell[];
       customer?: { id: string; branchId: string };
+      supplier?: { id: string; branchId: string };
     }[];
     totals?: PharmacyReportCell[];
   }[];

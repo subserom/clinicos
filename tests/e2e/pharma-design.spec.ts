@@ -71,7 +71,7 @@ test('PharmaOS shares the compact workspace heading and refreshes stock without 
       );
   }
   await expect(header.getByRole('button', { name: 'تحديث', exact: true })).toHaveCount(0);
-  const search = page.getByRole('textbox', { name: 'ابحث عن صنف بالاسم أو الباركود' });
+  const search = page.getByRole('textbox', { name: 'ابحث بالاسم أو الباركود أو رقم التشغيلة' });
   await search.fill('AUTO-REFRESH');
   const row = page.getByRole('row', { name: /صنف التحديث التلقائي/ });
   await expect(row).toHaveCount(0);
@@ -138,9 +138,15 @@ test('PharmaOS shows sale actions on narrow screens and isolates inventory filte
   await page.clock.install();
   await page.goto('/systems/PharmaOS');
   await page.getByRole('button', { name: /أصناف بمخزون منخفض/ }).click();
+  await expect(page.getByRole('button', { name: /مخزون منخفض/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'الفلاتر' }).click();
   await expect(page.getByRole('combobox', { name: 'حالة المخزون', exact: true })).toHaveValue(
     'low',
   );
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('row', { name: /دواء غير متوفر للاختبار/ })).toBeVisible();
   await expect(page.getByRole('row', { name: /دواء متاح للاختبار/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'فتح قائمة النظام', exact: true }).click();

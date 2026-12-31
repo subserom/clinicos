@@ -230,11 +230,26 @@ export class PharmacyOperationsController {
     @Req() r: Request,
     @Param('branch') b: string,
     @Param('kind') kind: string,
+    @Query('id') id?: string,
+    @Query('summary') summary?: string,
   ) {
     const s = await this.actor(r, b, 'pharmacy.manage');
     const type = parse(z.enum(['count', 'purchase']), kind);
+    if (type === 'count' && summary === '1') {
+      return this.access.db.$queryRaw`
+        SELECT id, "updatedAt", payload->>'reason' AS reason
+        FROM "PharmacyOperationDraft" WHERE "organizationId"=${s.organizationId}::uuid
+        AND "branchId"=${b}::uuid AND kind='count' AND "finalizedId" IS NULL
+        ORDER BY "updatedAt" DESC LIMIT 100`;
+    }
     return this.access.db.pharmacyOperationDraft.findMany({
-      where: { organizationId: s.organizationId, branchId: b, kind: type, finalizedId: null },
+      where: {
+        organizationId: s.organizationId,
+        branchId: b,
+        kind: type,
+        finalizedId: null,
+        id: id ? parse(z.uuid(), id) : undefined,
+      },
       select: { id: true, version: true, payload: true, updatedAt: true },
       orderBy: { updatedAt: 'desc' },
       take: 100,
@@ -253,7 +268,7 @@ export class PharmacyOperationsController {
     const values = payload && typeof payload === 'object' ? payload : {};
     const checked =
       type === 'count'
-        ? parse(c.inventoryCount, { ...values, requestKey: input.id })
+        ? parse(c.inventoryCountDraft, { ...values, requestKey: input.id })
         : parse(purchaseSchema, { ...values, requestKey: input.id });
     const { requestKey, draft, ...data } = checked;
     if (draft) throw new BadRequestException();
@@ -321,6 +336,7 @@ export class PharmacyOperationsController {
     const where = {
       ...scope,
       ...(q.batchId ? { batchId: q.batchId } : {}),
+      ...(q.productId ? { productId: q.productId } : {}),
       ...(q.kind ? { kind: q.kind } : {}),
       createdAt: {
         gte: q.from ? new Date(q.from + 'T00:00:00+03:00') : undefined,
@@ -344,13 +360,54 @@ export class PharmacyOperationsController {
             : undefined,
         ]);
         const id = z.uuid().safeParse(q.reference);
+        // A return movement points to the return record, not directly to its invoice.
+        const sourceIds = async (invoiceIds: string[]) => {
+          if (!invoiceIds.length) return [];
+          const returns = await tx.pharmacyReturn.findMany({
+            where: { ...scope, invoiceId: { in: invoiceIds } },
+            select: { id: true },
+          });
+          return [...invoiceIds, ...returns.map((row) => row.id)];
+        };
+        const alternatives: Prisma.PharmacyMovementWhereInput[] = [];
+        if (q.search) {
+          const match = { contains: q.search, mode: 'insensitive' as const };
+          const [lots, docs] = await Promise.all([
+            tx.pharmacyBatch.findMany({
+              where: {
+                ...scope,
+                OR: [
+                  { batch: match },
+                  {
+                    product: {
+                      OR: [{ name: match }, { scientificName: match }, { barcode: match }],
+                    },
+                  },
+                ],
+              },
+              select: { id: true },
+            }),
+            tx.systemInvoice.findMany({
+              where: { ...scope, reference: match },
+              select: { id: true },
+            }),
+          ]);
+          alternatives.push(
+            { batchId: { in: lots.map((l) => l.id) } },
+            { sourceId: { in: await sourceIds(docs.map((d) => d.id)) } },
+          );
+        }
         const filtered = {
           ...where,
+          ...(alternatives.length ? { OR: alternatives } : {}),
           ...(employees ? { actorId: { in: employees.map((employee) => employee.id) } } : {}),
           ...(invoices
             ? {
                 sourceId: {
-                  in: [...invoices.map((invoice) => invoice.id), ...(id.success ? [id.data] : [])],
+                  in: [
+                    ...(await sourceIds(invoices.map((invoice) => invoice.id))),
+                    ...(id.success ? [id.data] : []),
+                  ],
                 },
               }
             : {}),
@@ -365,7 +422,7 @@ export class PharmacyOperationsController {
           tx.pharmacyMovement.count({ where: filtered }),
           tx.pharmacyMovement.groupBy({
             by: ['kind'],
-            where: filtered,
+            where: { ...filtered, kind: undefined },
             _count: { _all: true },
             orderBy: { kind: 'asc' },
           }),
@@ -375,20 +432,28 @@ export class PharmacyOperationsController {
           select: { id: true, name: true },
         });
         const actors = new Map(users.map((user) => [user.id, user.name]));
+        const ids = rows.flatMap((row) => (row.sourceId ? [row.sourceId] : []));
+        const returns = await tx.pharmacyReturn.findMany({
+          where: { ...scope, id: { in: ids } },
+          select: { id: true, invoiceId: true },
+        });
+        const originals = new Map(returns.map((r) => [r.id, r.invoiceId]));
         const sources = await tx.systemInvoice.findMany({
-          where: {
-            ...scope,
-            id: { in: rows.flatMap((row) => (row.sourceId ? [row.sourceId] : [])) },
-          },
+          where: { ...scope, id: { in: [...ids, ...originals.values()] } },
           select: { id: true, reference: true },
         });
         const references = new Map(sources.map((invoice) => [invoice.id, invoice.reference]));
         return {
-          rows: rows.map(({ unitCost, ...row }) => ({
-            ...row,
-            employee: actors.get(row.actorId),
-            reference: row.sourceId ? references.get(row.sourceId) : undefined,
-          })),
+          rows: rows.map(({ unitCost, ...row }) => {
+            const invoiceId = row.sourceId ? (originals.get(row.sourceId) ?? row.sourceId) : '';
+            const reference = references.get(invoiceId);
+            return {
+              ...row,
+              employee: actors.get(row.actorId),
+              reference,
+              invoiceId: reference ? invoiceId : undefined,
+            };
+          }),
           total,
           kinds: kinds.map((entry) => ({ kind: entry.kind, count: entry._count._all })),
         };
@@ -425,12 +490,21 @@ export class PharmacyOperationsController {
       return saved;
     });
   }
-  @Get('counts') async countHistory(@Req() r: Request, @Param('branch') b: string) {
+  @Get('counts') async countHistory(
+    @Req() r: Request,
+    @Param('branch') b: string,
+    @Query('id') id?: string,
+    @Query('summary') summary?: string,
+  ) {
     const s = await this.actor(r, b, 'pharmacy.manage');
     return this.access.db.pharmacyCount.findMany({
-      where: { organizationId: s.organizationId, branchId: b },
+      where: {
+        organizationId: s.organizationId,
+        branchId: b,
+        id: id ? parse(z.uuid(), id) : undefined,
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: { id: true, createdAt: true, reason: true, lines: true },
+      select: { id: true, createdAt: true, reason: true, lines: summary !== '1' },
       take: 50,
     });
   }
@@ -452,15 +526,47 @@ export class PharmacyOperationsController {
       }
       const id = randomUUID();
       await finalizePharmacyDraft(tx, s, 'count', v.draft, id);
+      // Validate the entire snapshot while holding the branch lock. New batches also
+      // invalidate a full count, even if all submitted quantities still match.
+      const scope = { organizationId: s.organizationId, branchId: b };
+      const batches = await tx.pharmacyBatch.findMany({
+        where: { ...scope, ...(!v.full ? { id: { in: v.lines.map((l) => l.batchId) } } : {}) },
+        select: { id: true, quantity: true, productId: true, unitCost: true },
+      });
+      const byId = new Map(batches.map((batch) => [batch.id, batch]));
+      if (v.full && batches.length !== v.lines.length)
+        throw new ConflictException('تغيّرت قائمة التشغيلات. راجع الجرد الشامل قبل التسوية.');
+      const changes: Prisma.PharmacyMovementCreateManyInput[] = [];
       for (const l of v.lines) {
-        const batch = await tx.pharmacyBatch.findFirst({
-          where: { id: l.batchId, organizationId: s.organizationId, branchId: b },
-        });
+        const batch = byId.get(l.batchId);
         if (!batch) throw new NotFoundException();
         if (batch.quantity !== l.expected)
           throw new ConflictException('تغيّر رصيد التشغيلة؛ أعد التحميل قبل التسوية.');
         if (l.counted !== l.expected)
-          await stockMovement(tx, s, batch, l.counted - l.expected, 'count', v.reason, id);
+          changes.push({
+            ...scope,
+            batchId: batch.id,
+            productId: batch.productId,
+            unitCost: batch.unitCost,
+            quantity: l.counted - l.expected,
+            balanceAfter: l.counted,
+            kind: 'count',
+            reason: v.reason,
+            sourceId: id,
+            actorId: s.user.id,
+          });
+      }
+      // Avoid two database round trips per line on large counts. The movement log,
+      // batch updates, draft finalization and count remain in a single transaction.
+      if (changes.length) {
+        const updated = await tx.$executeRaw`
+          UPDATE "PharmacyBatch" b SET quantity = c.counted
+          FROM jsonb_to_recordset(${JSON.stringify(v.lines)}::jsonb)
+            AS c("batchId" uuid, expected integer, counted integer)
+          WHERE b.id=c."batchId" AND b."organizationId"=${s.organizationId}::uuid
+            AND b."branchId"=${b}::uuid AND b.quantity=c.expected AND c.counted<>c.expected`;
+        if (updated !== changes.length) throw new ConflictException('تغيّر الرصيد أثناء الجرد.');
+        await tx.pharmacyMovement.createMany({ data: changes });
       }
       await tx.pharmacyCount.create({
         data: {

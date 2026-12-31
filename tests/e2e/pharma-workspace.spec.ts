@@ -96,6 +96,7 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await snapshot('12-overview');
 
   await nav('البيع');
+  await expect(page.locator('.pharmacy-product small').first()).toHaveText('Synthetic A');
   await page.getByRole('button', { name: 'إضافة دواء اختبار ألف', exact: true }).click();
   const checkout = page.getByRole('button', { name: 'إتمام البيع' });
   await expect(checkout).toBeEnabled();
@@ -108,15 +109,38 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await page.getByRole('button', { name: 'تعليق الفاتورة', exact: true }).click();
   await expect(page.getByRole('status').getByText(/تم تعليق الفاتورة/)).toBeVisible();
   await tab('الفواتير');
-  await page.getByRole('combobox', { name: 'تصفية الفواتير حسب الحالة' }).selectOption('held');
-  await expect(page.getByRole('button', { name: 'استكمال البيع' })).toBeVisible();
+  const lists = page.getByRole('group', { name: 'قوائم فواتير البيع' });
+  await expect(lists.getByRole('button', { name: /المسجّلة/ })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(page.getByRole('button', { name: 'استكمال البيع' })).toHaveCount(0);
+  await lists.getByRole('button', { name: /المعلّقة/ }).click();
+  await expect(
+    page.getByRole('article').getByRole('button', { name: 'استكمال البيع' }),
+  ).toBeVisible();
+  await lists.getByRole('button', { name: /المسجّلة/ }).click();
+  const filters = page.getByRole('button', { name: 'الفلاتر', exact: true });
+  await filters.click();
   await page.getByRole('combobox', { name: 'تصفية الفواتير حسب الحالة' }).selectOption('complete');
+  await page.getByRole('button', { name: 'تطبيق', exact: true }).click();
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'تفاصيل الفاتورة', exact: true })).toBeVisible();
   await snapshot('02-sales-invoices');
   await page.getByRole('button', { name: 'إنشاء مرتجع', exact: true }).click();
   await expect(page.getByLabel('فاتورة المرتجع')).toHaveValue(sale.id);
   await tab('المرتجعات');
+  await expect(page.getByRole('button', { name: 'تحديث العمليات' })).toHaveCount(0);
+  await filters.click();
+  await page
+    .getByRole('group', { name: 'خيارات التصفية' })
+    .getByLabel('من تاريخ')
+    .fill(addDays(baghdadDay(), 1));
+  await page.getByRole('button', { name: 'تطبيق', exact: true }).click();
+  await expect(page.getByText('لا توجد مرتجعات مطابقة.')).toBeVisible();
+  await filters.click();
+  await page.getByRole('button', { name: 'إعادة ضبط', exact: true }).click();
   await page.getByRole('button', { name: /^RTN-/ }).click();
   await expect(page.getByText('السبب مرتجع تجريبي موثق')).toBeVisible();
   await snapshot('03-sales-returns');
@@ -124,6 +148,8 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await nav('الأدوية والمخزون');
   await expect(page.getByRole('row', { name: /دواء اختبار ألف/ })).toBeVisible();
   await page.getByRole('button', { name: 'دواء اختبار ألف', exact: true }).click();
+  await expect(page.locator('.inv-lots')).toContainText('LOT-SYN-A');
+  await page.getByRole('button', { name: 'تعديل الصنف', exact: true }).click();
   await expect(page.getByLabel('الصنف المراد تعديله')).toHaveValue(product.id);
   await snapshot('04-products');
   const purchaseList = page.getByRole('button', { name: 'قائمة شراء النواقص' });
@@ -133,10 +159,13 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await purchaseQuantity.fill('4');
   await expect(purchaseQuantity).toHaveValue('4');
   await purchaseList.click();
-  await tab('التشغيلات والصلاحيات');
+  await page.getByRole('button', { name: /تشغيلات قريبة الانتهاء/ }).click();
+  await expect(page.getByRole('row', { name: /LOT-SYN-A/ })).toBeVisible();
   await page.getByRole('button', { name: 'دواء اختبار ألف', exact: true }).click();
   await snapshot('05-batches');
   await tab('الجرد');
+  await page.getByRole('button', { name: 'جرد جديد' }).click();
+  await page.getByRole('button', { name: 'جرد جزئي' }).click();
   await page.getByLabel('تشغيلة الجرد').selectOption({ label: 'دواء اختبار ألف — LOT-SYN-A' });
   await page.getByRole('button', { name: 'إضافة تشغيلة للجرد' }).click();
   await page.getByLabel('سبب تسوية المخزون').fill('جرد تجريبي');
@@ -152,27 +181,46 @@ test('PharmaOS records actual sales and purchases across the twelve workspace sc
   await page.getByRole('button', { name: 'حفظ المسودة', exact: true }).click();
   await expect(page.getByText('تم حفظ مسودة الجرد.', { exact: true })).toBeVisible();
   await snapshot('06-stock-count');
+  await page.getByRole('button', { name: 'جرد جديد', exact: true }).click();
+  page.once('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: /جرد شامل/ }).click();
+  await expect(count).toHaveValue('');
+  await expect(approve).toBeDisabled();
   await tab('حركة المخزون');
   await expect(page.getByRole('table').getByText('شراء', { exact: true })).toBeVisible();
   await snapshot('07-stock-movements');
 
   await nav('المشتريات والموردون');
-  await expect(page.getByRole('heading', { name: 'الفواتير المعتمدة والمستلمة' })).toBeVisible();
-  await page.getByRole('button', { name: 'تفاصيل', exact: true }).click();
-  await expect(
-    page
-      .locator('aside')
-      .filter({ has: page.getByRole('heading', { name: 'تفاصيل فاتورة الشراء' }) }),
-  ).toContainText('مورد تجريبي ألف');
+  const approved = page.getByRole('region', { name: 'الفواتير المعتمدة والمستلمة' });
+  await approved.getByRole('button').first().click();
+  await expect(page.getByRole('complementary', { name: 'تفاصيل فاتورة الشراء' })).toContainText(
+    'مورد تجريبي ألف',
+  );
   await snapshot('08-purchase-invoices');
-  await tab('الموردون');
+  await tab('الموردون وحساباتهم');
   await page.getByRole('button', { name: 'مورد تجريبي ألف', exact: true }).click();
   await snapshot('09-suppliers');
   await tab('مرتجعات الشراء');
   await expect(page.getByLabel('فاتورة المرتجع')).toBeVisible();
+  const source = operations.lines.find((row: { invoiceId: string }) => row.invoiceId !== sale.id);
+  await page.getByLabel('فاتورة المرتجع', { exact: true }).selectOption(source.invoiceId);
+  await page.getByLabel('كمية مرتجع ' + source.id, { exact: true }).fill('1');
+  await page.getByLabel('سبب المرتجع', { exact: true }).fill('إرجاع للمورد بدون استرداد نقدي');
+  await page.getByRole('button', { name: 'تسجيل المرتجع', exact: true }).click();
+  await page.getByRole('button', { name: /^RTN-/ }).click();
+  await expect(page.locator('.pharmacy-return-totals')).toContainText(
+    'المخصوم من مستحقات المورد ٥٠٠ د.ع',
+  );
+  await page.getByRole('button', { name: 'الفاتورة الأصلية', exact: true }).click();
+  await expect(page.getByRole('dialog')).toContainText('دواء اختبار ألف');
+  await page.getByRole('dialog').getByRole('button', { name: 'إغلاق', exact: true }).click();
   await snapshot('10-purchase-returns');
-  await tab('حسابات الموردين');
+  await tab('الموردون وحساباتهم');
   await page.getByRole('button', { name: 'مورد تجريبي ألف', exact: true }).click();
+  await page.getByRole('button', { name: 'كشف الحساب', exact: true }).click();
+  await expect(
+    page.getByRole('region', { name: 'كشف حساب المورد بالدينار العراقي' }),
+  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'طباعة كشف المورد' })).toBeVisible();
   await snapshot('11-supplier-accounts');
 });

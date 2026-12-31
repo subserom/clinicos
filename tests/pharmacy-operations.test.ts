@@ -670,6 +670,13 @@ it('reconciles customer credit and branch reports with payments, idempotency and
   const line = (await f.ops()).lines.find(
     (row: { invoiceId: string }) => row.invoiceId === invoice.id,
   );
+  const credit = (await report('debts').expect(200)).body;
+  expect(credit.metrics[3].value).toBe(1);
+  expect(credit.tables[1].rows).toEqual([
+    { id: 'open', cells: ['غير مدفوعة', 0, 0] },
+    { id: 'partial', cells: ['مدفوعة جزئياً', 1, 10000] },
+  ]);
+  expect(credit.tables[1].totals).toEqual(['الإجمالي', 1, 10000]);
   const returning = {
     requestKey: randomUUID(),
     invoiceId: invoice.id,
@@ -729,6 +736,25 @@ it('reconciles customer credit and branch reports with payments, idempotency and
   ).toEqual([]);
   await report('sales', f.branch.id, today, addDays(today, -1)).expect(400);
 
+  const merged = (await report('sales-profit').expect(200)).body;
+  expect(merged.tables[0].totals).toEqual(['الإجمالي', 1, 25000, 15000, 10000, 100, 9900, 0]);
+  expect(merged.tables[0].rows[0].cells).toEqual([today, 1, 25000, 15000, 10000, 100, 9900, 0]);
+  const supply = (await report('purchases-stock').expect(200)).body;
+  const stock = (await report('stock').expect(200)).body;
+  const purchases = (await report('purchases').expect(200)).body;
+  expect(supply.tables).toEqual([...purchases.tables, ...stock.tables]);
+  expect(supply.metrics).toEqual([...purchases.metrics, ...stock.metrics]);
+  expect(supply.tables[0].rows[0].supplier).toEqual({
+    branchId: f.branch.id,
+    id: f.buying.contactId,
+  });
+  const previous = (
+    await report('purchases-stock', f.branch.id, addDays(today, -1), addDays(today, -1)).expect(200)
+  ).body;
+  expect(previous.tables[2]).toEqual(stock.tables[0]);
+  expect(previous.tables[3].rows).toEqual([]);
+  expect(previous.tables[0].rows).toEqual([]);
+
   const old = await s.db.systemInvoice.create({
     data: {
       organizationId: f.org.id,
@@ -767,6 +793,20 @@ it('reconciles customer credit and branch reports with payments, idempotency and
   );
   const partial = (await report('profit', f.branch.id, addDays(today, -1), today).expect(200)).body;
   expect(partial.metrics[3].value).toBe(1);
+  const partialMerged = (
+    await report('sales-profit', f.branch.id, addDays(today, -1), today).expect(200)
+  ).body;
+  expect(partialMerged.metrics[5].value).toBe(1);
+  expect(partialMerged.tables[0].totals).toEqual([
+    'الإجمالي',
+    2,
+    26300,
+    15000,
+    11300,
+    100,
+    9900,
+    1,
+  ]);
   expect(partial.notes.join(' ')).toContain('الحساب جزئي');
   expect((await report('sales').expect(200)).body.tables[0].totals).toEqual([
     'الإجمالي',
@@ -917,6 +957,7 @@ it('reports the return on its own Baghdad day even when the sale is outside the 
     ['sales', previousDay, ['الإجمالي', 200, 0, 200, 1]],
     ['sales', today, ['الإجمالي', 0, 100, -100, 0]],
     ['profit', today, ['الإجمالي', -100, -50, -50, 0]],
+    ['sales-profit', today, ['الإجمالي', 0, 0, 100, -100, -50, -50, 0]],
   ] as const) {
     const query = new URLSearchParams({ tab, branch: f.branch.id, from: day, to: day });
     const response = await f.call('get', '/operations/reports?' + query).expect(200);
@@ -982,4 +1023,77 @@ it('registers opening stock and supplier bonuses atomically without duplicating 
     ...opening,
     lines: [{ ...opening.lines[0], quantity: 8 }],
   }).expect(409);
+});
+
+it('counts a full branch above the small request limit atomically, retaining uncounted draft rows', async () => {
+  const f = await fixture();
+  const scope = { branchId: f.branch.id, organizationId: f.org.id };
+  await s.db.pharmacyBatch.createMany({
+    data: Array.from({ length: 440 }, (_, i) => ({
+      ...scope,
+      productId: f.p.id,
+      batch: 'BRANCH-' + i,
+      expiresOn: addDays(today, 20),
+      quantity: 3,
+      unitCost: 10,
+    })),
+  });
+  const batches = await s.db.pharmacyBatch.findMany({ where: scope });
+  const lines = batches.map((b) => ({
+    batchId: b.id,
+    expected: b.quantity,
+    counted: b.quantity - 1,
+  }));
+  const incomplete = {
+    reason: 'Branch draft',
+    full: true,
+    lines: [...lines.slice(1), { ...lines[0], counted: null }],
+  };
+  const path = '/operations/drafts/count';
+  const ref = (await f.call('post', path, { id: randomUUID(), payload: incomplete }).expect(201))
+    .body;
+  expect((await f.call('get', path + '?summary=1').expect(200)).body[0]).not.toHaveProperty(
+    'payload',
+  );
+  expect((await f.call('get', path + '?id=' + ref.id).expect(200)).body[0].payload).toEqual(
+    incomplete,
+  );
+  const input = {
+    ...incomplete,
+    requestKey: randomUUID(),
+    draft: { id: ref.id, version: ref.version },
+  };
+  await f.call('post', '/operations/counts', input).expect(400);
+  await f.call('post', '/operations/counts', { ...input, lines: lines.slice(1) }).expect(409);
+  await f
+    .call('post', '/operations/counts', {
+      ...input,
+      lines: [...lines.slice(1), { ...lines[0], expected: 0 }],
+    })
+    .expect(409);
+  expect(await s.db.pharmacyMovement.count({ where: { ...scope, kind: 'count' } })).toBe(0);
+  const { body } = await f.call('post', '/operations/counts', { ...input, lines }).expect(201);
+  await f.call('post', '/operations/counts', { ...input, lines }).expect(201);
+  expect(await s.db.pharmacyMovement.count({ where: { ...scope, kind: 'count' } })).toBe(
+    lines.length,
+  );
+  expect(
+    (await f.call('get', '/operations/counts?summary=1').expect(200)).body[0],
+  ).not.toHaveProperty('lines');
+  expect(
+    (await f.call('get', '/operations/counts?id=' + body.id).expect(200)).body[0].lines,
+  ).toEqual(lines);
+  const res = (
+    await f
+      .call('get', '/operations/movements?kind=count&search=BRANCH-151&productId=' + f.p.id)
+      .expect(200)
+  ).body;
+  expect(res.rows).toMatchObject([{ kind: 'count', quantity: -1, balanceAfter: 2 }]);
+  expect(
+    (await f.call('get', '/operations/movements?search=' + f.p.barcode).expect(200)).body.total,
+  ).toBe(lines.length + 1);
+  expect(
+    (await f.call('get', '/operations/movements?search=' + f.purchased.reference).expect(200)).body
+      .rows[0],
+  ).toMatchObject({ invoiceId: f.purchased.id });
 });

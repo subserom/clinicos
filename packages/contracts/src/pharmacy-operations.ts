@@ -12,23 +12,28 @@ export const operationDraftRef = z.strictObject({
   id: z.uuid(),
   version: z.number().int().nonnegative(),
 });
-export const inventoryCount = z
-  .strictObject({
-    requestKey: z.uuid(),
-    draft: operationDraftRef.optional(),
-    reason,
+// Keep the price/quantity bounds shared by drafts and approval, but only
+// drafts can contain uncounted batches. A blank count must never become zero.
+export const inventoryCountLimit = 20000;
+const countLine = z.strictObject({ batchId: z.uuid(), expected: money, counted: money });
+const countFields = z.strictObject({
+  requestKey: z.uuid(),
+  draft: operationDraftRef.optional(),
+  reason,
+  full: z.boolean().optional(),
+  lines: z.array(countLine).min(1).max(inventoryCountLimit),
+});
+const uniqueBatches = (v: { lines: { batchId: string }[] }) =>
+  new Set(v.lines.map((l) => l.batchId)).size === v.lines.length;
+export const inventoryCount = countFields.refine(uniqueBatches, 'Duplicate batch');
+export const inventoryCountDraft = countFields
+  .extend({
     lines: z
-      .array(
-        z.strictObject({
-          batchId: z.uuid(),
-          expected: z.number().int().min(0).max(1000000000),
-          counted: z.number().int().min(0).max(1000000000),
-        }),
-      )
+      .array(countLine.extend({ counted: money.nullable() }))
       .min(1)
-      .max(100),
+      .max(inventoryCountLimit),
   })
-  .refine((v) => new Set(v.lines.map((l) => l.batchId)).size === v.lines.length, 'Duplicate batch');
+  .refine(uniqueBatches, 'Duplicate batch');
 export const returnSchema = z
   .strictObject({
     requestKey: z.uuid(),
@@ -153,6 +158,8 @@ export type PharmacyDraft<T> = { id: string; version: number; payload: T; update
 export const pharmacyMovementQuery = z.strictObject({
   page: z.coerce.number().int().min(1).max(10000).default(1),
   batchId: z.uuid().optional(),
+  productId: z.uuid().optional(),
+  search: z.string().trim().min(1).max(160).optional(),
   employee: z.string().trim().min(1).max(100).optional(),
   reference: z.string().trim().min(1).max(100).optional(),
   kind: z

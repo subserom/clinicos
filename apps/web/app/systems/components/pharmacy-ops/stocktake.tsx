@@ -1,365 +1,619 @@
 'use client';
-
-import { useEffect, useState } from 'react';
-import type { PharmacyDraft } from '../../../../../../packages/contracts/src/pharmacy-operations';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowLeftRight,
+  CheckCheck,
+  CircleCheck,
+  ClipboardCheck,
+  FolderOpen,
+  History,
+  Layers,
+  Plus,
+  Save,
+  Trash2,
+  TrendingDown,
+  TrendingUp,
+  X,
+} from 'lucide-react';
+import {
+  inventoryCountLimit,
+  type PharmacyDraft,
+} from '../../../../../../packages/contracts/src/pharmacy-operations';
 import type { OpsProps } from './context';
-import { api, date, Empty, number, SearchBox, Stats } from '../shared';
+import { api, date, Empty, number, SearchBox } from '../shared';
+import { MetricCards } from './controls';
+import { PharmacyPagination } from './pagination';
 
 type CountLine = { batchId: string; expected: number; counted: number };
 type CountInput = Omit<CountLine, 'counted'> & { counted: number | null };
-type CountPayload = { reason: string; lines: CountLine[] };
+type CountPayload = { reason: string; lines: CountInput[]; full?: boolean };
 type Draft = PharmacyDraft<CountPayload>;
-
-export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
-  const batches = a.data.products.flatMap((product) =>
-    product.batches.map((batch) => ({ ...batch, name: product.name, unit: product.unit })),
+type Summary = { id: string; createdAt?: string; updatedAt?: string; reason: string };
+const pageSize = 10;
+function delta(line: CountInput) {
+  if (line.counted === null) return '—';
+  const value = line.counted - line.expected;
+  if (!value) return <span className="special-badge">مطابق</span>;
+  return (
+    <bdi className={value > 0 ? 'inv-positive' : 'inv-warn'}>
+      {value > 0 ? '+' : ''}
+      {number(value)}
+    </bdi>
   );
-  const [batchId, selectBatch] = useState('');
+}
+export default function StockCount({ a, base }: { a: OpsProps; base: string }) {
+  const batches = useMemo(
+    () =>
+      a.data.products.flatMap((p) =>
+        p.batches.map((b) => ({
+          ...b,
+          name: p.name,
+          unit: p.unit,
+          scientificName: p.scientificName,
+          barcode: p.barcode,
+        })),
+      ),
+    [a.data.products],
+  );
+  const byId = useMemo(() => new Map(batches.map((b) => [b.id, b])), [batches]);
   const [lines, setLines] = useState<CountInput[]>([]);
+  const [full, setFull] = useState(false);
+  const [page, go] = useState(0);
+  const [batchId, selectBatch] = useState('');
   const [search, setSearch] = useState('');
   const [reason, setReason] = useState('');
   const [draft, setDraft] = useState<{ id: string; version?: number }>();
-  const [available, setAvailable] = useState<Draft[]>([]);
-  const [history, setHistory] = useState<
-    { id: string; createdAt: string; reason: string; lines: CountLine[] }[]
-  >([]);
-  const [historical, selectHistorical] = useState('');
+  const [panel, setPanel] = useState<'new' | 'drafts' | 'history' | ''>('');
+  const [available, setAvailable] = useState<Summary[]>([]);
+  const [history, setHistory] = useState<CountLine[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const path = base + '/operations/drafts/count';
+  const drafts = base + '/operations/drafts/count';
+  const records = base + '/operations/counts';
+  const listing = panel === 'drafts' ? drafts : panel === 'history' ? records : '';
   useEffect(() => {
+    if (!listing) return;
     const controller = new AbortController();
-    void api(path, undefined, 'GET', controller.signal)
-      .then((rows: Draft[]) => setAvailable(rows))
-      .catch((failure: Error) => {
-        if (!controller.signal.aborted) setError(failure.message);
-      });
-    return () => controller.abort();
-  }, [path]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    void api(base + '/operations/counts', undefined, 'GET', controller.signal)
+    setAvailable([]);
+    setHistory([]);
+    setError('');
+    setLoading(true);
+    api(listing + '?summary=1', undefined, 'GET', controller.signal)
       .then((rows) => {
-        if (!controller.signal.aborted) setHistory(rows);
+        if (!controller.signal.aborted) setAvailable(rows);
       })
-      .catch((failure: Error) => {
-        if (!controller.signal.aborted) setError(failure.message);
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [base, a.data]);
-  const archive = history.find((record) => record.id === historical);
-  const reset = () => {
-    setLines([]);
-    setReason('');
-    setDraft(undefined);
+  }, [listing]);
+  const included = useMemo(() => new Set(lines.map((l) => l.batchId)), [lines]);
+  const counted = lines.filter(
+    (l): l is CountLine =>
+      l.counted !== null && Number.isInteger(l.counted) && l.counted >= 0 && l.counted <= 1e9,
+  );
+  const different = counted.filter((l) => l.counted !== l.expected);
+  const total = different.reduce((sum, l) => sum + l.counted - l.expected, 0);
+  const complete = lines.length > 0 && counted.length === lines.length;
+  const stale = lines.some((l) => byId.get(l.batchId)?.quantity !== l.expected);
+  const missing = full && included.size !== byId.size;
+  const ready =
+    lines.length > 0 &&
+    reason.trim().length >= 3 &&
+    lines.every(
+      (l) =>
+        l.counted === null || (Number.isInteger(l.counted) && l.counted >= 0 && l.counted <= 1e9),
+    );
+  const query = search.trim().toLowerCase();
+  const matches = (b: (typeof batches)[number]) =>
+    !query ||
+    [b.name, b.scientificName, b.batch, b.barcode].join(' ').toLowerCase().includes(query);
+  const choices = full ? [] : batches.filter((b) => !included.has(b.id) && matches(b));
+  const selected = byId.get(batchId);
+  const shown = query
+    ? lines.filter((l) => {
+        const b = byId.get(l.batchId);
+        return b && matches(b);
+      })
+    : lines;
+  const current = Math.min(page, Math.max(0, Math.ceil(shown.length / pageSize) - 1));
+  const update = (id: string, values: Partial<Pick<CountInput, 'expected' | 'counted'>>) => {
     setNotice('');
+    setLines((old) => old.map((l) => (l.batchId === id ? { ...l, ...values } : l)));
   };
-  const selected = batches.find((batch) => batch.id === batchId);
-  const options = batches.filter(
-    (batch) =>
-      batch.id === batchId ||
-      [batch.name, batch.batch].some((value) =>
-        value.toLowerCase().includes(search.trim().toLowerCase()),
-      ),
-  );
-  const countedLines = lines.filter(
-    (line): line is CountLine =>
-      line.counted !== null &&
-      Number.isInteger(line.counted) &&
-      line.counted >= 0 &&
-      line.counted <= 1000000000,
-  );
-  const differences = countedLines.filter((line) => line.expected !== line.counted);
-  const conflict = lines.some(
-    (line) => batches.find((batch) => batch.id === line.batchId)?.quantity !== line.expected,
-  );
-  const valid =
-    lines.length > 0 && reason.trim().length >= 3 && lines.length === countedLines.length;
-
+  const load = (payload?: CountPayload, ref?: Draft) => {
+    setPanel('');
+    setFull(!!payload?.full);
+    setLines(payload?.lines ?? []);
+    setReason(payload?.reason || '');
+    setDraft(ref ? { id: ref.id, version: ref.version } : undefined);
+    setNotice('');
+    setError('');
+    selectBatch('');
+    setSearch('');
+    go(0);
+  };
+  const canReplace = () =>
+    !lines.length || window.confirm('إغلاق الجرد الحالي؟ ستفقد التعديلات غير المحفوظة.');
+  const starter = () =>
+    batches.map((b) => ({ batchId: b.id, expected: b.quantity, counted: null }));
+  const open = async (id: string) => {
+    if (!id) {
+      setHistory([]);
+      return;
+    }
+    if (panel === 'drafts' && !canReplace()) return;
+    setError('');
+    setSaving(true);
+    try {
+      const [record] = await api(listing + '?id=' + encodeURIComponent(id));
+      if (!record) throw Error('لم يعد السجل متاحاً. أعد فتح القائمة.');
+      if (panel === 'drafts') load(record.payload, record);
+      else {
+        setHistory(record.lines);
+        setHistoryPage(0);
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const save = async () => {
+    if (!ready || saving) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const ref = draft ?? { id: crypto.randomUUID() };
+    setDraft(ref);
+    try {
+      const saved: Draft = await api(drafts, { ...ref, payload: { reason, lines, full } });
+      setDraft({ id: saved.id, version: saved.version });
+      setPanel('');
+      setNotice('تم حفظ مسودة الجرد.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  };
+  const approve = async () => {
+    const zeroes = counted.filter((line) => line.counted === 0 && line.expected > 0);
+    const prompt = zeroes.length
+      ? 'سيصبح رصيد ' + number(zeroes.length) + ' من التشغيلات صفرًا. هل تعتمد التسوية؟'
+      : 'اعتماد الجرد وتسجيل فروقات المخزون؟';
+    if (!ready || !complete || stale || missing || saving || !window.confirm(prompt)) return;
+    const ref = draft?.version !== undefined ? draft : undefined;
+    if (await a.run('counts', { reason, lines: counted, full, draft: ref })) load();
+  };
   return (
-    <>
-      <Stats
+    <div className="inv-area">
+      <div className="inv-heading">
+        <strong>{full ? 'جرد شامل' : 'جرد جزئي'}</strong>
+        <button
+          type="button"
+          disabled={saving}
+          aria-expanded={panel === 'history'}
+          className="ui-button secondary"
+          onClick={() => setPanel(panel === 'history' ? '' : 'history')}
+        >
+          <History size={16} />
+          سجل الجرد
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          aria-expanded={panel === 'drafts'}
+          className="ui-button secondary"
+          onClick={() => setPanel(panel === 'drafts' ? '' : 'drafts')}
+        >
+          <FolderOpen size={16} />
+          المسودات
+        </button>
+        <button
+          type="button"
+          disabled={saving}
+          aria-expanded={panel === 'new'}
+          className="ui-button"
+          onClick={() => setPanel(panel === 'new' ? '' : 'new')}
+        >
+          <Plus size={16} />
+          جرد جديد
+        </button>
+      </div>
+      {panel && (
+        <section className="ui-card inv-panel inv-archive">
+          <div className="inv-row">
+            <h3>
+              {panel === 'new'
+                ? 'اختر نطاق الجرد'
+                : panel === 'drafts'
+                  ? 'المسودات المحفوظة'
+                  : 'سجل الجرد المعتمد'}
+            </h3>
+            <button
+              className="icon-button"
+              disabled={saving}
+              type="button"
+              aria-label="إغلاق"
+              onClick={() => setPanel('')}
+            >
+              <X size={18} />
+            </button>
+          </div>
+          {panel === 'new' ? (
+            <>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="ui-button"
+                  disabled={!batches.length || batches.length > inventoryCountLimit}
+                  onClick={() => {
+                    if (canReplace()) load({ reason: '', full: true, lines: starter() });
+                  }}
+                >
+                  جرد شامل · {number(batches.length)} تشغيلة
+                </button>
+                <button
+                  type="button"
+                  className="ui-button secondary"
+                  onClick={() => {
+                    if (canReplace()) load();
+                  }}
+                >
+                  جرد جزئي
+                </button>
+              </div>
+              {batches.length > inventoryCountLimit && (
+                <p>
+                  الحد الأقصى للجرد الواحد {number(inventoryCountLimit)} تشغيلة. قسّم الجرد إلى
+                  أجزاء.
+                </p>
+              )}
+            </>
+          ) : loading ? (
+            <p role="status">جارٍ التحميل…</p>
+          ) : !available.length ? (
+            <p>لا توجد سجلات بعد.</p>
+          ) : (
+            <>
+              <select
+                key={panel}
+                aria-label={panel === 'drafts' ? 'مسودات الجرد' : 'سجل الجرد المعتمد'}
+                disabled={saving}
+                onChange={(e) => void open(e.target.value)}
+                defaultValue=""
+              >
+                <option value="">اختر سجلاً</option>
+                {available.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {date(row.createdAt || row.updatedAt!)} · {row.reason}
+                  </option>
+                ))}
+              </select>
+              {panel === 'history' && history.length > 0 && (
+                <>
+                  <ul>
+                    {history
+                      .slice(historyPage * pageSize, (historyPage + 1) * pageSize)
+                      .map((l) => {
+                        const lot = byId.get(l.batchId);
+                        return (
+                          <li key={l.batchId}>
+                            {lot?.name || 'تشغيلة تاريخية'} · <bdi>{lot?.batch}</bdi> · الرصيد{' '}
+                            {number(l.expected)} · الفعلي {number(l.counted)} · الفرق {delta(l)}
+                          </li>
+                        );
+                      })}
+                  </ul>
+                  <PharmacyPagination
+                    page={historyPage}
+                    pageSize={pageSize}
+                    total={history.length}
+                    onChange={setHistoryPage}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </section>
+      )}
+      <MetricCards
         items={[
-          { label: 'التشغيلات المشمولة', value: lines.length },
-          { label: 'الأرصدة المطابقة', value: countedLines.length - differences.length },
-          { label: 'الأرصدة المختلفة', value: differences.length, warning: differences.length > 0 },
+          { label: 'التشغيلات المشمولة', value: number(lines.length), icon: Layers, tone: 'teal' },
+          {
+            label: 'أرصدة مطابقة',
+            value: number(counted.length - different.length),
+            icon: CircleCheck,
+            tone: 'green',
+          },
+          {
+            label: 'أرصدة مختلفة',
+            value: number(different.length),
+            icon: ArrowLeftRight,
+            tone: 'gold',
+          },
           {
             label: 'صافي الفرق',
-            value: number(differences.reduce((sum, line) => sum + line.counted - line.expected, 0)),
+            value: (
+              <bdi>
+                {total > 0 ? '+' : ''}
+                {number(total)}
+              </bdi>
+            ),
+            icon: total < 0 ? TrendingDown : TrendingUp,
+            tone: total < 0 ? 'red' : 'blue',
           },
         ]}
       />
-      <div className="pharmacy-split pharmacy-count-layout">
-        <section className="ui-card control-stack pharmacy-record-detail">
-          <h2>تفاصيل الجرد الحالي</h2>
-          <div className="actions">
+      <fieldset className="pharmacy-split inv-split inv-wide inv-count-fieldset" disabled={saving}>
+        <section className="ui-card inv-panel">
+          <div className="inv-row inv-count-row inv-toolbar">
+            <SearchBox
+              label="ابحث باسم الصنف أو رقم التشغيلة"
+              value={search}
+              onChange={(v) => {
+                setSearch(v);
+                go(0);
+                selectBatch('');
+              }}
+            />
+            {!full && (
+              <>
+                <select
+                  value={batchId}
+                  aria-label="تشغيلة الجرد"
+                  onChange={(e) => selectBatch(e.target.value)}
+                >
+                  <option value="">اختر تشغيلة</option>
+                  {choices.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} — {b.batch}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="ui-button secondary"
+                  disabled={
+                    !selected || included.has(batchId) || lines.length >= inventoryCountLimit
+                  }
+                  onClick={() => {
+                    if (!selected) return;
+                    setLines([...lines, { batchId, expected: selected.quantity, counted: null }]);
+                    go(Math.floor(lines.length / pageSize));
+                    selectBatch('');
+                    setNotice('');
+                    setSearch('');
+                  }}
+                >
+                  <Plus size={16} />
+                  إضافة تشغيلة للجرد
+                </button>
+              </>
+            )}
+          </div>
+          {!shown.length ? (
+            <Empty>
+              {lines.length
+                ? 'لا توجد تشغيلات مطابقة.'
+                : 'أضف تشغيلات للجرد الجزئي أو ابدأ جرداً شاملاً من «جرد جديد».'}
+            </Empty>
+          ) : (
+            <>
+              <div className="special-table-wrap">
+                <table className="ui-table inv-count">
+                  <thead>
+                    <tr>
+                      <th>الصنف</th>
+                      <th>التشغيلة</th>
+                      <th>رصيد النظام</th>
+                      <th>الكمية الفعلية</th>
+                      <th>الفرق</th>
+                      <th>إزالة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {shown.slice(current * pageSize, (current + 1) * pageSize).map((line) => {
+                      const lot = byId.get(line.batchId);
+                      return (
+                        <tr key={line.batchId}>
+                          <td>
+                            <strong>{lot?.name || 'تشغيلة غير متاحة'}</strong>
+                            <small>{lot?.scientificName}</small>
+                          </td>
+                          <td>
+                            <bdi>{lot?.batch}</bdi>
+                          </td>
+                          <td>
+                            {number(line.expected)} {lot?.unit}
+                            {lot && line.expected !== lot.quantity && (
+                              <button
+                                type="button"
+                                className="text-button"
+                                onClick={() =>
+                                  update(line.batchId, { expected: lot.quantity, counted: null })
+                                }
+                              >
+                                مراجعة الرصيد الحالي {number(lot.quantity)} وإعادة العدّ
+                              </button>
+                            )}
+                          </td>
+                          <td>
+                            <input
+                              aria-label={'الكمية الفعلية بالجرد ' + (lot?.batch || '')}
+                              type="number"
+                              min={0}
+                              max={1e9}
+                              step={1}
+                              value={line.counted ?? ''}
+                              placeholder="لم يُعدّ"
+                              onChange={(e) =>
+                                update(line.batchId, {
+                                  counted: e.target.value === '' ? null : e.target.valueAsNumber,
+                                })
+                              }
+                            />
+                          </td>
+                          <td>{delta(line)}</td>
+                          <td>
+                            <button
+                              type="button"
+                              className="icon-button"
+                              aria-label={'إزالة من الجرد ' + (lot?.batch || '')}
+                              onClick={() => {
+                                if (
+                                  full &&
+                                  !window.confirm('حذف تشغيلة يحوّل هذا الجرد إلى جزئي. متابعة؟')
+                                )
+                                  return;
+                                setFull(false);
+                                setLines(lines.filter((l) => l.batchId !== line.batchId));
+                                setNotice('');
+                              }}
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <PharmacyPagination
+                page={current}
+                pageSize={pageSize}
+                total={shown.length}
+                onChange={go}
+              />
+            </>
+          )}
+          {!complete && (
+            <p className="inv-caption">أدخل الكمية الفعلية لكل تشغيلة. اكتب صفراً عند نفادها.</p>
+          )}
+          {stale && (
+            <p className="special-notice" role="alert">
+              تغيّر رصيد تشغيلة أثناء الجرد. راجع الرصيد الحالي وأعد العدّ قبل الاعتماد.
+            </p>
+          )}
+          {missing && (
             <button
               className="ui-button secondary"
               type="button"
-              disabled={saving}
               onClick={() => {
-                if (!lines.length || window.confirm('بدء جرد جديد وإغلاق الجرد المفتوح؟')) reset();
+                const records = new Map(lines.map((l) => [l.batchId, l]));
+                setLines(starter().map((l) => records.get(l.batchId) || l));
               }}
             >
-              بدء جرد جديد
+              تغيّرت قائمة التشغيلات. تحديث نطاق الجرد الشامل
             </button>
-            {draft?.version !== undefined && (
-              <span className="special-badge warn">مسودة محفوظة</span>
-            )}
+          )}
+        </section>
+        <aside className="ui-card inv-panel">
+          <div className="inv-row">
+            <h2>
+              <ClipboardCheck size={18} />
+              مراجعة الجرد
+            </h2>
+            {complete && <span className="special-badge">اكتمل العدّ</span>}
           </div>
-          <SearchBox value={search} onChange={setSearch} label="ابحث عن صنف أو رقم تشغيلة" />
-          <label className="field">
-            تشغيلة الجرد
-            <select
-              aria-label="تشغيلة الجرد"
-              value={batchId}
-              onChange={(event) => selectBatch(event.target.value)}
-            >
-              <option value="">اختر تشغيلة</option>
-              {options
-                .filter((batch) => !lines.some((line) => line.batchId === batch.id))
-                .map((batch) => (
-                  <option key={batch.id} value={batch.id}>
-                    {batch.name} — {batch.batch}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <button
-            className="ui-button secondary"
-            type="button"
-            disabled={!selected || lines.length >= 100 || saving}
-            onClick={() => {
-              if (!selected) return;
-              setLines([
-                ...lines,
-                { batchId: selected.id, expected: selected.quantity, counted: null },
-              ]);
-              selectBatch('');
-            }}
-          >
-            إضافة تشغيلة للجرد
-          </button>
+          <div>
+            <div className="inv-row">
+              <span className="inv-caption">تقدّم الجرد</span>
+              <strong>
+                {number(counted.length)} من {number(lines.length)} تشغيلات
+              </strong>
+            </div>
+            <progress
+              className="inv-progress"
+              aria-label="تقدّم الجرد"
+              value={counted.length}
+              max={lines.length || 1}
+            />
+          </div>
+          <h3>فروقات المخزون</h3>
+          {different.length ? (
+            <div className="inv-diffs">
+              {different.slice(0, 100).map((l) => {
+                const lot = byId.get(l.batchId);
+                return (
+                  <button
+                    type="button"
+                    className="inv-diff"
+                    key={l.batchId}
+                    onClick={() => {
+                      setSearch('');
+                      go(Math.floor(lines.indexOf(l) / pageSize));
+                    }}
+                  >
+                    <span>
+                      {lot?.name}
+                      <small>
+                        <bdi>{lot?.batch}</bdi> · {l.counted < l.expected ? 'نقص' : 'زيادة'}
+                      </small>
+                    </span>
+                    {delta(l)}
+                  </button>
+                );
+              })}
+              {different.length > 100 && (
+                <p className="inv-caption">
+                  أول ١٠٠ فرق من أصل {number(different.length)}. التفاصيل كاملة في الجدول.
+                </p>
+              )}
+            </div>
+          ) : (
+            <p className="inv-caption">لا توجد فروقات مسجّلة.</p>
+          )}
           <label className="field">
             سبب تسوية المخزون
             <input
               dir="auto"
-              value={reason}
+              minLength={3}
               maxLength={500}
-              onChange={(event) => setReason(event.target.value)}
+              value={reason}
+              onChange={(e) => {
+                setReason(e.target.value);
+                setNotice('');
+              }}
             />
           </label>
-          <h3>المسودات المحفوظة</h3>
-          {available.length ? (
-            available.map((row) => (
-              <button
-                key={row.id}
-                className="ui-button secondary"
-                type="button"
-                disabled={saving}
-                onClick={() => {
-                  if (lines.length && !window.confirm('فتح هذه المسودة وإغلاق الجرد الحالي؟'))
-                    return;
-                  setLines(row.payload.lines);
-                  setReason(row.payload.reason);
-                  setDraft({ id: row.id, version: row.version });
-                }}
-              >
-                {date(row.updatedAt)} · {row.payload.reason}
-              </button>
-            ))
-          ) : (
-            <p>لا توجد مسودات جرد.</p>
-          )}
-          <h3>آخر الجرد المعتمد</h3>
-          <select
-            aria-label="سجل الجرد المعتمد"
-            value={historical}
-            onChange={(e) => selectHistorical(e.target.value)}
-          >
-            <option value="">اختر جردًا معتمدًا</option>
-            {history.map((row) => (
-              <option key={row.id} value={row.id}>
-                {date(row.createdAt)} · {row.reason}
-              </option>
-            ))}
-          </select>
-          {archive && (
-            <ul>
-              {archive.lines.map((line) => {
-                const batch = batches.find((candidate) => candidate.id === line.batchId);
-                return (
-                  <li key={line.batchId}>
-                    {batch?.name || 'تشغيلة تاريخية'} · <bdi>{batch?.batch}</bdi> · الفرق{' '}
-                    {number(line.counted - line.expected)}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </section>
-        <section className="ui-card control-stack">
-          <h2>مراجعة الكميات</h2>
-          {lines.length ? (
-            <div className="special-table-wrap">
-              <table className="ui-table">
-                <thead>
-                  <tr>
-                    <th>الصنف والتشغيلة</th>
-                    <th>رصيد النظام</th>
-                    <th>الرصيد الفعلي</th>
-                    <th>الفرق</th>
-                    <th>الإجراء</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {lines.map((line, index) => {
-                    const batch = batches.find((value) => value.id === line.batchId);
-                    const changed = batch?.quantity !== line.expected;
-                    return (
-                      <tr key={line.batchId}>
-                        <td>
-                          {batch?.name || 'تشغيلة غير متاحة'}
-                          <small>
-                            <bdi>{batch?.batch}</bdi>
-                          </small>
-                        </td>
-                        <td>
-                          {number(line.expected)}
-                          {changed && <small>الحالي {batch ? number(batch.quantity) : '—'}</small>}
-                        </td>
-                        <td>
-                          <input
-                            aria-label={'الكمية الفعلية بالجرد ' + (batch?.batch || '')}
-                            type="number"
-                            min={0}
-                            max={1000000000}
-                            placeholder="لم يُعدّ بعد"
-                            value={line.counted ?? ''}
-                            onChange={(event) => {
-                              setLines(
-                                lines.map((other, i) =>
-                                  i !== index
-                                    ? other
-                                    : {
-                                        ...other,
-                                        counted:
-                                          event.target.value === ''
-                                            ? null
-                                            : Number(event.target.value),
-                                      },
-                                ),
-                              );
-                            }}
-                          />
-                        </td>
-                        <td>
-                          {line.counted === null ? '—' : number(line.counted - line.expected)}
-                        </td>
-                        <td>
-                          <div className="actions compact">
-                            {batch && changed && (
-                              <button
-                                className="ui-button secondary"
-                                type="button"
-                                onClick={() => {
-                                  setLines(
-                                    lines.map((other) =>
-                                      other === line
-                                        ? { ...line, expected: batch.quantity }
-                                        : other,
-                                    ),
-                                  );
-                                }}
-                              >
-                                اعتماد الرصيد المعروض بعد المراجعة
-                              </button>
-                            )}
-                            <button
-                              className="ui-button secondary"
-                              type="button"
-                              onClick={() => setLines(lines.filter((other) => other !== line))}
-                            >
-                              إزالة من الجرد
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          ) : (
-            <Empty>أضف التشغيلات التي تريد جردها.</Empty>
-          )}
-          {countedLines.length < lines.length && (
-            <p role="status">أدخل الكمية الفعلية لكل تشغيلة. اكتب صفرًا إذا نفد الصنف.</p>
-          )}
-          {conflict && (
-            <p className="special-notice" role="alert">
-              تغيّر رصيد تشغيلة أثناء الجرد. راجع رصيدها المعروض قبل الاعتماد.
-            </p>
-          )}
+          <p className="inv-caption">تتغير أرصدة المخزون عند اعتماد التسوية فقط.</p>
           {notice && <p role="status">{notice}</p>}
           {error && (
             <p className="ui-error" role="alert">
               {error}
             </p>
           )}
-          <div className="actions">
-            <button
-              type="button"
-              className="ui-button secondary"
-              disabled={!valid || saving}
-              onClick={async () => {
-                setSaving(true);
-                setError('');
-                const ref = draft || { id: crypto.randomUUID() };
-                setDraft(ref);
-                try {
-                  const saved: Draft = await api(path, {
-                    ...ref,
-                    payload: { reason, lines: countedLines },
-                  });
-                  setDraft({ id: saved.id, version: saved.version });
-                  setAvailable((old) => [saved, ...old.filter((item) => item.id !== saved.id)]);
-                  setNotice('تم حفظ مسودة الجرد.');
-                } catch (failure) {
-                  setError((failure as Error).message);
-                } finally {
-                  setSaving(false);
-                }
-              }}
-            >
-              حفظ المسودة
-            </button>
+          <div className="inv-row inv-actions">
             <button
               type="button"
               className="ui-button"
-              disabled={!valid || conflict || saving}
-              onClick={async () => {
-                const zeroes = countedLines.filter(
-                  (line) => line.counted === 0 && line.expected > 0,
-                );
-                const prompt = zeroes.length
-                  ? `سيصبح رصيد ${number(zeroes.length)} من التشغيلات صفرًا. هل تعتمد التسوية؟`
-                  : 'اعتماد الجرد وتسجيل فروقات المخزون؟';
-                if (!window.confirm(prompt)) return;
-                const ref = draft?.version !== undefined ? draft : undefined;
-                if (await a.run('counts', { lines: countedLines, reason, draft: ref })) {
-                  setAvailable((rows) => rows.filter((row) => row.id !== ref?.id));
-                  reset();
-                }
-              }}
+              disabled={!ready || !complete || stale || missing}
+              onClick={() => void approve()}
             >
+              <CheckCheck size={16} />
               اعتماد التسوية
             </button>
+            <button
+              type="button"
+              className="ui-button secondary"
+              disabled={!ready}
+              onClick={() => void save()}
+            >
+              <Save size={16} />
+              حفظ المسودة
+            </button>
           </div>
-        </section>
-      </div>
-    </>
+        </aside>
+      </fieldset>
+    </div>
   );
 }

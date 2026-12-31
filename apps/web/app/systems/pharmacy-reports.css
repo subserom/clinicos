@@ -1,0 +1,420 @@
+.special-main[data-system='PharmaOS'] .pharmacy-report-workspace {
+  --pr-sales: #1172ad;
+  --pr-profit: #23946d;
+  --pr-partial: #56cac4;
+  --pr-open: #f4b354;
+  gap: var(--pharmacy-gap);
+  container-type: inline-size;
+
+  .pharmacy-report-heading .actions {
+    gap: 8px;
+  }
+  .pharmacy-report-heading .actions .ui-button,
+  .pr-toolbar .ui-button,
+  .pr-custom :is(input, button),
+  .pr-branch select {
+    block-size: var(--pharmacy-control);
+    min-block-size: var(--pharmacy-control);
+    padding: 5px 12px;
+    font-size: 14px;
+    line-height: 1.5;
+    border-radius: 10px;
+    margin: 0;
+  }
+  .pr-toolbar,
+  .pr-custom,
+  .pr-panel > header,
+  .pr-stock > button,
+  .pr-note,
+  .pr-link,
+  .pr-legend,
+  .pr-legend span,
+  .pr-slices div,
+  .pr-slices span {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+  .pr-toolbar,
+  .pr-custom,
+  .pr-panel > header,
+  .pr-legend {
+    flex-wrap: wrap;
+  }
+  .pr-toolbar > small {
+    margin-inline-start: auto;
+  }
+  .pr-branch {
+    position: relative;
+    min-width: 0;
+    max-width: 100%;
+    > svg {
+      position: absolute;
+      inset-inline-start: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--pharmacy-accent);
+      pointer-events: none;
+    }
+    select {
+      max-inline-size: min(235px, 100%);
+      padding-inline: 34px 24px;
+      text-overflow: ellipsis;
+    }
+  }
+  .pr-presets {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    border-radius: 11px;
+    padding: 3px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+  }
+  .pr-presets button {
+    background: none;
+    border: 1px solid transparent;
+    color: var(--muted);
+    border-radius: 8px;
+    padding: 4px 12px;
+    min-height: 32px;
+    line-height: 1.45;
+    font-size: 13px;
+    font-weight: 650;
+    &:hover,
+    &[aria-pressed='true'] {
+      border-color: var(--pharmacy-accent);
+      background: var(--pharmacy-selection);
+      color: var(--ink);
+    }
+  }
+  .pr-custom {
+    padding: 12px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    border-radius: 12px;
+    label {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      max-width: 100%;
+    }
+    input {
+      min-width: 0;
+    }
+  }
+  .pr-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.57fr) minmax(340px, 1fr);
+    gap: var(--pharmacy-gap);
+    align-items: stretch;
+  }
+  .pr-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+    padding: var(--pharmacy-gap);
+    > header {
+      min-height: 32px;
+      justify-content: space-between;
+    }
+    h2 {
+      margin: 0;
+      font-size: 16px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+    h2 svg,
+    .pr-note svg {
+      color: var(--pharmacy-accent);
+      flex: none;
+    }
+    select {
+      padding: 3px 9px;
+      min-height: 33px;
+      max-width: 100%;
+      font-size: 13px;
+    }
+  }
+  .pr-link {
+    display: inline-flex;
+    gap: 5px;
+    background: none;
+    border: 0;
+    color: var(--pharmacy-accent);
+    font-weight: 660;
+    padding: 0;
+    font-size: 13px;
+    text-decoration: none;
+    font-family: inherit;
+    line-height: 1.6;
+    &:hover {
+      text-decoration: underline;
+    }
+    svg {
+      flex: none;
+    }
+  }
+  .pr-note {
+    margin: auto 0 0;
+    font-size: 13px;
+    line-height: 1.75;
+    color: var(--muted);
+    align-items: flex-start;
+    svg {
+      margin-top: 3px;
+    }
+    &.pr-caution {
+      color: var(--warning);
+      background: var(--warning-bg);
+      border-radius: 10px;
+      padding: 8px;
+    }
+  }
+  .special-table-wrap .pr-table {
+    min-width: 0;
+    font-variant-numeric: tabular-nums;
+    :is(th, td) {
+      padding: 8px 9px;
+      font-size: 13.5px;
+      line-height: 1.5;
+    }
+    th {
+      font-size: 13px;
+    }
+    tbody tr {
+      cursor: default;
+    }
+    .pr-selected-col {
+      background: color-mix(in srgb, var(--pharmacy-accent) 8%, transparent);
+      font-weight: 710;
+      color: var(--success);
+    }
+  }
+  .pr-daily .pr-table :is(th, td) {
+    padding: 7px 6px;
+  }
+  .pr-daily .pr-table td:nth-child(7) {
+    color: var(--success);
+    font-weight: 680;
+  }
+  .pr-bar {
+    display: grid;
+    gap: 4px;
+    font-weight: 670;
+    > span {
+      display: block;
+      height: 5px;
+      background: var(--pr-partial);
+      border-radius: 6px;
+    }
+  }
+  .pr-accounts .pr-bar > span {
+    background: var(--pr-open);
+  }
+  .pr-stock > button {
+    font: inherit;
+    color: var(--ink);
+    text-align: start;
+    font-size: 14px;
+    font-weight: 630;
+    padding: 10px 12px;
+    min-height: 61px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--panel) 75%, var(--bg));
+    &:hover {
+      border-color: var(--pharmacy-accent);
+    }
+    svg {
+      flex: none;
+    }
+    svg:first-child {
+      padding: 8px;
+      box-sizing: content-box;
+      color: var(--pharmacy-accent);
+      background: var(--pharmacy-selection);
+      border-radius: 11px;
+    }
+    &:is(.pr-stock-low, .pr-stock-expired) svg:first-child {
+      color: var(--danger);
+      background: var(--danger-bg);
+    }
+    &.pr-stock-expiry svg:first-child {
+      color: var(--warning);
+      background: var(--warning-bg);
+    }
+    strong {
+      margin-inline-start: auto;
+      font-size: 19px;
+    }
+    > svg:last-child {
+      color: var(--muted);
+    }
+  }
+  .pr-stock header + button ~ header {
+    border-block-start: 1px solid var(--border);
+    padding-block-start: 12px;
+  }
+  .pr-legend {
+    gap: 16px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .pr-legend span:before,
+  .pr-slices span:before {
+    content: '';
+    display: block;
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+    background: var(--pr-profit);
+  }
+  .pr-legend span:first-child:before {
+    height: 3px;
+    width: 16px;
+    background: var(--pr-sales);
+  }
+  .pr-chart {
+    display: block;
+    width: 100%;
+    max-height: 290px;
+    overflow: visible;
+    margin: auto 0;
+    text {
+      font-size: 12px;
+      fill: var(--muted);
+    }
+  }
+  .pr-highlight {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .pr-highlight > div {
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    border-radius: 11px;
+    color: var(--muted);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+    strong {
+      display: block;
+      margin-top: 3px;
+      color: var(--ink);
+      font-size: 17px;
+    }
+  }
+  .pr-donut {
+    display: grid;
+    place-items: center;
+    width: min(100%, 214px);
+    aspect-ratio: 1;
+    border-radius: 50%;
+    margin: auto;
+    flex: none;
+    > div {
+      width: 82%;
+      height: 82%;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: var(--glass-solid, var(--panel));
+      border-radius: 50%;
+      strong {
+        font-size: 21px;
+        overflow-wrap: anywhere;
+        max-width: 95%;
+      }
+    }
+  }
+  .pr-slices {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 0 12px;
+    div {
+      justify-content: space-between;
+      flex-wrap: wrap;
+      min-height: 48px;
+      padding-block: 9px;
+      font-size: 13px;
+    }
+    div + div {
+      border-block-start: 1px solid var(--border);
+    }
+    span::before {
+      background: var(--pr-open);
+      border-radius: 50%;
+      flex: none;
+    }
+    div + div span::before {
+      background: var(--pr-partial);
+    }
+    strong {
+      font-size: 14px;
+    }
+  }
+  @media screen and (min-width: 641px) {
+    .pr-table :is(th, td):not(:first-child) {
+      text-align: center;
+    }
+    .pr-accounts .pr-table tbody td,
+    .pr-suppliers .pr-table tbody td {
+      height: 52px;
+    }
+  }
+  @container (max-width:970px) {
+    .pr-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .pr-stock {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 275px), 1fr));
+    }
+    .pr-stock :is(header, .pr-note) {
+      grid-column: 1/-1;
+    }
+    .pr-toolbar > small {
+      margin-inline-start: 0;
+    }
+  }
+  @container (max-width:1020px) {
+    .pharmacy-report-heading .actions .ui-button {
+      font-size: 13px;
+      padding-inline: 8px;
+    }
+    .pharmacy-report-heading .actions .ui-button:first-child {
+      order: 3;
+    }
+    .pr-presets button {
+      padding-inline: 7px;
+    }
+  }
+  @media screen and (min-width: 1150px) {
+    > .workspace-settings-tabs {
+      min-inline-size: 0;
+      flex-wrap: wrap;
+    }
+    > .workspace-settings-tabs button {
+      padding-inline: 11px;
+      gap: 6px;
+    }
+    .pharmacy-report-heading .actions {
+      max-width: 45cqi;
+      justify-content: end;
+    }
+  }
+}
+:root:is([data-theme='dark'], [data-theme='glass-dark'])
+  .special-main[data-system='PharmaOS']
+  .pharmacy-report-workspace {
+  --pr-sales: #85d6f9;
+  --pr-profit: #63cdaa;
+}

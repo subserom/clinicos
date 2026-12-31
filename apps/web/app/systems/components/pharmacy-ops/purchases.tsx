@@ -1,8 +1,24 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { z } from 'zod';
-import { ClipboardList, Truck, Undo2, Wallet } from 'lucide-react';
+import {
+  ClipboardList,
+  Truck,
+  Undo2,
+  Wallet,
+  UserPlus,
+  ShoppingBag,
+  Files,
+  Clock3,
+  FilePenLine,
+  ReceiptText,
+  CalendarDays,
+  Hash,
+  Package,
+  Printer,
+  Plus,
+} from 'lucide-react';
 import type {
   SpecialistContact,
   SpecialistData,
@@ -24,16 +40,21 @@ import {
   Empty,
   EntryDialog,
   ExportButton,
-  InvoiceList,
   InvoicePreview,
   money,
   number,
-  PrintDocument,
   SearchBox,
-  Stats,
   type Field,
 } from '../shared';
 import { PharmacyPagination } from './pagination';
+
+import { AccountHeading, AccountSwitch, Balance, normalizeTerm, pageOf } from './account-controls';
+import { daySchema } from '../../../../../../packages/contracts/src/clinic';
+import { RecordFilters, type RecordFilter, MetricCards } from './controls';
+import { SupplierAccounts } from './supplier-accounts';
+
+const sum = (rows: SpecialistInvoice[], get: (i: SpecialistInvoice) => number) =>
+  rows.reduce((total, row) => total + get(row), 0);
 
 type PurchasePayload = Omit<z.input<typeof purchaseSchema>, 'requestKey' | 'draft'>;
 type PurchaseDraft = PharmacyDraft<PurchasePayload>;
@@ -400,10 +421,8 @@ export function PharmacyPurchases({
   newPurchase: boolean;
   onPurchaseClosed: () => void;
 }) {
-  const [search, setSearch] = useState('');
-  const [payment, setPayment] = useState('all');
   const [selectedInvoiceId, selectInvoice] = useState('');
-  const [printingInvoice, setPrintingInvoice] = useState(false);
+  const [preview, setPreview] = useState<SpecialistInvoice>();
   const [page, setPage] = useState(0);
   const [drafts, setDrafts] = useState<PurchaseDraft[]>([]);
   const [activeDraft, editDraft] = useState<PurchaseDraft>();
@@ -411,237 +430,369 @@ export function PharmacyPurchases({
   const [editing, setEditing] = useState<SpecialistContact>();
   const [selectedSupplier, setSupplier] = useState('');
   const [error, setError] = useState('');
-  const [printing, setPrinting] = useState(false);
-  const [ledger, setLedger] = useState<
-    { id: string; type: string; reference: string; day: string; delta: number; balance: number }[]
-  >([]);
-  const [ledgerPage, setLedgerPage] = useState(0);
-  const invoices = data.invoices.filter((invoice) => invoice.kind === 'purchase');
-  const suppliers = data.contacts.filter((value) => value.kind === 'supplier');
-  const supplier = suppliers.find((value) => value.id === selectedSupplier);
+  const [list, setList] = useState('approved');
+  const [query, setQuery] = useState('');
+  const [filters, setFilters] = useState<RecordFilter>({ from: '', to: '', status: 'all' });
+  const { from, to, status: payment } = filters;
+  const invoices = useMemo(
+    () => data.invoices.filter((invoice) => invoice.kind === 'purchase'),
+    [data.invoices],
+  );
+  const suppliers = useMemo(
+    () => data.contacts.filter((contact) => contact.kind === 'supplier'),
+    [data.contacts],
+  );
   const contacts = new Map(suppliers.map((value) => [value.id, value.name]));
   const name = (id: string | null) => contacts.get(id || '') || '—';
-  const matches = (query: string) => query.toLowerCase().includes(search.trim().toLowerCase());
+  const term = normalizeTerm(query);
+  const matches = (ref: string | undefined | null, contact: string | null, code = '') =>
+    normalizeTerm([ref, name(contact), code].join(' ')).includes(term);
   const filtered = invoices.filter(
     (invoice) =>
-      matches([invoice.reference, invoice.supplierReference, name(invoice.contactId)].join(' ')) &&
+      matches(invoice.supplierReference, invoice.contactId, invoice.reference) &&
+      (!from || invoice.day >= from) &&
+      (!to || invoice.day <= to) &&
       (payment === 'all' ||
-        (payment === 'due' && invoiceBalance(invoice) > 0) ||
-        (payment === 'paid' && invoiceBalance(invoice) === 0)),
+        (payment === 'complete' ? invoiceBalance(invoice) === 0 : invoiceBalance(invoice) > 0)),
   );
-  const accounts = new Map(suppliers.map((value) => [value.id, [] as SpecialistInvoice[]]));
-  for (const invoice of invoices) accounts.get(invoice.contactId || '')?.push(invoice);
-  const sum = (rows: SpecialistInvoice[], calc: (invoice: SpecialistInvoice) => number) =>
-    rows.reduce((total, row) => total + calc(row), 0);
-  const supplierInvoices = accounts.get(supplier?.id || '') || [];
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const periodRows = filtered.filter((i) => (!from || i.day >= from) && (!to || i.day <= to));
-  const current = Math.min(page, Math.max(0, Math.ceil(periodRows.length / 10) - 1));
-  const selectedInvoice = periodRows.find((invoice) => invoice.id === selectedInvoiceId);
+  const matchingDrafts = drafts.filter(({ payload }) =>
+    matches(payload.supplierReference, payload.contactId),
+  );
+  const showDrafts = list === 'drafts';
+  const records = showDrafts ? matchingDrafts : filtered;
+  const current = pageOf(page, records.length);
+  const visible = filtered.slice(current * 10, current * 10 + 10);
+  const selected = visible.find((row) => row.id === selectedInvoiceId) ?? visible[0];
   const draftPath = base + '/operations/drafts/purchase';
   useEffect(() => {
     const controller = new AbortController();
     void api(draftPath, undefined, 'GET', controller.signal)
-      .then(setDrafts)
-      .catch((failure: Error) => {
-        if (!controller.signal.aborted) setError(failure.message);
-      });
-    return () => controller.abort();
-  }, [draftPath]);
-  useEffect(() => {
-    if (printing) {
-      window.print();
-      setPrinting(false);
-    }
-  }, [printing]);
-
-  useEffect(() => {
-    if (!selectedSupplier) return;
-    const controller = new AbortController();
-    void api(
-      base + '/suppliers/' + selectedSupplier + '/statement',
-      undefined,
-      'GET',
-      controller.signal,
-    )
-      .then((rows) => {
-        if (!controller.signal.aborted) setLedger(rows);
+      .then((rows: PurchaseDraft[]) => {
+        if (!controller.signal.aborted) setDrafts(rows);
       })
       .catch((failure: Error) => {
         if (!controller.signal.aborted) setError(failure.message);
       });
     return () => controller.abort();
-  }, [base, selectedSupplier, data]);
-  const eventLabels: Record<string, string> = {
-    purchase: 'فاتورة شراء',
-    payment: 'دفعة',
-    return: 'مرتجع',
-    refund: 'استرداد من المورد',
-  };
-  const statement = (rows: typeof ledger) => (
-    <table className="ui-table">
-      <thead>
-        <tr>
-          <th>التاريخ</th>
-          <th>العملية</th>
-          <th>الفاتورة</th>
-          <th>التغير</th>
-          <th>الرصيد الجاري</th>
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => (
-          <tr key={row.id}>
-            <td>{date(row.day)}</td>
-            <td>{eventLabels[row.type]}</td>
-            <td>
-              <bdi>{row.reference}</bdi>
-            </td>
-            <td>{money(row.delta)}</td>
-            <td>{money(row.balance)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+  }, [draftPath]);
+  const mounted = useRef(false);
+  useEffect(() => {
+    if (mounted.current) return;
+    mounted.current = true;
+    const params = new URLSearchParams(window.location.search);
+    const start = daySchema.safeParse(params.get('from')).data;
+    const end = daySchema.safeParse(params.get('to')).data;
+    if ((start || end) && !(start && end && start > end))
+      setFilters({ from: start || '', to: end || '', status: 'all' });
+    const linkedSupplier = params.get('supplier');
+    const linkedInvoice = params.get('purchaseInvoice');
+    if (linkedSupplier && contacts.has(linkedSupplier)) {
+      setSupplier(linkedSupplier);
+      onPane('suppliers');
+    } else if (linkedInvoice) {
+      const index = invoices.findIndex((row) => row.id === linkedInvoice);
+      if (index >= 0) {
+        setPage(Math.floor(index / 10));
+        selectInvoice(linkedInvoice);
+        onPane('invoices');
+      } else setError('فاتورة الشراء المطلوبة غير متاحة في هذا الفرع.');
+    }
+  }, [contacts, invoices, onPane]);
+
+  const supplierView = pane === 'suppliers' || pane === 'accounts';
+  const addButton = (
+    <button
+      type="button"
+      className={'ui-button' + (supplierView ? '' : ' secondary')}
+      onClick={() => addSupplier(true)}
+    >
+      <UserPlus size={17} />
+      إضافة مورد
+    </button>
   );
-  const supplierTable = (finance: boolean) => (
-    <section className="ui-card control-stack">
-      <div className="special-toolbar">
-        <SearchBox label="البحث عن مورد" value={search} onChange={setSearch} />
-        {!finance && (
-          <button type="button" className="ui-button" onClick={() => addSupplier(true)}>
-            إضافة مورد
-          </button>
+
+  const invoicePane = (
+    <>
+      <MetricCards
+        items={[
+          {
+            label: 'صافي المشتريات',
+            value: money(sum(filtered, invoiceNet)),
+            tone: 'teal',
+            icon: ShoppingBag,
+          },
+          { label: 'فواتير معتمدة', value: number(filtered.length), tone: 'blue', icon: Files },
+          {
+            label: 'المدفوع',
+            value: money(sum(filtered, invoicePaid)),
+            tone: 'green',
+            icon: Wallet,
+          },
+          {
+            label: 'المستحق للموردين',
+            value: money(sum(filtered, invoiceBalance)),
+            tone: 'orange',
+            icon: Clock3,
+          },
+        ]}
+      />
+      <div className={showDrafts ? 'account-main' : 'account-main account-grid purchase-grid'}>
+        <section className="ui-card account-panel">
+          <div className="account-toolbar">
+            <AccountSwitch
+              label="نوع فواتير الشراء"
+              choices={[
+                { id: 'approved', label: 'المعتمدة', count: filtered.length },
+                { id: 'drafts', label: 'المسودات', count: matchingDrafts.length },
+              ]}
+              value={list}
+              onChange={(v) => {
+                setList(v);
+                setPage(0);
+              }}
+            />
+            <SearchBox
+              label="رقم الفاتورة أو اسم المورد"
+              value={query}
+              onChange={(v) => {
+                setQuery(v);
+                setPage(0);
+              }}
+            />
+            {!showDrafts && (
+              <RecordFilters
+                value={filters}
+                onFilter={(next) => {
+                  setFilters(next);
+                  setPage(0);
+                }}
+              />
+            )}
+          </div>
+          {showDrafts ? (
+            <div className="account-drafts">
+              {matchingDrafts.length ? (
+                matchingDrafts.slice(current * 10, current * 10 + 10).map((row) => (
+                  <button
+                    key={row.id}
+                    className="account-draft"
+                    type="button"
+                    onClick={() => editDraft(row)}
+                  >
+                    <FilePenLine size={20} />
+                    <span>
+                      <strong>{name(row.payload.contactId)}</strong>
+                      <small>
+                        <bdi>{row.payload.supplierReference}</bdi> · {date(row.updatedAt)}
+                      </small>
+                    </span>
+                    <span>{number(row.payload.lines.length)} تشغيلة</span>
+                    <span className="special-badge warn">مسودة</span>
+                  </button>
+                ))
+              ) : (
+                <Empty>لا توجد مسودات شراء مطابقة.</Empty>
+              )}
+            </div>
+          ) : (
+            <>
+              {from && to && from > to ? (
+                <p className="ui-error">تاريخ البداية يسبق تاريخ النهاية أو يساويه.</p>
+              ) : visible.length ? (
+                <div
+                  className="special-table-wrap"
+                  role="region"
+                  aria-label="الفواتير المعتمدة والمستلمة"
+                >
+                  <table className="ui-table">
+                    <thead>
+                      <tr>
+                        <th>الفاتورة</th>
+                        <th>المورد</th>
+                        <th>الصافي (د.ع)</th>
+                        <th>المدفوع</th>
+                        <th>المتبقي</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {visible.map((invoice) => (
+                        <tr
+                          key={invoice.id}
+                          aria-selected={selected?.id === invoice.id}
+                          onClick={() => selectInvoice(invoice.id)}
+                        >
+                          <td>
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() => selectInvoice(invoice.id)}
+                            >
+                              <bdi>{invoice.reference}</bdi>
+                            </button>
+                            <small>{date(invoice.day)}</small>
+                          </td>
+                          <td>{name(invoice.contactId)}</td>
+                          <td>{number(invoiceNet(invoice))}</td>
+                          <td>{number(invoicePaid(invoice))}</td>
+                          <td>
+                            <Balance amount={invoiceBalance(invoice)} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <Empty>لا توجد فواتير شراء مطابقة.</Empty>
+              )}
+              <div className="account-export">
+                <ExportButton rows={filtered} />
+              </div>
+            </>
+          )}
+          <PharmacyPagination
+            page={current}
+            pageSize={10}
+            total={records.length}
+            onChange={setPage}
+          />
+        </section>
+        {!showDrafts && (
+          <aside className="ui-card account-panel" aria-label="تفاصيل فاتورة الشراء">
+            {selected ? (
+              <>
+                <AccountHeading
+                  icon={ReceiptText}
+                  title={
+                    <>
+                      فاتورة الشراء <bdi>{selected.reference}</bdi>
+                    </>
+                  }
+                  sub={name(selected.contactId)}
+                >
+                  {invoiceBalance(selected) > 0 ? (
+                    <span className="special-badge warn">
+                      {invoicePaid(selected) > 0 ? 'مدفوعة جزئياً' : 'غير مدفوعة'}
+                    </span>
+                  ) : (
+                    <Balance amount={0} />
+                  )}
+                </AccountHeading>
+                <div className="account-fields">
+                  {selected.supplierReference && (
+                    <div>
+                      <Hash size={15} />
+                      رقم فاتورة المورد
+                      <strong>
+                        <bdi>{selected.supplierReference}</bdi>
+                      </strong>
+                    </div>
+                  )}
+                  <div>
+                    <CalendarDays size={15} />
+                    تاريخ الاستلام<strong>{date(selected.receivedOn || selected.day)}</strong>
+                  </div>
+                  {selected.notes && <p>{selected.notes}</p>}
+                </div>
+                <h3 className="account-subtitle">
+                  <Package size={18} />
+                  أصناف الفاتورة
+                </h3>
+                <div className="special-table-wrap">
+                  <table className="ui-table">
+                    <thead>
+                      <tr>
+                        <th>الصنف</th>
+                        <th>الكمية</th>
+                        <th>المجموع (د.ع)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.lines.map((line, k) => (
+                        <tr key={k}>
+                          <td>
+                            {line.name}
+                            {line.batch && (
+                              <small>
+                                <bdi>{line.batch}</bdi>
+                              </small>
+                            )}
+                          </td>
+                          <td>
+                            {number(line.quantity)} {line.unit}
+                            {!!line.bonus && <small>مجاني {number(line.bonus)}</small>}
+                          </td>
+                          <td>{number(line.total ?? line.price * line.quantity)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div className="account-fields account-totals">
+                  {!!selected.returnedTotal && (
+                    <div>
+                      المرتجع<strong>{money(selected.returnedTotal)}</strong>
+                    </div>
+                  )}
+                  <div>
+                    صافي الفاتورة<strong>{money(invoiceNet(selected))}</strong>
+                  </div>
+                  <div>
+                    المدفوع<strong>{money(invoicePaid(selected))}</strong>
+                  </div>
+                  <div>
+                    المتبقي للمورد<strong>{money(invoiceBalance(selected))}</strong>
+                  </div>
+                </div>
+                <div className="account-actions">
+                  {invoiceBalance(selected) > 0 && (
+                    <button type="button" className="ui-button" onClick={() => onReceipt(selected)}>
+                      <Wallet size={16} />
+                      تسجيل دفعة للمورد
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="ui-button secondary"
+                    onClick={() => setPreview(selected)}
+                  >
+                    <Printer size={16} />
+                    معاينة وطباعة
+                  </button>
+                </div>
+              </>
+            ) : (
+              <Empty>اختر فاتورة من القائمة لعرض تفاصيلها.</Empty>
+            )}
+          </aside>
         )}
       </div>
-      <div className="pharmacy-split">
-        <div className="special-table-wrap">
-          <table className="ui-table">
-            <thead>
-              <tr>
-                <th>المورد</th>
-                <th>الفواتير</th>
-                <th>إجمالي المشتريات</th>
-                <th>المدفوع</th>
-                <th>المتبقي</th>
-              </tr>
-            </thead>
-            <tbody>
-              {suppliers
-                .filter((value) => matches(value.name + ' ' + value.phone))
-                .map((value) => {
-                  const rows = accounts.get(value.id) || [];
-                  return (
-                    <tr key={value.id} aria-selected={selectedSupplier === value.id}>
-                      <td>
-                        <button
-                          type="button"
-                          className="text-button"
-                          onClick={() => {
-                            if (selectedSupplier !== value.id) {
-                              setLedger([]);
-                              setLedgerPage(0);
-                            }
-                            setSupplier(value.id);
-                          }}
-                        >
-                          {value.name}
-                        </button>
-                        <small>
-                          <bdi>{value.phone}</bdi>
-                        </small>
-                      </td>
-                      <td>{number(rows.length)}</td>
-                      <td>{money(sum(rows, invoiceNet))}</td>
-                      <td>{money(sum(rows, invoicePaid))}</td>
-                      <td>{money(sum(rows, invoiceBalance))}</td>
-                    </tr>
-                  );
-                })}
-            </tbody>
-          </table>
-        </div>
-        <article className="control-stack">
-          {supplier ? (
-            <>
-              <h2>{supplier.name}</h2>
-              <p>
-                <bdi>{supplier.phone}</bdi> {supplier.supplierType}
-              </p>
-              {supplier.address && <p>{supplier.address}</p>}
-              {supplier.representative && <p>{supplier.representative}</p>}
-              {supplier.notes && <p>{supplier.notes}</p>}
-              <div className="actions">
-                <button
-                  type="button"
-                  className="ui-button secondary"
-                  onClick={() => setEditing(supplier)}
-                >
-                  تعديل بيانات المورد
-                </button>
-                <button
-                  type="button"
-                  className="ui-button secondary"
-                  onClick={() => setPrinting(true)}
-                >
-                  طباعة كشف المورد
-                </button>
-              </div>
-              {finance ? (
-                <>
-                  <h3>كشف الحساب</h3>
-                  {ledger.length ? (
-                    <div className="special-table-wrap">
-                      {statement(ledger.slice(ledgerPage * 10, (ledgerPage + 1) * 10))}
-                    </div>
-                  ) : (
-                    <Empty>لا توجد معاملات مسجلة.</Empty>
-                  )}
-                  <PharmacyPagination
-                    page={ledgerPage}
-                    pageSize={10}
-                    total={ledger.length}
-                    onChange={setLedgerPage}
-                  />
-                </>
-              ) : (
-                <InvoiceList
-                  invoices={supplierInvoices.slice(0, 10)}
-                  onReceipt={onReceipt}
-                  contactName={name}
-                  logo={data.pharmacyBranding?.logo}
-                />
-              )}
-              {printing && (
-                <PrintDocument>
-                  <h1>كشف حساب {supplier.name}</h1>
-                  {statement(ledger)}
-                  <strong>إجمالي المستحق {money(sum(supplierInvoices, invoiceBalance))}</strong>
-                </PrintDocument>
-              )}
-            </>
-          ) : (
-            <Empty>اختر موردًا لعرض فواتيره ودفعاته.</Empty>
-          )}
-        </article>
-      </div>
-    </section>
+    </>
   );
+
   return (
     <div className="pharmacy-workspace-tabs pharmacy-purchases-workspace">
-      {error && (
-        <p role="alert" className="ui-error">
-          {error}
-        </p>
+      {pane !== 'returns' && (
+        <div className="pharmacy-head-actions">
+          {addButton}
+          {!supplierView && (
+            <button
+              className="ui-button"
+              type="button"
+              disabled={!suppliers.length || !data.products.some((row) => row.active !== false)}
+              onClick={() => onPane('new')}
+            >
+              <Plus size={17} />
+              فاتورة شراء جديدة
+            </button>
+          )}
+        </div>
       )}
       <SettingsTabs
         label="أقسام المشتريات والموردين"
-        value={pane}
+        value={supplierView ? 'suppliers' : pane}
         onChange={(id) => {
-          onPane(id);
-          setSearch('');
-          setPage(0);
+          if (!(supplierView && id === 'suppliers')) onPane(id);
         }}
         activeOnly
         tabs={[
@@ -651,200 +802,43 @@ export function PharmacyPurchases({
             icon: <ClipboardList size={17} />,
             content: (
               <>
-                <Stats
-                  items={[
-                    { label: 'إجمالي المشتريات', value: money(sum(periodRows, invoiceNet)) },
-                    { label: 'عدد الفواتير', value: periodRows.length },
-                    { label: 'المدفوع حتى الآن', value: money(sum(periodRows, invoicePaid)) },
-                    { label: 'المستحق', value: money(sum(periodRows, invoiceBalance)) },
-                  ]}
-                />
-                <section className="ui-card control-stack">
-                  <div className="special-toolbar pharmacy-purchase-filters">
-                    <SearchBox
-                      label="رقم الفاتورة أو اسم المورد"
-                      value={search}
-                      onChange={(value) => {
-                        setSearch(value);
-                        setPage(0);
-                      }}
-                    />
-                    <label className="field">
-                      حالة الدفع
-                      <select
-                        value={payment}
-                        onChange={(e) => {
-                          setPayment(e.target.value);
-                          setPage(0);
-                        }}
-                      >
-                        <option value="all">الكل</option>
-                        <option value="due">توجد مستحقات</option>
-                        <option value="paid">مدفوعة بالكامل</option>
-                      </select>
-                    </label>
-                    <label className="field">
-                      من تاريخ
-                      <input
-                        type="date"
-                        value={from}
-                        onChange={(e) => {
-                          setFrom(e.target.value);
-                          setPage(0);
-                        }}
-                      />
-                    </label>
-                    <label className="field">
-                      إلى تاريخ
-                      <input
-                        type="date"
-                        value={to}
-                        onChange={(e) => {
-                          setTo(e.target.value);
-                          setPage(0);
-                        }}
-                      />
-                    </label>
-                    <div className="actions compact">
-                      {' '}
-                      <ExportButton rows={periodRows} />
-                      {!suppliers.length && (
-                        <button
-                          type="button"
-                          className="ui-button secondary"
-                          onClick={() => addSupplier(true)}
-                        >
-                          إضافة مورد
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="ui-button"
-                        disabled={
-                          !suppliers.length || !data.products.some((row) => row.active !== false)
-                        }
-                        onClick={() => onPane('new')}
-                      >
-                        فاتورة شراء جديدة
-                      </button>
-                    </div>{' '}
-                  </div>
-                  {drafts.length > 0 && (
-                    <section className="control-stack">
-                      <h3>مسودات الشراء</h3>
-                      {drafts.map((row) => (
-                        <button
-                          key={row.id}
-                          type="button"
-                          className="ui-button secondary"
-                          onClick={() => editDraft(row)}
-                        >
-                          {name(row.payload.contactId)} ·{' '}
-                          {row.payload.supplierReference || date(row.updatedAt)} · مسودة
-                        </button>
-                      ))}
-                    </section>
-                  )}
-                </section>
-                <div className="pharmacy-split pharmacy-record-layout">
-                  <section className="ui-card control-stack">
-                    <h2>الفواتير المعتمدة والمستلمة</h2>
-                    <InvoiceList
-                      invoices={periodRows.slice(current * 10, (current + 1) * 10)}
-                      selectedId={selectedInvoiceId}
-                      onSelect={(invoice) => selectInvoice(invoice.id)}
-                      contactName={name}
-                      onReceipt={onReceipt}
-                    />
-                    <PharmacyPagination
-                      page={current}
-                      pageSize={10}
-                      total={periodRows.length}
-                      onChange={setPage}
-                    />
-                  </section>
-                  <aside className="ui-card control-stack pharmacy-record-detail">
-                    <h2>تفاصيل فاتورة الشراء</h2>
-                    {selectedInvoice ? (
-                      <>
-                        <bdi>{selectedInvoice.reference}</bdi>
-                        <p>
-                          {name(selectedInvoice.contactId)} · {date(selectedInvoice.day)}
-                        </p>
-                        {selectedInvoice.supplierReference && (
-                          <p>
-                            رقم فاتورة المورد <bdi>{selectedInvoice.supplierReference}</bdi>
-                          </p>
-                        )}
-                        {selectedInvoice.lines.map((line, index) => (
-                          <div className="special-list-row" key={index}>
-                            <b>{line.name}</b>
-                            <span>
-                              {number(line.quantity)} {line.unit} ·{' '}
-                              {money(line.total ?? line.price * line.quantity)}
-                            </span>
-                          </div>
-                        ))}
-                        <div className="pharmacy-record-balances">
-                          <span>
-                            الإجمالي <strong>{money(invoiceNet(selectedInvoice))}</strong>
-                          </span>
-                          <span>
-                            المدفوع <strong>{money(invoicePaid(selectedInvoice))}</strong>
-                          </span>
-                          <span>
-                            المتبقي <strong>{money(invoiceBalance(selectedInvoice))}</strong>
-                          </span>
-                        </div>
-                        <div className="actions">
-                          <button
-                            type="button"
-                            className="ui-button secondary"
-                            onClick={() => setPrintingInvoice(true)}
-                          >
-                            معاينة وطباعة
-                          </button>
-                          {invoiceBalance(selectedInvoice) > 0 && (
-                            <button
-                              type="button"
-                              className="ui-button"
-                              onClick={() => onReceipt(selectedInvoice)}
-                            >
-                              تسجيل دفعة للمورد
-                            </button>
-                          )}
-                        </div>
-                        {printingInvoice && (
-                          <InvoicePreview
-                            invoice={selectedInvoice}
-                            logo={data.pharmacyBranding?.logo}
-                            onClose={() => setPrintingInvoice(false)}
-                          />
-                        )}
-                      </>
-                    ) : (
-                      <Empty>اختر فاتورة من القائمة لعرض تفاصيلها.</Empty>
-                    )}
-                  </aside>
-                </div>
+                {error && (
+                  <p role="alert" className="ui-error">
+                    {error}
+                  </p>
+                )}
+                {invoicePane}
               </>
             ),
           },
           {
             id: 'suppliers',
-            label: 'الموردون',
+            label: 'الموردون وحساباتهم',
             icon: <Truck size={17} />,
-            content: supplierTable(false),
+            content: (
+              <SupplierAccounts
+                base={base}
+                invoices={invoices}
+                suppliers={suppliers}
+                initialLedger={pane === 'accounts'}
+                selectedId={selectedSupplier}
+                onSelect={setSupplier}
+                onEdit={setEditing}
+                onPreview={setPreview}
+                onReceipt={onReceipt}
+              />
+            ),
           },
           { id: 'returns', label: 'مرتجعات الشراء', icon: <Undo2 size={17} />, content: returns },
-          {
-            id: 'accounts',
-            label: 'حسابات الموردين',
-            icon: <Wallet size={17} />,
-            content: supplierTable(true),
-          },
         ]}
       />
+      {preview && (
+        <InvoicePreview
+          invoice={preview}
+          logo={data.pharmacyBranding?.logo}
+          onClose={() => setPreview(undefined)}
+        />
+      )}
       {(newPurchase || activeDraft) && (
         <PurchaseEditor
           products={data.products}
@@ -859,6 +853,11 @@ export function PharmacyPurchases({
             setDrafts((old) => [row, ...old.filter((entry) => entry.id !== row.id)])
           }
           onDone={async () => {
+            setList('approved');
+            setQuery('');
+            setFilters({ from: '', to: '', status: 'all' });
+            setPage(0);
+            selectInvoice('');
             const rows = await api(draftPath);
             setDrafts(rows);
             await refresh();

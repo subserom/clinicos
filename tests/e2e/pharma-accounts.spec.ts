@@ -115,10 +115,15 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
   await page.getByRole('button', { name: 'مدفوعة جزئيًا', exact: true }).click();
   const debtTable = page.getByRole('region', { name: 'قائمة فواتير الديون' });
   await expect(debtTable).toContainText(amount(15000));
-  await debtTable.getByRole('button', { name: 'استلام دفعة', exact: true }).click();
+  await debtTable.getByRole('button', { name: /استلام دفعة على الفاتورة/ }).click();
   await page.getByLabel('مبلغ الدفعة (د.ع)').fill('5000');
-  await page.getByLabel('طريقة الدفع').selectOption('card');
-  await save();
+  await page.getByRole('button', { name: 'بطاقة', exact: true }).click();
+  await expect(page.locator('.account-projection strong')).toHaveText([
+    amount(10000),
+    amount(10000),
+  ]);
+  await expect(debtTable).toBeVisible();
+  await page.getByRole('button', { name: /تأكيد استلام/ }).click();
   await expect(debtTable).toContainText(amount(10000));
   await expect(debtTable).toContainText(amount(15000));
   await page.getByRole('button', { name: 'طباعة وصل الاستلام', exact: true }).click();
@@ -132,41 +137,53 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
 
   await nav('التقارير');
   await expect(page.getByRole('heading', { name: 'التقارير' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'المبيعات', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('tab', { name: 'المبيعات والأرباح', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  const sales = page.getByRole('region', { name: 'ملخص المبيعات حسب اليوم' });
-  await expect(sales).toContainText(amount(25000));
+  const reportAmount = (value: number) => new Intl.NumberFormat('ar-IQ').format(value);
+  const sales = page.getByRole('region', { name: 'المبيعات والربح حسب اليوم' });
+  await expect(sales).toContainText(reportAmount(25000));
   await expect(
     page
       .getByRole('combobox', { name: 'الفرع', exact: true })
       .getByRole('option', { name: 'كل الفروع' }),
   ).toHaveCount(0);
+  await expect(
+    page.getByRole('tablist', { name: 'أنواع تقارير الصيدلية' }).getByRole('tab'),
+  ).toHaveCount(3);
+  await expect(sales).toContainText(reportAmount(15000)); // profit after 10,000 cost
+  await expect(page.getByRole('img', { name: 'مقارنة صافي المبيعات ومجمل الربح' })).toBeVisible();
+  const custom = page.getByRole('button', { name: 'فترة محدّدة', exact: true });
+  await custom.click();
   const yesterday = addDays(baghdadDay(), -1);
   await page.getByLabel('من', { exact: true }).fill(yesterday);
   await page.getByLabel('إلى', { exact: true }).fill(yesterday);
   await page.getByRole('button', { name: 'تطبيق', exact: true }).click();
   await expect(page.getByText('لا توجد بيانات ضمن الفلاتر المحددة.')).toBeVisible();
+  await custom.click();
   await page.getByLabel('إلى', { exact: true }).fill(baghdadDay());
   await page.getByLabel('من', { exact: true }).fill(baghdadDay());
   await page.getByRole('button', { name: 'تطبيق', exact: true }).click();
-  await expect(sales).toContainText(amount(25000));
+  await expect(sales).toContainText(reportAmount(25000));
   await capture('03-report-sales');
 
-  for (const [tab, section, filename] of [
-    ['الأرباح', 'مجمل الربح حسب اليوم', '04-report-profit'],
-    ['المخزون', 'الأرصدة الحالية', '05-report-stock'],
-    ['المشتريات', 'ملخص المشتريات حسب المورد', '06-report-purchases'],
-    ['الديون', 'أرصدة العملاء وتحصيلات الفترة', '07-report-debts'],
-  ]) {
-    await page.getByRole('tab', { name: tab, exact: true }).click();
-    await expect(page.getByRole('region', { name: section, exact: true })).toBeVisible();
-    await capture(filename);
-  }
+  await page.getByRole('tab', { name: 'المشتريات والمخزون', exact: true }).click();
+  const purchases = page.getByRole('region', { name: 'ملخص المشتريات حسب المورد' });
+  await expect(purchases).toContainText('مورد الاختبار');
+  await expect(purchases).toContainText(reportAmount(50000));
+  await expect(page.getByRole('button', { name: /تشغيلات تنتهي خلال ٩٠ يوماً/ })).toContainText(
+    '١',
+  );
+  await capture('04-report-purchases-stock');
+  await page.getByRole('tab', { name: 'الديون والتحصيل', exact: true }).click();
+  await expect(page.locator('.pr-donut')).toContainText(
+    new Intl.NumberFormat('ar-IQ').format(10000),
+  );
+  await capture('05-report-debts');
   const report = page.getByRole('region', { name: 'أرصدة العملاء وتحصيلات الفترة' });
-  await expect(report).toContainText(amount(10000));
-  await expect(report).toContainText(amount(5000));
+  await expect(report).toContainText(reportAmount(10000));
+  await expect(report).toContainText(reportAmount(5000));
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'تصدير CSV', exact: true }).click();
   const path = await (await download).path();

@@ -345,8 +345,10 @@ export async function createApp() {
   const express = await import('express');
   app.use(helmet());
   app.use(cookieParser());
-  // Only file-upload POST routes accept larger JSON bodies.
+  // Only uploads and branch stocktakes need larger JSON bodies.
   for (const [path, limit] of [
+    ['/api/specialist/PharmaOS/:branch/operations/counts', 2 * 1024 * 1024],
+    ['/api/specialist/PharmaOS/:branch/operations/drafts/count', 2 * 1024 * 1024],
     ['/api/vet/:org/branches/:branch/records/animals/:id/attachments', 7 * 1024 * 1024],
     ['/api/organizations/:org/clinic/:branch/patients/:id/attachments', 7 * 1024 * 1024],
     ['/api/specialist/LabOS/:branch/requests/:requestId/files', 7 * 1024 * 1024],

@@ -1,0 +1,356 @@
+/* Shared building blocks for the pharmacy workspaces. */
+.special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs {
+  --pharmacy-gap: clamp(12px, 1.1vw, 16px);
+  --pharmacy-control: 40px;
+  --special-control-size: var(--pharmacy-control);
+  --workspace-field-height: var(--pharmacy-control);
+  --workspace-card-padding: var(--pharmacy-gap);
+  min-width: 0;
+  .pharmacy-split {
+    gap: var(--pharmacy-gap);
+  }
+  [role='tabpanel'] {
+    clear: both;
+    min-inline-size: 0;
+  }
+  .special-operations,
+  .special-ops-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .special-operations {
+    margin-block: 0;
+  }
+  .special-toolbar {
+    margin-block-end: 0;
+  }
+  .special-toolbar h2 {
+    margin: 0;
+  }
+  .special-search {
+    min-inline-size: 0;
+  }
+  .special-search input {
+    min-inline-size: 0;
+  }
+  .ui-card {
+    border-radius: 16px;
+  }
+  .special-table-wrap {
+    border-radius: 11px;
+  }
+  .ui-table :is(td, th) {
+    padding: 8px 10px;
+    line-height: 1.55;
+    vertical-align: middle;
+  }
+  .ui-table th {
+    font-size: 13px;
+  }
+  .ui-table td {
+    font-size: 14px;
+  }
+  .ui-table tbody tr[aria-selected='true'] td:first-child {
+    box-shadow: inset -3px 0 var(--pharmacy-accent);
+  }
+  .ui-table .actions {
+    margin: 0;
+    gap: 5px;
+  }
+  :is(.ui-table, .pharmacy-pagination) :is(.ui-button, .icon-button) {
+    font-size: 13px;
+    min-height: 33px;
+    min-block-size: 33px;
+    padding: 4px 8px;
+  }
+  .pharmacy-pagination {
+    margin-block-start: 0;
+  }
+  .pharmacy-pagination :is(p, .actions) {
+    margin: 0;
+  }
+  .pharmacy-record-detail {
+    align-content: start;
+  }
+}
+@media screen and (min-width: 1150px) {
+  .special-main[data-system='PharmaOS']
+    > .workspace-section-heading:has(
+      + .pharmacy-workspace-tabs > .pharmacy-head-actions:first-child
+    ) {
+    float: inline-start;
+    min-block-size: 48px;
+    margin-inline-end: var(--space-20);
+  }
+  .pharmacy-workspace-tabs > .pharmacy-head-actions {
+    float: inline-end;
+    min-block-size: 48px;
+    margin-inline-start: 12px;
+  }
+}
+.pharmacy-head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+  align-items: center;
+}
+.pharmacy-workspace-tabs .pharmacy-head-actions > button {
+  min-height: 40px;
+  font-size: 14px;
+}
+.pharmacy-workspace-tabs :is(.workspace-settings-tabs, .account-switch)[data-measured] {
+  position: relative;
+  isolation: isolate;
+  &::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    transform: translate3d(var(--tab-x), var(--tab-y), 0);
+    width: var(--tab-w);
+    height: var(--tab-h);
+    box-sizing: border-box;
+    background: color-mix(in srgb, var(--pharmacy-accent) 7%, var(--pharmacy-selection));
+    border: 1px solid var(--pharmacy-accent);
+    border-radius: 10px;
+    pointer-events: none;
+    z-index: -1;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &::before {
+      transition:
+        transform 240ms cubic-bezier(0.22, 0.8, 0.25, 1),
+        width 240ms ease,
+        height 240ms ease;
+    }
+  }
+}
+.special-main[data-system='PharmaOS']
+  .pharmacy-workspace-tabs
+  :is(.workspace-settings-tabs, .account-switch)[data-measured]
+  > button:is([aria-selected='true'], [aria-pressed='true']) {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+.special-main[data-system='PharmaOS']
+  .pharmacy-workspace-tabs
+  .workspace-settings-tabs[data-measured]
+  > button:not(:hover) {
+  background: transparent;
+  border-color: transparent;
+}
+.pharmacy-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-block-end: 14px;
+  min-inline-size: 0;
+}
+.pharmacy-metrics.pharmacy-kpis {
+  margin: 0;
+}
+.pharmacy-metrics .pharmacy-metric {
+  --hue: #20ccc9;
+  --glow: #7ce9ef;
+  &[data-tone='green'] {
+    --hue: #27c48f;
+    --glow: #89f2c6;
+  }
+  &[data-tone='orange'] {
+    --hue: #ff9439;
+    --glow: #ffbb7f;
+  }
+  &[data-tone='red'] {
+    --hue: #fd626b;
+    --glow: #ffa6aa;
+  }
+  &[data-tone='gold'] {
+    --hue: #ebaf23;
+    --glow: #ffdb7c;
+  }
+  &[data-tone='blue'] {
+    --hue: #51b8ef;
+    --glow: #9edcff;
+  }
+  display: flex;
+  align-items: center;
+  flex: 1 1 154px;
+  min-width: 0;
+  text-align: start;
+  padding: 12px 16px;
+  gap: 12px;
+  min-height: 82px;
+  color: #edf7ff;
+  background:
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--hue) 10%, transparent),
+      color-mix(in srgb, var(--hue) 20%, transparent)
+    ),
+    #0d2636ed;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--hue) 43%, transparent);
+  box-shadow: inset -3px 0 var(--hue);
+  font: inherit;
+  svg {
+    flex: none;
+    color: var(--glow);
+  }
+  svg:last-child {
+    margin-inline-start: auto;
+  }
+  div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  strong {
+    display: block;
+    color: #fff;
+    font-weight: 800;
+    font-size: clamp(18px, 1.45vw, 22px);
+    line-height: 1.42;
+  }
+  small {
+    display: block;
+    color: #e0eef6;
+    font-size: 13px;
+    line-height: 1.6;
+  }
+  &:is(button:hover, [aria-pressed='true']) {
+    border-color: var(--glow);
+    box-shadow:
+      inset -3px 0 var(--glow),
+      0 0 0 2px color-mix(in srgb, var(--hue) 16%, transparent);
+  }
+}
+@media (min-width: 1050px) {
+  .pharmacy-kpis .pharmacy-metric {
+    flex-basis: 21%;
+  }
+  .pharmacy-metrics[data-count='6'] .pharmacy-metric {
+    flex-basis: 14%;
+    padding-inline: 12px;
+    gap: 8px;
+  }
+}
+@media (max-width: 1049px) {
+  .pharmacy-metrics .pharmacy-metric {
+    flex-basis: 28%;
+  }
+}
+@media (max-width: 700px) {
+  .pharmacy-metrics .pharmacy-metric {
+    flex-basis: 44%;
+    padding: 10px;
+    gap: 6px;
+  }
+}
+.pharmacy-filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.pharmacy-filter-bar > .special-search {
+  flex: 1;
+  min-width: 0;
+}
+.pharmacy-filter-button {
+  flex-shrink: 0;
+}
+.pharmacy-workspace-tabs .pharmacy-filter-button[data-active='true'] {
+  border-color: var(--pharmacy-accent);
+  background: var(--pharmacy-selection);
+}
+.pharmacy-filter-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: min(360px, calc(100vw - 20px));
+  max-height: calc(100dvh - 20px);
+  background: var(--glass-solid, var(--panel));
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  padding: 16px;
+  border-radius: 14px;
+  &:popover-open {
+    display: grid;
+    gap: 14px;
+  }
+  .field {
+    min-width: 0;
+  }
+  .actions {
+    margin: 0;
+  }
+  .actions button {
+    flex: 1;
+  }
+  :is(input, select) {
+    width: 100%;
+    min-width: 0;
+  }
+}
+@media (max-width: 370px) {
+  .pharmacy-filter-menu .pharmacy-period-fields {
+    grid-template-columns: 1fr;
+  }
+}
+.special-main[data-system='PharmaOS'] .pharmacy-workspace-tabs {
+  .special-search input {
+    background: transparent;
+    box-shadow: none;
+    border: none;
+    padding: 0;
+  }
+  .special-search input:placeholder-shown {
+    direction: rtl;
+  }
+  .pharmacy-head-actions .ui-button {
+    padding: 4px 13px;
+    font-size: 14px;
+    min-block-size: var(--pharmacy-control);
+    block-size: var(--pharmacy-control);
+    margin: 0;
+  }
+  @media screen and (min-width: 1150px) and (max-width: 1340px) {
+    .pharmacy-head-actions {
+      gap: 6px;
+      margin-inline-start: 8px;
+    }
+    .pharmacy-head-actions .ui-button {
+      font-size: 13px;
+      padding-inline: 8px;
+      gap: 4px;
+    }
+    > .workspace-settings-tabs > button[role='tab'] {
+      font-size: 13px;
+      min-inline-size: 0;
+      padding-inline: 10px;
+      gap: 5px;
+      white-space: nowrap;
+    }
+  }
+  @media screen and (min-width: 1150px) and (max-width: 1230px) {
+    > .workspace-settings-tabs > button[role='tab'] {
+      padding-inline: 7px;
+    }
+    &:is(.pharmacy-purchases-workspace, .pharmacy-report-workspace)
+      > .workspace-settings-tabs
+      > button
+      svg {
+      display: none;
+    }
+    &.pharmacy-report-workspace .pharmacy-report-heading .actions {
+      gap: 5px;
+      max-width: none;
+    }
+    .pharmacy-report-heading .actions .ui-button svg {
+      display: none;
+    }
+  }
+}
+.special-main[data-system='PharmaOS'] > .pharmacy-workspace-tabs + .ui-card {
+  margin-block-start: 16px;
+}

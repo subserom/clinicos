@@ -1,5 +1,6 @@
 'use client';
 
+import { useTabMotion } from './use-tab-motion';
 import { useId, useState, type ReactNode } from 'react';
 
 export default function SettingsTabs({
@@ -18,13 +19,14 @@ export default function SettingsTabs({
   const prefix = useId();
   const [selected, setSelected] = useState('');
   const active = tabs.find((tab) => tab.id === (value ?? selected))?.id ?? tabs[0]?.id;
+  const tabList = useTabMotion(active);
   const choose = (id: string) => {
     if (value === undefined) setSelected(id);
     onChange?.(id);
   };
   return (
     <>
-      <div className="workspace-settings-tabs" role="tablist" aria-label={label}>
+      <div ref={tabList} className="workspace-settings-tabs" role="tablist" aria-label={label}>
         {tabs.map((tab, index) => (
           <button
             key={tab.id}

@@ -25,6 +25,7 @@ import {
   type PharmacyOverviewInvoice,
 } from '../../../../../../packages/contracts/src/pharmacy-operations';
 import { api, date, Empty, money, number } from '../shared';
+import { MetricCards } from './controls';
 import PharmacyTrend, { type PharmacyTrendRow } from './trend';
 import type { SpecialistInvoice } from '../../../../../../packages/contracts/src/specialist';
 
@@ -229,17 +230,29 @@ export default function PharmacyOverview({
       icon: CircleDollarSign,
       tone: 'green',
     },
-    { label: 'فواتير اليوم', value: data.saleCount, icon: ReceiptText, tone: 'green' },
-    { label: 'ديون العملاء', value: data.receivables, monetary: true, icon: Wallet, tone: 'blue' },
-    { label: 'مستحقات الموردين', value: data.payables, monetary: true, icon: Truck, tone: 'blue' },
+    { label: 'فواتير اليوم', value: data.saleCount, icon: ReceiptText, tone: 'teal' },
+    {
+      label: 'ديون العملاء',
+      value: data.receivables,
+      monetary: true,
+      icon: Wallet,
+      tone: 'orange',
+    },
+    {
+      label: 'مستحقات الموردين',
+      value: data.payables,
+      monetary: true,
+      icon: Truck,
+      tone: 'orange',
+    },
     { label: 'مخزون منخفض', value: data.stock?.low ?? null, icon: Package, tone: 'red' },
     {
       label: 'تشغيلات قريبة من الانتهاء',
       value: data.stock?.upcoming ?? null,
       icon: CalendarClock,
-      tone: 'amber',
+      tone: 'gold',
     },
-  ];
+  ] as const;
   const alerts =
     data.stock &&
     ([
@@ -272,19 +285,21 @@ export default function PharmacyOverview({
           {error}
         </p>
       )}
-      <div className="pharmacy-kpis">
-        {kpis
-          .filter((row) => row.value !== null)
-          .map(({ label, value, monetary, icon: Icon, tone }) => (
-            <section className="ui-card pharmacy-kpi" data-tone={tone} key={label}>
-              <Icon size={22} />
-              <div>
-                <strong>{monetary ? money(value!) : number(value!)}</strong>
-                <small>{label}</small>
-              </div>
-            </section>
-          ))}
-      </div>
+      <MetricCards
+        className="pharmacy-kpis"
+        items={kpis.flatMap((item) =>
+          item.value === null
+            ? []
+            : [
+                {
+                  label: item.label,
+                  icon: item.icon,
+                  tone: item.tone,
+                  value: 'monetary' in item ? money(item.value) : number(item.value),
+                },
+              ],
+        )}
+      />
       <div className="pharmacy-overview-grid pharmacy-overview-primary-grid">
         {alerts && (
           <section className="ui-card control-stack">

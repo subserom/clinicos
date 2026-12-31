@@ -43,6 +43,11 @@ import IncomingTransfers from './components/incoming-transfers';
 import { api, Empty, number } from './components/shared';
 import './workspace.css';
 import './pharmacy-workspace.css';
+import './pharmacy-controls.css';
+import './pharmacy-sales.css';
+import './pharmacy-inventory.css';
+import './pharmacy-accounts.css';
+import './pharmacy-reports.css';
 const pharmaNav = [
   ['overview', 'نظرة عامة', Home],
   ['sales', 'البيع', ShoppingCart],
@@ -183,11 +188,14 @@ export default function SpecialistWorkspace({
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [system, operationPending, pharmacyDraftOpen, refresh]);
-  const go = (v: string) => {
+  const go = (v: string, params?: Record<string, string>) => {
     if (operationPending) return;
     setView(v);
     setMobile(false);
-    history.replaceState(null, '', link(v));
+    const destination = new URL(link(v), window.location.origin);
+    for (const [key, value] of Object.entries(params || {}))
+      destination.searchParams.set(key, value);
+    history.replaceState(null, '', destination);
   };
   useEffect(() => {
     const pop = () => setView(new URL(location.href).searchParams.get('view') || 'overview');

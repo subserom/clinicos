@@ -109,7 +109,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
     ];
   }
 
-  if (query.tab === 'profit') {
+  if (query.tab === 'profit' || query.tab === 'sales-profit') {
     const [sales, returns] = await Promise.all([
       tx.systemInvoice.findMany({
         where: { ...scope, kind: 'sale', day: period },
@@ -138,12 +138,19 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
       _count: { _all: true },
     });
     const costByInvoice = new Map(costs.map((cost) => [cost.invoiceId, cost]));
-    const values = new Map<
-      string,
-      { sales: number; netKnown: number; cost: number; missing: number }
-    >();
+    // Reuse the same invoice snapshot for the sales columns and the cost calculation.
+    const emptyDay = {
+      invoices: 0,
+      gross: 0,
+      returned: 0,
+      sales: 0,
+      netKnown: 0,
+      cost: 0,
+      missing: 0,
+    };
+    const values = new Map<string, typeof emptyDay>();
     const on = (day: string) => {
-      const entry = values.get(day) || { sales: 0, netKnown: 0, cost: 0, missing: 0 };
+      const entry = values.get(day) || { ...emptyDay };
       values.set(day, entry);
       return entry;
     };
@@ -162,6 +169,8 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
     };
     for (const sale of sales) {
       const entry = on(sale.day);
+      entry.invoices++;
+      entry.gross += sale.total;
       entry.sales += sale.total;
       if (!hasCost(sale)) {
         entry.missing++;
@@ -173,6 +182,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
     const missingReturns = new Set<string>();
     for (const returned of returns) {
       const entry = on(returned.day);
+      entry.returned += returned.total;
       entry.sales -= returned.total;
       if (!hasCost(salesById.get(returned.invoiceId))) {
         const key = returned.day + ':' + returned.invoiceId;
@@ -186,12 +196,15 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
     }
     const totals = [...values.values()].reduce(
       (sum, row) => ({
+        invoices: sum.invoices + row.invoices,
+        gross: sum.gross + row.gross,
+        returned: sum.returned + row.returned,
         sales: sum.sales + row.sales,
         netKnown: sum.netKnown + row.netKnown,
         cost: sum.cost + row.cost,
         missing: sum.missing + row.missing,
       }),
-      { sales: 0, netKnown: 0, cost: 0, missing: 0 },
+      emptyDay,
     );
     report.metrics = [
       amount('صافي المبيعات', totals.sales),
@@ -205,11 +218,31 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
         ? ['الحساب جزئي. استُبعدت مبيعات الفواتير التي لا تحتوي تكلفة موثّقة من حساب الربح.']
         : []),
     ];
+    const merged = query.tab === 'sales-profit';
+    if (merged) {
+      report.metrics = [
+        amount('إجمالي المبيعات', totals.gross),
+        amount('مرتجعات البيع', totals.returned),
+        ...report.metrics,
+        tally('عدد الفواتير', totals.invoices),
+      ];
+      report.notes.unshift(
+        'تظهر المبيعات بتاريخ الفاتورة والمرتجعات بتاريخ الإرجاع، وتظهر الدفعات اللاحقة في الديون والتحصيل.',
+      );
+    }
+    const cells = (row: typeof emptyDay) => [
+      ...(merged ? [row.invoices, row.gross, row.returned] : []),
+      row.sales,
+      row.cost,
+      row.netKnown - row.cost,
+      row.missing,
+    ];
     report.tables = [
       {
-        title: 'مجمل الربح حسب اليوم',
+        title: merged ? 'المبيعات والربح حسب اليوم' : 'مجمل الربح حسب اليوم',
         columns: [
           dayColumn,
+          ...(merged ? [count('الفواتير'), currency('المبيعات'), currency('المرتجعات')] : []),
           currency('صافي المبيعات'),
           currency('صافي التكلفة الموثّقة'),
           currency('مجمل الربح الموثّق'),
@@ -217,22 +250,13 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
         ],
         rows: [...values.entries()]
           .sort(([a], [b]) => a.localeCompare(b))
-          .map(([day, row]) => ({
-            id: day,
-            cells: [day, row.sales, row.cost, row.netKnown - row.cost, row.missing],
-          })),
-        totals: [
-          'الإجمالي',
-          totals.sales,
-          totals.cost,
-          totals.netKnown - totals.cost,
-          totals.missing,
-        ],
+          .map(([day, row]) => ({ id: day, cells: [day, ...cells(row)] })),
+        totals: ['الإجمالي', ...cells(totals)],
       },
     ];
   }
 
-  if (query.tab === 'stock') {
+  if (query.tab === 'stock' || query.tab === 'purchases-stock') {
     const [products, movements] = await Promise.all([
       tx.pharmacyProduct.findMany({
         where: scope,
@@ -272,6 +296,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
         expired: row.batches.filter((batch) => batch.expiresOn < today).length,
       }));
     const movementTitles: Record<string, string> = {
+      opening: 'رصيد افتتاحي',
       sale: 'بيع',
       purchase: 'شراء',
       sale_return: 'مرتجع بيع',
@@ -291,6 +316,10 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
       tally(
         'الحركات خلال الفترة',
         movements.reduce((sum, row) => sum + row._count._all, 0),
+      ),
+      tally(
+        'تشغيلات منتهية الصلاحية',
+        current.reduce((sum, row) => sum + row.expired, 0),
       ),
     ];
     report.notes = [
@@ -348,7 +377,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
     ];
   }
 
-  if (query.tab === 'purchases') {
+  if (query.tab === 'purchases' || query.tab === 'purchases-stock') {
     const [invoices, returns] = await Promise.all([
       tx.systemInvoice.findMany({
         where: { ...scope, kind: 'purchase', day: period },
@@ -405,8 +434,12 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
       amount('مرتجعات الشراء', returned),
       amount('صافي المشتريات', gross - returned),
       tally('عدد الفواتير', invoices.length),
+      ...report.metrics,
     ];
-    report.notes = ['الفواتير بتاريخ التسجيل والمرتجعات بتاريخ إجراء المرتجع في الفترة المحددة.'];
+    report.notes = [
+      'الفواتير بتاريخ التسجيل والمرتجعات بتاريخ إجراء المرتجع في الفترة المحددة.',
+      ...report.notes,
+    ];
     report.tables = [
       {
         title: 'ملخص المشتريات حسب المورد',
@@ -422,6 +455,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
           .sort(([, a], [, b]) => a.name.localeCompare(b.name, 'ar'))
           .map(([id, row]) => ({
             id,
+            supplier: id === row.branchId ? undefined : { id, branchId: row.branchId },
             cells: [
               row.name,
               branchNames.get(row.branchId)!,
@@ -444,6 +478,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
         ],
         rows: invoices.map((row) => ({
           id: row.id,
+          supplier: row.contactId ? { id: row.contactId, branchId: row.branchId } : undefined,
           cells: [
             row.day,
             row.reference,
@@ -453,6 +488,7 @@ export async function pharmacyReport(tx: Tx, actor: SpecialistActor, query: Phar
           ],
         })),
       },
+      ...report.tables,
     ];
   }
 
@@ -486,6 +522,7 @@ async function addDebtReport(
     amount('الرصيد المتبقي حاليًا', balance),
     amount('تحصيل الديون خلال الفترة', collected),
     tally('فواتير عليها رصيد حاليًا', debts.filter((row) => row.balance > 0).length),
+    tally('عملاء عليهم ديون', current.filter((row) => row.balance > 0).length),
   ];
   report.notes = [
     'الرصيد حالي لجميع الفواتير الآجلة. التحصيل يشمل الدفعات اللاحقة بتاريخ استلامها، حتى لو كانت الفاتورة قبل الفترة.',
@@ -508,6 +545,22 @@ async function addDebtReport(
         };
       }),
       totals: ['الإجمالي', null, balance, collected],
+    },
+    {
+      title: 'توزيع الدَّين الحالي',
+      columns: [{ label: 'حالة الفاتورة' }, count('عدد الفواتير'), currency('المبلغ المتبقي')],
+      rows: (['open', 'partial'] as const).map((status) => {
+        const group = debts.filter((row) => row.status === status);
+        return {
+          id: status,
+          cells: [
+            status === 'open' ? 'غير مدفوعة' : 'مدفوعة جزئياً',
+            group.length,
+            group.reduce((sum, row) => sum + row.balance, 0),
+          ],
+        };
+      }),
+      totals: ['الإجمالي', debts.filter((row) => row.balance > 0).length, balance],
     },
   ];
 }

@@ -127,19 +127,21 @@ export default function PharmacyOperations({
     : null;
   return (
     <section className="special-operations" aria-label="عمليات الصيدلية" aria-busy={busy}>
-      <header className="card-heading">
-        <h2>العمليات والسجلات الموثقة</h2>
-        <button
-          type="button"
-          className="ui-button secondary"
-          disabled={busy}
-          onClick={() => {
-            void reload().catch((e) => setError(e.message));
-          }}
-        >
-          تحديث العمليات
-        </button>
-      </header>
+      {(view === 'reports' || (view === 'sales' && salePane === 'shifts')) && (
+        <header className="card-heading">
+          <h2>العمليات والسجلات الموثقة</h2>
+          <button
+            type="button"
+            className="ui-button secondary"
+            disabled={busy}
+            onClick={() => {
+              void reload().catch((e) => setError(e.message));
+            }}
+          >
+            تحديث العمليات
+          </button>
+        </header>
+      )}
       {view === 'reports' && (
         <form
           className="ui-form"
