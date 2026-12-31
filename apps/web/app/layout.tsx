@@ -10,6 +10,8 @@ import './workspace-desktop.css';
 export const metadata: Metadata = {
   title: 'OS | منصة الأنظمة الصحية',
   description: 'Arabic-first healthcare organization workspace',
+  applicationName: 'OS',
+  appleWebApp: { capable: true, title: 'OS', statusBarStyle: 'black-translucent' },
 };
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
