@@ -9,6 +9,7 @@ import { vetText } from '../../../../../packages/localization/src/vet';
 import { signInScenes } from '../auth/scenes';
 import { SystemIcon } from '../ui/system-icon';
 import ThemeSwitch from '../ui/theme';
+import InstallApp from './install-app';
 import { loginPath, type LoginSystem } from './login-catalog';
 import { Dial, OrbitPaths, Sky } from './orbit-art';
 import { startOrbitMotion } from './orbit-motion';
@@ -35,6 +36,7 @@ function Header({ illustrated, toggle }: { illustrated: boolean; toggle: () => v
         <span>منصّة الأنظمة الصحية</span>
       </div>
       <div className={styles.tools}>
+        <InstallApp />
         <Link href="/join" prefetch={false} title="الانضمام بدعوة">
           <UserRoundPlus aria-hidden="true" />
           <span>الانضمام بدعوة</span>
