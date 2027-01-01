@@ -1,4 +1,4 @@
-import { Barcode, Droplets, Milk, Pill, PillBottle, Plus, Syringe } from 'lucide-react';
+import { Droplets, Milk, Pill, PillBottle, Plus, Syringe } from 'lucide-react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import { money, number } from '../shared';
 
@@ -47,12 +47,6 @@ export function SaleProduct({
       </span>
       <span className="pharmacy-product-meta">
         <strong>{money(p.price)}</strong>
-        {p.barcode && (
-          <span>
-            <Barcode size={15} aria-hidden />
-            <bdi>{p.barcode}</bdi>
-          </span>
-        )}
       </span>
       <span className="pharmacy-product-add">
         <Plus size={19} aria-hidden />
