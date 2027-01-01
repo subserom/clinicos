@@ -4,36 +4,66 @@ import { DOMParser } from '@xmldom/xmldom';
 import type { PrismaClient } from '@prisma/client';
 
 const normalize = (v: string) => v.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
-type Item = { id: string; name: string; strength: string; imageUrl: string | null };
+type Item = {
+  id: string;
+  name: string;
+  strength: string;
+  scientificName?: string;
+  imageUrl: string | null;
+};
 
-async function officialImage(item: Item, signal: AbortSignal) {
+export async function officialImage(item: Item, signal: AbortSignal) {
   if (!/^[\p{L}\p{N} .'-]+$/u.test(item.name)) return;
   const query = new URLSearchParams({
     search: 'openfda.brand_name:"' + item.name + '"',
-    limit: '2',
+    limit: '100',
   });
   const label = await fetch('https://api.fda.gov/drug/label.json?' + query, { signal });
-  if (!label.ok) return;
+  if (label.status === 404) return;
+  if (!label.ok) throw Error('FDA lookup unavailable');
   const { results, meta } = z
     .object({
       results: z.array(
-        z.object({ set_id: z.uuid(), openfda: z.object({ brand_name: z.array(z.string()) }) }),
+        z.object({
+          set_id: z.guid(),
+          openfda: z.object({
+            brand_name: z.array(z.string()),
+            generic_name: z.array(z.string()).optional(),
+            substance_name: z.array(z.string()).optional(),
+          }),
+        }),
       ),
       meta: z.object({ results: z.object({ total: z.number() }) }),
     })
     .parse(await label.json());
-  if (meta?.results?.total !== 1) return;
-  const record = results[0];
-  if (!record) return;
-  if (!record.openfda?.brand_name?.some((n: string) => normalize(n) === normalize(item.name)))
-    return;
-  const id = record.set_id;
+  if (meta.results.total > results.length) return;
+  const ingredients = (value: string) =>
+    normalize(value)
+      .split(/\s*(?:[+,;،&]|\band\b)\s*/u)
+      .filter(Boolean)
+      .sort()
+      .join('|');
+  const scientific = ingredients(item.scientificName || '');
+  const ids = new Set(
+    results
+      .filter(
+        ({ openfda }) =>
+          openfda.brand_name.some((n) => normalize(n) === normalize(item.name)) &&
+          (!scientific ||
+            openfda.generic_name?.some((n) => ingredients(n) === scientific) ||
+            ingredients((openfda.substance_name || []).join('+')) === scientific),
+      )
+      .map((record) => record.set_id),
+  );
+  if (ids.size !== 1) return;
+  const [id] = ids;
   const base = 'https://dailymed.nlm.nih.gov/dailymed/services/v2/spls/' + id;
   const [xml, media] = await Promise.all([
     fetch(base + '.xml', { signal }),
     fetch(base + '/media.json', { signal }),
   ]);
-  if (!xml.ok || !media.ok) return;
+  if (xml.status === 404 || media.status === 404) return;
+  if (!xml.ok || !media.ok) throw Error('DailyMed lookup unavailable');
   const doc = new DOMParser().parseFromString(await xml.text(), 'application/xml');
   const sections = Array.from(doc.getElementsByTagName('section')).filter(
     (section) => section.getElementsByTagName('code')[0]?.getAttribute('code') === '51945-4',
@@ -84,7 +114,13 @@ export async function matchProductImages(db: PrismaClient, items: Item[]) {
         );
         if (imageUrl)
           await db.pharmacyProduct.updateMany({
-            where: { id: item.id, imageUrl: null, name: item.name, strength: item.strength },
+            where: {
+              id: item.id,
+              imageUrl: null,
+              name: item.name,
+              strength: item.strength,
+              scientificName: item.scientificName,
+            },
             data: { imageUrl },
           });
       } catch {

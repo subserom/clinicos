@@ -1,4 +1,5 @@
 'use client';
+import { api } from '../shared';
 import ProductImageEditor from './product-image';
 import { useState } from 'react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
@@ -49,6 +50,9 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
     active: p.active !== false,
     version: p.version || 0,
   });
+  const [looking, setLooking] = useState(false);
+  const [showWebSearch, setShowWebSearch] = useState(false);
+  const [lookupMessage, setLookupMessage] = useState('');
   const [imageBusy, setImageBusy] = useState(false);
   const [image, setImage] = useState<string>();
   const labels = ['علبة', 'شريط', 'حبة', 'عبوة'];
@@ -124,7 +128,28 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
           onChange={(e) => set({ ...v, lowThreshold: Number(e.target.value) })}
         />
       </label>
+      <button type="button" className="ui-button secondary" disabled={looking || imageBusy || v.name !== p.name || v.scientificName !== p.scientificName || v.strength !== p.strength}
+        onClick={async () => {
+          setLooking(true);
+          setShowWebSearch(false);
+          setLookupMessage('');
+          try {
+            const result = await api('/api/specialist/PharmaOS/' + a.data.branch.id + '/products/' + p.id + '/find-image', {});
+            if (result.url) setImage(result.url);
+            setShowWebSearch(!result.url);
+            setLookupMessage(result.url ? 'لقينا صورة مطابقة. احفظ تعديل الصنف لاعتمادها.' :
+              result.status === 'unmatched' ? 'ما لقينا صورة عبوة مطابقة بالدليل. تگدر ترفع صورة أو تضيف رابطها.' :
+              'تعذّر الاتصال بدليل الصور. جرّب مرة ثانية أو ارفع صورة العبوة.');
+          } catch (error) { setLookupMessage((error as Error).message); }
+          finally { setLooking(false); }
+        }}>{looking ? 'جارٍ البحث…' : 'بحث عن صورة بالاسم التجاري والعلمي'}</button>
+      {lookupMessage && <p role="status">{lookupMessage}</p>}
+      {showWebSearch && <a href={'https://www.google.com/search?' + new URLSearchParams({
+        tbm: 'isch', q: [p.name, p.scientificName, p.strength, 'medicine packaging'].filter(Boolean).join(' '),
+      })} target="_blank" rel="noopener noreferrer">بحث عن صورة العبوة على الويب</a>}
+      <fieldset disabled={looking}>
       <ProductImageEditor busy={imageBusy} setBusy={setImageBusy} image={image ?? p.imageUrl ?? ''} change={setImage} />
+      </fieldset>
       <p className="full">
         وحدة المخزون الأساسية ثابتة: {p.unit}. اختر أصغر وحدة عند إضافة صنف جديد؛ أضف الوحدات الأكبر
         ومعاملها وسعرها صراحة. الأرشفة توقف البيع والشراء وتحتفظ بالسجلات والرصيد.
@@ -223,7 +248,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       >
         إضافة وحدة بيع
       </button>
-      <button className="ui-button" disabled={imageBusy}>حفظ تعديل الصنف</button>
+      <button className="ui-button" disabled={imageBusy || looking}>حفظ تعديل الصنف</button>
     </form>
   );
 }

@@ -1,4 +1,4 @@
-import { scheduleProductImages } from './pharmacy-product-image';
+import { officialImage, scheduleProductImages } from './pharmacy-product-image';
 import { LabReporting, redactLabReport } from './lab-reporting';
 import { lockBranchScopes } from './branch-locks';
 import { PharmacyTrading } from './pharmacy-trading';
@@ -592,6 +592,22 @@ export class SpecialistController {
       });
       return { id };
     });
+  }
+  @Post('PharmaOS/:branch/products/:id/find-image') async findProductImage(
+    @Req() req: Request, @Param('branch') branch: string, @Param('id') id: string,
+  ) {
+    const s = await this.scope(req, 'PharmaOS', branch, undefined);
+    this.require(s, 'pharmacy.manage');
+    const item = await this.db.pharmacyProduct.findFirst({
+      where: { id: parse(z.uuid(), id), organizationId: s.organizationId, branchId: branch },
+    });
+    if (!item) throw new NotFoundException();
+    try {
+      const url = await officialImage(item, AbortSignal.timeout(9000));
+      return { status: url ? 'found' : 'unmatched', url };
+    } catch {
+      return { status: 'unavailable' };
+    }
   }
   @Post('PharmaOS/:branch/products') async product(
     @Req() req: Request,
