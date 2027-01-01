@@ -303,9 +303,14 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
     .getByRole('group', { name: 'اختيار الدفع في الكاشير' })
     .getByRole('button', { name: 'بطاقة' })
     .click();
+  const paid = Number(await page.getByLabel('المبلغ المقبوض (د.ع)').inputValue());
+  const postedSale = page.waitForRequest((request) =>
+    request.url().endsWith('/sales') && request.method() === 'POST',
+  );
   await page.keyboard.press('F2');
-  await expect(page.getByRole('dialog').getByLabel('طريقة الدفع')).toHaveValue('card');
-  await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
+  expect((await postedSale).postDataJSON()).toMatchObject({ method: 'card', paid });
+  await expect(page.getByRole('dialog', { name: 'تأكيد البيع' })).toHaveCount(0);
+  await expect(page.locator('.pharmacy-sale-completed')).toHaveText('تم البيع');
   const receipt = page.getByRole('dialog').filter({ hasText: 'دواء اختبار الطباعة' });
   await expect(receipt).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-prints', '1');

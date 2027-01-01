@@ -329,11 +329,10 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
       .selectOption(received.targetContactId);
     await pharma.getByRole('button', { name: 'إضافة دواء ربط صناعي', exact: true }).click();
     await pharma.evaluate(() => { window.print = () => {}; });
-    await pharma.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
     const saved = pharma.waitForResponse(
       (r) => r.url().endsWith('/sales') && r.request().method() === 'POST',
     );
-    await pharma.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
+    await pharma.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
     const sale = await (await saved).json();
     await pharma
       .getByRole('dialog')

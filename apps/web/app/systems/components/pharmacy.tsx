@@ -159,16 +159,25 @@ export default function Pharmacy({
     [heldSale, setHeldSale] = useState<Pick<PharmacyHeldSale, 'id' | 'version'> | null>(null),
     [selectedHeldId, setSelectedHeldId] = useState<string | null>(null),
     [holding, setHolding] = useState(false),
+    [selling, setSelling] = useState(false),
+    [saleCompleted, setSaleCompleted] = useState(false),
     [saleMessage, setSaleMessage] = useState(''),
     [showShifts, setShowShifts] = useState(false),
     [autoPrintInvoice, setAutoPrintInvoice] = useState<SpecialistInvoice | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const holdInFlight = useRef(false);
+  const saleInFlight = useRef(false);
+  const saleRequestKey = useRef('');
   useEffect(() => {
-    if (!ready || view !== 'sales' || saleTab !== 'pos' || modal || autoPrintInvoice) return;
+    if (!ready || view !== 'sales' || saleTab !== 'pos' || modal || autoPrintInvoice || selling) return;
     const frame = window.requestAnimationFrame(() => searchRef.current?.focus());
     return () => window.cancelAnimationFrame(frame);
-  }, [ready, view, saleTab, modal, autoPrintInvoice]);
+  }, [ready, view, saleTab, modal, autoPrintInvoice, selling]);
+  useEffect(() => {
+    if (!saleCompleted) return;
+    const timer = window.setTimeout(() => setSaleCompleted(false), 1400);
+    return () => window.clearTimeout(timer);
+  }, [saleCompleted]);
   useEffect(() => {
     onDraftChange(modal !== '');
     return () => onDraftChange(false);
@@ -197,11 +206,76 @@ export default function Pharmacy({
       stock(product) < line.quantity * unit.factor
     );
   });
-  const openCheckout = () => {
+  const canDiscount = can('pharmacy.manage');
+  const discount = canDiscount ? saleDiscount : 0;
+  const saleDue = Math.max(0, total - discount);
+  const paid = salePaid ?? (checkoutMethod === 'credit' ? 0 : saleDue);
+  const needsCustomer = checkoutMethod === 'credit' || paid < saleDue;
+  const paymentInvalid =
+    !Number.isSafeInteger(discount) || discount < 0 || discount > total ||
+    !Number.isSafeInteger(paid) || paid < 0 || paid > saleDue;
+
+  function resetSaleAmounts() {
     setSaleDiscount(0);
-    setSalePaid(checkoutMethod === 'credit' ? 0 : undefined);
-    setModal('sale');
-  };
+    setSalePaid(undefined);
+    saleRequestKey.current = '';
+  }
+
+  async function completeSale() {
+    if (!ready || !can('pharmacy.sell') || !cart.length || cartUnavailable ||
+        saleInFlight.current || holdInFlight.current || modal || autoPrintInvoice) return;
+    if (paymentInvalid || (needsCustomer && !selectedContact)) return;
+
+    const requestKey = saleRequestKey.current || crypto.randomUUID();
+    saleRequestKey.current = requestKey;
+    saleInFlight.current = true;
+    setSelling(true);
+    setSaleCompleted(false);
+    onPending?.(true);
+    setSaleMessage('');
+    try {
+      const sold = (await api(base + '/sales', {
+        contactId: selectedContact || null,
+        heldSaleId: heldSale?.id,
+        heldSaleVersion: heldSale?.version,
+        requestKey,
+        discount: discount || undefined,
+        paid,
+        method: checkoutMethod === 'credit' ? 'cash' : checkoutMethod,
+        lines: cart.map((line) => ({
+          productId: line.id,
+          quantity: line.quantity,
+          unit: line.unit,
+          version: byId.get(line.id)?.version,
+        })),
+      })) as SpecialistInvoice;
+      setCart([]);
+      setHeldSale(null);
+      setSelectedContact('');
+      setSelectedHeldId(null);
+      setSalesSearch('');
+      resetSaleAmounts();
+      setSaleCompleted(true);
+      const refreshSale = refresh().catch(() =>
+        setSaleMessage('تعذّر تحديث الأرصدة. ستتم إعادة المحاولة تلقائيًا.'),
+      );
+      if (shouldAutoPrint(data.branch.id)) {
+        // Let the cashier see the success cue before native print opens.
+        await new Promise<void>((resolve) => window.setTimeout(resolve, 400));
+        setAutoPrintInvoice({
+          ...sold,
+          receipts: paid > 0 ? [{ id: requestKey, day: sold.day, amount: paid }] : [],
+        });
+      }
+      await refreshSale;
+    } catch (cause) {
+      setSaleMessage((cause as Error).message);
+    } finally {
+      saleInFlight.current = false;
+      setSelling(false);
+      onPending?.(false);
+    }
+  }
 
   const search = salesSearch.toLowerCase();
   const stockFilter = catalogFilter;
@@ -221,7 +295,8 @@ export default function Pharmacy({
     [catalog, products, search, stockFilter, view],
   );
   const currentProductPage = Math.min(productPage, Math.max(0, Math.ceil(filtered.length / 8) - 1));
-  const add = (p: SpecialistProduct) =>
+  const add = (p: SpecialistProduct) => {
+    setSaleCompleted(false);
     setCart((old) =>
       old.some((l) => l.id === p.id)
         ? old.map((l) =>
@@ -237,6 +312,7 @@ export default function Pharmacy({
           )
         : [...old, { id: p.id, quantity: 1, unit: p.unit }],
     );
+  };
   const basketLines = () =>
     cart.map((line) => ({
       productId: line.id,
@@ -244,7 +320,7 @@ export default function Pharmacy({
       unit: selectedUnit(byId.get(line.id)!, line.unit).label,
     }));
   const holdInvoice = async () => {
-    if (!cart.length || holdInFlight.current) return;
+    if (!cart.length || holdInFlight.current || saleInFlight.current) return;
     holdInFlight.current = true;
     setHolding(true);
     setSaleMessage('');
@@ -259,6 +335,7 @@ export default function Pharmacy({
         heldSale ? 'PATCH' : 'POST',
       );
       setCart([]);
+      resetSaleAmounts();
       setHeldSale(null);
       setSelectedContact('');
       setSalesSearch('');
@@ -273,6 +350,7 @@ export default function Pharmacy({
     }
   };
   const resumeHeld = (held: PharmacyHeldSale) => {
+    if (saleInFlight.current) return;
     if (cart.length && !window.confirm('عندك فاتورة حالية. تريد تتركها وتستكمل الفاتورة المعلّقة؟'))
       return;
     const next: { id: string; quantity: number; unit: string }[] = [];
@@ -305,7 +383,9 @@ export default function Pharmacy({
       )
     )
       return;
+    setSaleCompleted(false);
     setCart(next);
+    resetSaleAmounts();
     setSalesSearch('');
     setSelectedContact(held.contactId || '');
     setHeldSale({ id: held.id, version: held.version });
@@ -314,12 +394,14 @@ export default function Pharmacy({
     setSaleMessage('تم استرجاع الفاتورة. راجع التفاصيل قبل إتمام البيع.');
   };
   const cancelHeld = async ({ id, version }: PharmacyHeldSale) => {
+    if (saleInFlight.current) return;
     if (!window.confirm('إلغاء الفاتورة المعلّقة نهائياً؟')) return;
     try {
       await api(base + '/held-sales/' + id, { version }, 'DELETE');
       if (heldSale?.id === id) {
         setHeldSale(null);
         setCart([]);
+        resetSaleAmounts();
         setSelectedContact('');
       }
       setSelectedHeldId(null);
@@ -429,8 +511,9 @@ export default function Pharmacy({
     return true;
   }
   const clearCart = () => {
-    if (!cart.length || !window.confirm('تفريغ الفاتورة الحالية؟')) return;
+    if (!cart.length || saleInFlight.current || !window.confirm('تفريغ الفاتورة الحالية؟')) return;
     setCart([]);
+    resetSaleAmounts();
     setSelectedContact('');
     setHeldSale(null);
     searchRef.current?.focus();
@@ -585,11 +668,11 @@ export default function Pharmacy({
                       <div
                         className="special-pos pharmacy-split pharmacy-pos"
                         onKeyDown={(event) => {
-                          if (modal || autoPrintInvoice || !cart.length || holding || event.repeat)
+                          if (modal || autoPrintInvoice || !cart.length || holding || selling || event.repeat)
                             return;
                           if ((event.key === 'F2' || event.key === 'F12') && !cartUnavailable) {
                             event.preventDefault();
-                            openCheckout();
+                            void completeSale();
                           } else if (event.key === 'F3') {
                             event.preventDefault();
                             void holdInvoice();
@@ -599,7 +682,7 @@ export default function Pharmacy({
                           }
                         }}
                       >
-                        <section className="ui-card pharmacy-catalog">
+                        <section className="ui-card pharmacy-catalog" inert={selling}>
                           <h2>
                             <Package size={19} /> البحث عن الأدوية والمنتجات
                           </h2>
@@ -689,19 +772,20 @@ export default function Pharmacy({
                             onChange={setProductPage}
                           />
                         </section>
-                        <aside className="ui-card special-cart">
+                        <aside className="ui-card special-cart" aria-busy={selling && !saleCompleted}>
                           <div className="special-toolbar">
                             <h2>
                               <ReceiptText size={19} /> الفاتورة الحالية
                             </h2>
                             <span className="pharmacy-line-count">{number(cart.length)} أصناف</span>
                           </div>
-                          <div className="pharmacy-customer-line">
+                          <div className="pharmacy-customer-line" inert={selling}>
                             <label className="field">
                               <UserRound size={18} aria-hidden />
                               <select
                                 aria-label="عميل الفاتورة"
                                 value={selectedContact}
+                                required={needsCustomer && cart.length > 0}
                                 onChange={(e) => setSelectedContact(e.target.value)}
                               >
                                 <option value="">زبون نقدي</option>
@@ -721,7 +805,7 @@ export default function Pharmacy({
                               <UserRoundPlus size={19} />
                             </button>
                           </div>
-                          <div className="pharmacy-cart-items">
+                          <div className="pharmacy-cart-items" inert={selling && cart.length > 0}>
                             {cart.length ? (
                               cart.map((l) => {
                                 const p = byId.get(l.id)!,
@@ -810,15 +894,30 @@ export default function Pharmacy({
                                       className="icon-button"
                                       type="button"
                                       aria-label={'حذف ' + p.name}
-                                      onClick={() =>
-                                        setCart((old) => old.filter((x) => x.id !== l.id))
-                                      }
+                                      onClick={() => {
+                                        if (cart.length === 1) resetSaleAmounts();
+                                        setCart((old) => old.filter((x) => x.id !== l.id));
+                                      }}
                                     >
                                       <Trash2 size={16} />
                                     </button>
                                   </div>
                                 );
                               })
+                            ) : saleCompleted ? (
+                              <div className="pharmacy-sale-completed" role="status">
+                                <svg width="116" height="84" viewBox="0 0 116 84" aria-hidden="true">
+                                  <circle className="sale-halo" cx="58" cy="42" r="36" />
+                                  <circle className="sale-disc" cx="58" cy="42" r="29" />
+                                  <path className="sale-tick" pathLength="1" d="M45 42l9 9 18-19" />
+                                  <g className="sale-sparks" fill="currentColor">
+                                    <path d="M14 17q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6M103 51q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5" />
+                                    <circle cx="16" cy="61" r="2" />
+                                    <circle cx="98" cy="18" r="2.5" />
+                                  </g>
+                                </svg>
+                                <strong>تم البيع</strong>
+                              </div>
                             ) : (
                               <Empty>ابحث عن دواء وأضفه للفاتورة.</Empty>
                             )}
@@ -847,27 +946,71 @@ export default function Pharmacy({
                                   key={method}
                                   type="button"
                                   aria-pressed={checkoutMethod === method}
-                                  onClick={() => setCheckoutMethod(method)}
+                                  disabled={selling}
+                                  onClick={() => {
+                                    setCheckoutMethod(method);
+                                    setSalePaid(undefined);
+                                  }}
                                 >
                                   <Icon size={16} /> {label}
                                 </button>
                               ))}
                             </div>
+                            {!!cart.length && (
+                              <div className="pharmacy-payment-amounts">
+                                {canDiscount && (
+                                  <label className="field">
+                                    <span>خصم الفاتورة (د.ع)</span>
+                                    <input
+                                      type="number"
+                                      min={0}
+                                      max={total}
+                                      step={1}
+                                      disabled={selling}
+                                      value={saleDiscount}
+                                      onChange={(event) => {
+                                        setSaleDiscount(Number(event.target.value));
+                                        setSalePaid(undefined);
+                                      }}
+                                    />
+                                  </label>
+                                )}
+                                <label className="field">
+                                  <span>المبلغ المقبوض (د.ع)</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={saleDue}
+                                    step={1}
+                                    disabled={selling}
+                                    value={paid}
+                                    onChange={(event) => setSalePaid(Number(event.target.value))}
+                                  />
+                                </label>
+                              </div>
+                            )}
                             <div className="special-total">
                               <span>الإجمالي</span>
-                              <strong>{money(total)}</strong>
+                              <strong>{money(saleDue)}</strong>
                             </div>
+                            {cart.length > 0 && needsCustomer && !selectedContact && (
+                              <p className="special-help pharmacy-payment-hint">اختار عميل الفاتورة لإتمام البيع الآجل.</p>
+                            )}
+                            {cart.length > 0 && paymentInvalid && (
+                              <p className="special-help pharmacy-payment-hint">راجع مبلغ الخصم والمقبوض قبل البيع.</p>
+                            )}
                             <button
+                              type="button"
                               className="ui-button pharmacy-complete-sale"
-                              disabled={!cart.length || holding || cartUnavailable}
-                              onClick={openCheckout}
+                              disabled={!ready || !cart.length || holding || selling || cartUnavailable || paymentInvalid || (needsCustomer && !selectedContact)}
+                              onClick={() => void completeSale()}
                             >
-                              <CheckCheck size={19} /> إتمام البيع <kbd aria-hidden="true">F2</kbd>
+                              <CheckCheck size={19} /> {selling && cart.length > 0 ? 'جارٍ إتمام البيع…' : 'إتمام البيع'} <kbd aria-hidden="true">F2</kbd>
                             </button>
                             <button
                               type="button"
                               className="ui-button secondary"
-                              disabled={!cart.length || holding}
+                              disabled={!cart.length || holding || selling}
                               onClick={() => void holdInvoice()}
                             >
                               <Pause size={17} /> {holding ? 'جارٍ الحفظ…' : 'تعليق الفاتورة'}{' '}
@@ -876,7 +1019,7 @@ export default function Pharmacy({
                             <button
                               className="ui-button secondary"
                               type="button"
-                              disabled={!cart.length || holding}
+                              disabled={!cart.length || holding || selling}
                               onClick={clearCart}
                             >
                               <Trash2 size={16} /> تفريغ الفاتورة <kbd aria-hidden="true">F4</kbd>
@@ -1356,106 +1499,6 @@ export default function Pharmacy({
             await done();
           }}
         />
-      )}
-      {modal === 'sale' && (
-        <EntryDialog
-          title="تأكيد البيع"
-          notice={'قبل الخصم ' + money(total) + ' — ' + contactName(selectedContact || null)}
-          fields={[
-            {
-              name: 'method',
-              label: 'طريقة الدفع',
-              value: checkoutMethod === 'credit' ? 'cash' : checkoutMethod,
-              options: [
-                { value: 'cash', label: 'نقداً' },
-                { value: 'card', label: 'بطاقة' },
-                { value: 'transfer', label: 'تحويل' },
-              ],
-            },
-          ]}
-          onClose={close}
-          onSave={async (d, requestKey) => {
-            const sold = (await api(base + '/sales', {
-              contactId: selectedContact || null,
-              heldSaleId: heldSale?.id,
-              heldSaleVersion: heldSale?.version,
-              requestKey,
-              discount: saleDiscount || undefined,
-              paid: Number(d.paid),
-              method: d.method,
-              lines: cart.map((l) => ({
-                productId: l.id,
-                quantity: l.quantity,
-                unit: l.unit,
-                version: byId.get(l.id)?.version,
-              })),
-            })) as SpecialistInvoice;
-            setCart([]);
-            setHeldSale(null);
-            setSelectedContact('');
-            setSelectedHeldId(null);
-            setSalesSearch('');
-            close();
-            setSaleMessage('');
-            void refresh().catch(() =>
-              setSaleMessage('تعذّر تحديث الأرصدة. حدّث الصفحة قبل متابعة البيع.'),
-            );
-            if (shouldAutoPrint(data.branch.id)) {
-              setAutoPrintInvoice({
-                ...sold,
-                receipts:
-                  Number(d.paid) > 0
-                    ? [{ id: requestKey, day: baghdadDay(), amount: Number(d.paid) }]
-                    : [],
-              });
-            }
-          }}
-        >
-          {can('pharmacy.manage') && (
-            <label>
-              خصم الفاتورة (د.ع)
-              <input
-                type="number"
-                min={0}
-                max={total}
-                step={1}
-                value={saleDiscount}
-                onChange={(event) => setSaleDiscount(Number(event.target.value))}
-              />
-            </label>
-          )}
-          <label>
-            المبلغ المقبوض (د.ع)
-            <input
-              name="paid"
-              required
-              type="number"
-              min={0}
-              max={Math.max(0, total - saleDiscount)}
-              step={1}
-              value={salePaid ?? Math.max(0, total - saleDiscount)}
-              onChange={(event) => setSalePaid(Number(event.target.value))}
-            />
-          </label>
-          {salePaid !== undefined && salePaid < total - saleDiscount && (
-            <label>
-              العميل للبيع الآجل
-              <select
-                value={selectedContact}
-                onChange={(event) => setSelectedContact(event.target.value)}
-                required
-              >
-                <option value="">اختر عميلًا</option>
-                {customers.map((customer) => (
-                  <option key={customer.id} value={customer.id}>
-                    {customer.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-          <p>الإجمالي المستحق {money(Math.max(0, total - saleDiscount))}</p>
-        </EntryDialog>
       )}
       {autoPrintInvoice && (
         <InvoicePreview

@@ -96,13 +96,13 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
     .getByRole('group', { name: 'اختيار الدفع في الكاشير' })
     .getByRole('button', { name: 'آجل' })
     .click();
-  await page.evaluate(() => { window.print = () => {}; });
-  await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
+  const checkout = page.getByRole('button', { name: 'إتمام البيع', exact: true });
+  await expect(checkout).toBeDisabled();
   await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('0');
   await page.getByLabel('المبلغ المقبوض (د.ع)').fill('10000');
-  await expect(page.getByLabel('العميل للبيع الآجل')).toHaveJSProperty('required', true);
-  await page.getByLabel('العميل للبيع الآجل').selectOption(customer.id);
-  await save();
+  await expect(page.getByLabel('عميل الفاتورة')).toHaveJSProperty('required', true);
+  await page.getByLabel('عميل الفاتورة').selectOption(customer.id);
+  await checkout.click();
   await page
     .getByRole('dialog')
     .filter({ hasText: 'طباعة الفاتورة' })

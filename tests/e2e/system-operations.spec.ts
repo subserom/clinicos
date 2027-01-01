@@ -112,9 +112,8 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
   await page.getByLabel('وحدة البيع — دواء صناعي للتجربة', { exact: true }).selectOption('شريط');
   await page.getByRole('button', { name: 'إضافة هدية صناعية بسعر صفر', exact: true }).click();
   await page.evaluate(() => { window.print = () => {}; });
+  await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('900');
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('٩٠٠');
-  await page.getByRole('dialog').getByRole('button', { name: 'حفظ', exact: true }).click();
   await page
     .getByRole('dialog')
     .filter({ hasText: 'طباعة الفاتورة' })

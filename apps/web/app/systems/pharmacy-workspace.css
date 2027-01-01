@@ -783,3 +783,90 @@ body .workspace-content .pharmacy-report-heading h1 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.special-cart .pharmacy-payment-amounts,
+.special-cart .pharmacy-payment-hint {
+  grid-column: 1 / -1;
+}
+.pharmacy-payment-amounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: var(--space-8);
+}
+.pharmacy-payment-amounts .field {
+  min-inline-size: 0;
+}
+.pharmacy-cart-items:has(> .pharmacy-sale-completed) {
+  display: grid;
+  place-items: center;
+}
+.pharmacy-sale-completed {
+  display: grid;
+  justify-items: center;
+  padding-block: 6px;
+  color: var(--success);
+  font-size: var(--type-h3);
+  line-height: 1.5;
+  pointer-events: none;
+}
+.pharmacy-sale-completed svg {
+  overflow: visible;
+  transform-origin: center;
+}
+.pharmacy-sale-completed .sale-halo {
+  fill: color-mix(in srgb, var(--mint) 10%, transparent);
+  stroke: color-mix(in srgb, var(--mint) 42%, transparent);
+}
+.pharmacy-sale-completed .sale-disc {
+  fill: color-mix(in srgb, var(--mint) 27%, transparent);
+}
+.pharmacy-sale-completed .sale-tick {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.pharmacy-sale-completed .sale-sparks {
+  color: var(--mint);
+  transform-origin: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .pharmacy-sale-completed {
+    animation: pharmacy-sale-fade 180ms 1200ms ease-in forwards;
+  }
+  .pharmacy-sale-completed svg {
+    animation: pharmacy-sale-pop 330ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .pharmacy-sale-completed .sale-tick {
+    stroke-dasharray: 1;
+    animation: pharmacy-sale-draw 190ms 65ms ease-out both;
+  }
+  .pharmacy-sale-completed .sale-sparks {
+    animation: pharmacy-sale-sparks 600ms 140ms ease-out both;
+  }
+  .pharmacy-sale-completed strong {
+    animation: pharmacy-sale-label 190ms 100ms ease-out both;
+  }
+}
+@keyframes pharmacy-sale-pop {
+  from { opacity: 0; transform: scale(.55); }
+  60% { opacity: 1; transform: scale(1.06); }
+  to { transform: scale(1); }
+}
+@keyframes pharmacy-sale-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes pharmacy-sale-sparks {
+  from { opacity: 0; transform: scale(.65); }
+  30% { opacity: 1; }
+  to { opacity: 0; transform: scale(1.2); }
+}
+@keyframes pharmacy-sale-label {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes pharmacy-sale-fade {
+  to { opacity: 0; transform: translateY(-3px); }
+}
