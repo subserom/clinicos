@@ -666,7 +666,8 @@
 .special-print-document.pharmacy-thermal-receipt {
   display: flow-root;
   box-sizing: border-box;
-  inline-size: 80mm;
+  inline-size: 100%;
+  max-inline-size: 80mm;
   padding: 2mm;
   margin: 0;
   direction: rtl;
@@ -697,6 +698,11 @@
   }
 }
 @media print {
+  /* Roll width and feed length are selected in the printer driver. */
+  @page pharmacy-receipt {
+    size: auto;
+    margin: 0;
+  }
   html:has(.pharmacy-thermal-receipt),
   body:has(> .pharmacy-thermal-receipt) {
     margin: 0 !important;
