@@ -68,3 +68,34 @@ it('reports catalog access failure separately from an absent label', async () =>
   await expect(officialImage(product, AbortSignal.timeout(1000))).rejects.toThrow();
   await expect(officialImage(product, AbortSignal.timeout(1000))).resolves.toBeUndefined();
 });
+
+it('uses a manufacturer product image even when the FDA service is down', async () => {
+  const {findCatalogImage} = await import('../apps/api/src/pharmacy-product-image');
+  const origin = 'https://www.jamjoompharma.com';
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.startsWith('https://api.fda.gov')) return new Response(null,{status:503});
+    if (url.includes('/search?')) return Response.json([{title:'Fluca',_links:{self:[{href:origin+'/wp-json/wp/v2/product/1'}]}}]);
+    return Response.json({title:{rendered:'Fluca'},content:{rendered:'Alpha and Beta'},_embedded:{'wp:featuredmedia':[{media_type:'image',source_url:origin+'/uploads/example.jpg'}]}});
+  }));
+  await expect(findCatalogImage({...product,name:'Fluca',strength:'',scientificName:'Beta + Alpha'},AbortSignal.timeout(500))).resolves.toBe(origin+'/uploads/example.jpg');
+});
+
+it.each(['supplement','cosmetic'])('searches %s by exact name when using an internal barcode', async category => {
+  const {barcodeImage} = await import('../apps/api/src/pharmacy-image-catalogs');
+  const item = {code:'1234567890123',product_name:'Example',image_front_small_url:'https://images.openfoodfacts.org/example.jpg'};
+  const request = vi.fn().mockResolvedValueOnce(Response.json({count:1, products:[item]})).mockResolvedValueOnce(Response.json({count:2, products:[item,item]}));
+  vi.stubGlobal('fetch',request);
+  const input = {...product,category,strength:'',barcode:'INT-example'};
+  await expect(barcodeImage(input,AbortSignal.timeout(500))).resolves.toBe(item.image_front_small_url);
+  await expect(barcodeImage(input,AbortSignal.timeout(500))).resolves.toBeUndefined();
+  expect(request.mock.calls[0][0]).toContain('search_terms=Example');
+});
+
+it('accepts a front photo for the requested barcode and rejects a different code', async () => {
+  const { barcodeImage } = await import('../apps/api/src/pharmacy-image-catalogs');
+  const row = {code:'3274872423931',product_name:'Example',image_front_small_url:'https://images.openbeautyfacts.org/front.jpg'};
+  vi.stubGlobal('fetch',vi.fn().mockResolvedValueOnce(Response.json({product:row})).mockResolvedValueOnce(Response.json({product:{...row,code:'3274872423932'}})));
+  const item = {...product,barcode:row.code,category:'cosmetic'};
+  await expect(barcodeImage(item,AbortSignal.timeout(500))).resolves.toBe(row.image_front_small_url);
+  await expect(barcodeImage(item,AbortSignal.timeout(500))).resolves.toBeUndefined();
+});

@@ -138,14 +138,14 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
             if (result.url) setImage(result.url);
             setShowWebSearch(!result.url);
             setLookupMessage(result.url ? 'لقينا صورة مطابقة. احفظ تعديل الصنف لاعتمادها.' :
-              result.status === 'unmatched' ? 'ما لقينا صورة عبوة مطابقة بالدليل. تگدر ترفع صورة أو تضيف رابطها.' :
-              'تعذّر الاتصال بدليل الصور. جرّب مرة ثانية أو ارفع صورة العبوة.');
+              result.status === 'unmatched' ? 'ما لقينا صورة عبوة مطابقة بالمصادر المتاحة. تگدر ترفع صورة أو تضيف رابطها.' :
+              'تعذّر إكمال البحث ببعض المصادر. جرّب مرة ثانية أو ارفع صورة العبوة.');
           } catch (error) { setLookupMessage((error as Error).message); }
           finally { setLooking(false); }
         }}>{looking ? 'جارٍ البحث…' : 'بحث عن صورة بالاسم التجاري والعلمي'}</button>
       {lookupMessage && <p role="status">{lookupMessage}</p>}
       {showWebSearch && <a href={'https://www.google.com/search?' + new URLSearchParams({
-        tbm: 'isch', q: [p.name, p.scientificName, p.strength, 'medicine packaging'].filter(Boolean).join(' '),
+        tbm: 'isch', q: [p.name, p.scientificName, p.strength, p.category === 'cosmetic' ? 'cosmetic packaging' : p.category === 'supplement' ? 'supplement packaging' : 'product packaging'].filter(Boolean).join(' '),
       })} target="_blank" rel="noopener noreferrer">بحث عن صورة العبوة على الويب</a>}
       <fieldset disabled={looking}>
       <ProductImageEditor busy={imageBusy} setBusy={setImageBusy} image={image ?? p.imageUrl ?? ''} change={setImage} />

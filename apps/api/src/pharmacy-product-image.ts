@@ -1,3 +1,4 @@
+import { barcodeImage, manufacturerImage } from './pharmacy-image-catalogs';
 import { waitUntil } from '@vercel/functions';
 import { z } from 'zod';
 import { DOMParser } from '@xmldom/xmldom';
@@ -9,6 +10,8 @@ type Item = {
   name: string;
   strength: string;
   scientificName?: string;
+  barcode?: string;
+  category?: string;
   imageUrl: string | null;
 };
 
@@ -101,6 +104,17 @@ export async function officialImage(item: Item, signal: AbortSignal) {
     return String(image.url);
 }
 
+export async function findCatalogImage(item: Item, signal: AbortSignal) {
+  const providers = ['supplement', 'cosmetic', 'personal_care'].includes(item.category || '')
+    ? [barcodeImage, officialImage]
+    : [officialImage, manufacturerImage];
+  const results = await Promise.allSettled(providers.map((provider) => provider(item, signal)));
+  for (const result of results) {
+    if (result.status === 'fulfilled' && result.value) return result.value;
+  }
+  if (results.some((result) => result.status === 'rejected')) throw Error('Catalog unavailable');
+}
+
 export async function matchProductImages(db: PrismaClient, items: Item[]) {
   const deadline = AbortSignal.timeout(25000);
   const pending = items.filter((item) => item.imageUrl === null);
@@ -108,7 +122,7 @@ export async function matchProductImages(db: PrismaClient, items: Item[]) {
     while (!deadline.aborted && pending.length) {
       const item = pending.shift()!;
       try {
-        const imageUrl = await officialImage(
+        const imageUrl = await findCatalogImage(
           item,
           AbortSignal.any([deadline, AbortSignal.timeout(6500)]),
         );
@@ -120,6 +134,8 @@ export async function matchProductImages(db: PrismaClient, items: Item[]) {
               name: item.name,
               strength: item.strength,
               scientificName: item.scientificName,
+              barcode: item.barcode,
+              category: item.category,
             },
             data: { imageUrl },
           });
