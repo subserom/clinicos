@@ -410,6 +410,94 @@ function SaleBarcode({ reference }: { reference: string }) {
     />
   );
 }
+const receiptTime = new Intl.DateTimeFormat('ar-IQ', {
+  timeZone: 'Asia/Baghdad',
+  timeStyle: 'short',
+});
+
+function SaleReceipt({
+  invoice,
+  logo,
+  pharmacyName,
+}: {
+  invoice: SpecialistInvoice;
+  logo?: string;
+  pharmacyName?: string;
+}) {
+  const discount = invoice.lines.reduce((sum, line) => sum + (line.invoiceDiscount || 0), 0);
+  const issuedAt = invoice.createdAt ? new Date(invoice.createdAt) : undefined;
+  const rows: [string, number | undefined][] = [
+    ['المجموع', invoice.total + discount],
+    ['الخصم', discount],
+    ['المرتجع', invoice.returnedTotal || undefined],
+    ['المسترد', invoice.refundedTotal || undefined],
+    ['الصافي', invoiceNet(invoice)],
+    ['المقبوض', invoicePaid(invoice)],
+    ['المتبقي', invoiceBalance(invoice)],
+  ];
+  return (
+    <>
+      <header className="thermal-receipt-brand">
+        {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
+        <h1>{pharmacyName || 'فاتورة بيع'}</h1>
+      </header>
+      <dl className="thermal-receipt-meta">
+        <div>
+          <dt>رقم الفاتورة</dt>
+          <dd>
+            <bdi>{invoice.reference}</bdi>
+          </dd>
+        </div>
+        <div>
+          <dt>التاريخ</dt>
+          <dd>
+            {date(invoice.day)}
+            {issuedAt && !isNaN(issuedAt.getTime()) && ' · ' + receiptTime.format(issuedAt)}
+          </dd>
+        </div>
+      </dl>
+      <table className="ui-table thermal-receipt-lines">
+        <thead>
+          <tr>
+            <th>الصنف</th>
+            <th>الكمية</th>
+            <th>الإجمالي</th>
+          </tr>
+        </thead>
+        <tbody>
+          {invoice.lines.map((line, index) => (
+            <tr key={index}>
+              <td>
+                <strong>{line.name}</strong>
+                <small>سعر الوحدة {money(line.price)}</small>
+              </td>
+              <td>
+                {number(line.quantity)}
+                {line.unit && <small>{line.unit}</small>}
+              </td>
+              <td>{number(line.price * line.quantity)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <dl className="thermal-receipt-totals">
+        {rows.map(([label, amount]) =>
+          amount === undefined ? null : (
+            <div key={label} className={label === 'الصافي' ? 'thermal-receipt-net' : undefined}>
+              <dt>{label}</dt>
+              <dd>{money(amount)}</dd>
+            </div>
+          ),
+        )}
+      </dl>
+      <footer className="thermal-receipt-code">
+        <SaleBarcode reference={invoice.reference} />
+        <bdi>{invoice.reference}</bdi>
+      </footer>
+    </>
+  );
+}
+
 export function InvoicePreview({
   invoice: i,
   logo,
@@ -434,7 +522,10 @@ export function InvoicePreview({
     try {
       await Promise.all([
         document.fonts.ready,
-        receipt.current?.querySelector('img')?.decode().catch(() => {}),
+        receipt.current
+          ?.querySelector('img')
+          ?.decode()
+          .catch(() => {}),
       ]);
       if (ref.current?.open) window.print();
     } finally {
@@ -465,57 +556,56 @@ export function InvoicePreview({
       {pharmacyName && <h2>{pharmacyName}</h2>}
       <p>{date(i.day)}</p>
       {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
-      <PrintDocument receiptRef={i.kind === 'sale' ? receipt : undefined}>
-        {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
-        {pharmacyName && <h1>{pharmacyName}</h1>}
-        <h2>
-          فاتورة <bdi>{i.reference}</bdi>
-        </h2>
-        {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
-        <p>{date(i.day)}</p>
-        <table className="ui-table">
-          <thead>
-            <tr>
-              <th>الصنف / الخدمة</th>
-              <th>الكمية</th>
-              <th>السعر</th>
-              <th>الإجمالي</th>
-            </tr>
-          </thead>
-          <tbody>
-            {i.lines.map((l, n) => (
-              <tr key={n}>
-                <td>{l.name}</td>
-                <td>{number(l.quantity)}</td>
-                <td>{money(l.price)}</td>
-                <td>{money(l.total ?? l.price * l.quantity)}</td>
+      {i.kind === 'sale' ? (
+        <PrintDocument receiptRef={receipt}>
+          <SaleReceipt invoice={i} logo={logo} pharmacyName={pharmacyName} />
+        </PrintDocument>
+      ) : (
+        <PrintDocument>
+          {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
+          {pharmacyName && <h1>{pharmacyName}</h1>}
+          <h2>
+            فاتورة <bdi>{i.reference}</bdi>
+          </h2>
+          <p>{date(i.day)}</p>
+          <table className="ui-table">
+            <thead>
+              <tr>
+                <th>الصنف / الخدمة</th>
+                <th>الكمية</th>
+                <th>السعر</th>
+                <th>الإجمالي</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {i.kind === 'sale' && i.lines.some((line) => line.invoiceDiscount) && (
-          <p>
-            خصم الفاتورة{' '}
-            {money(i.lines.reduce((sum, line) => sum + (line.invoiceDiscount || 0), 0))}
-          </p>
-        )}
-        <h2>
-          {i.returnedTotal ? 'الإجمالي بعد المرتجعات' : 'الإجمالي'}: {money(invoiceNet(i))}
-        </h2>
-        {!!i.returnedTotal && (
-          <p>
-            الإجمالي الأصلي {money(i.total)} · المرتجع {money(i.returnedTotal)} · المسترد{' '}
-            {money(i.refundedTotal || 0)}
-          </p>
-        )}
-        <h3>سجل الدفعات</h3>
-        {i.receipts.map((r) => (
-          <p key={r.id}>
-            {date(r.day)} — {money(r.amount)}
-          </p>
-        ))}
-        <h3>المتبقي: {money(invoiceBalance(i))}</h3>
-      </PrintDocument>
+            </thead>
+            <tbody>
+              {i.lines.map((l, n) => (
+                <tr key={n}>
+                  <td>{l.name}</td>
+                  <td>{number(l.quantity)}</td>
+                  <td>{money(l.price)}</td>
+                  <td>{money(l.total ?? l.price * l.quantity)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h2>
+            {i.returnedTotal ? 'الإجمالي بعد المرتجعات' : 'الإجمالي'}: {money(invoiceNet(i))}
+          </h2>
+          {!!i.returnedTotal && (
+            <p>
+              الإجمالي الأصلي {money(i.total)} · المرتجع {money(i.returnedTotal)} · المسترد{' '}
+              {money(i.refundedTotal || 0)}
+            </p>
+          )}
+          <h3>سجل الدفعات</h3>
+          {i.receipts.map((r) => (
+            <p key={r.id}>
+              {date(r.day)} — {money(r.amount)}
+            </p>
+          ))}
+          <h3>المتبقي: {money(invoiceBalance(i))}</h3>
+        </PrintDocument>
+      )}
       <table className="ui-table">
         <thead>
           <tr>

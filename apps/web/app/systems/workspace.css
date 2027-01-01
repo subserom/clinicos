@@ -688,7 +688,70 @@
   padding: 1mm 0.5mm;
   white-space: normal;
 }
-.pharmacy-thermal-receipt .ui-table :is(td, th):first-child { width: 42%; }
+.pharmacy-thermal-receipt .ui-table :is(td, th):first-child {
+  width: 52%;
+}
+.thermal-receipt-brand,
+.thermal-receipt-code {
+  text-align: center;
+}
+.thermal-receipt-brand .pharmacy-invoice-logo {
+  max-block-size: 13mm;
+  margin-inline: auto;
+}
+.thermal-receipt-brand h1 {
+  font-size: 17px;
+  margin: 0 0 1.5mm;
+}
+.thermal-receipt-meta,
+.thermal-receipt-totals {
+  margin: 0;
+  padding-block: 1mm;
+}
+.thermal-receipt-meta {
+  border-block: 1px dashed #333;
+}
+:is(.thermal-receipt-meta, .thermal-receipt-totals) > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 2mm;
+  break-inside: avoid;
+}
+.thermal-receipt-meta dd,
+.thermal-receipt-totals dd {
+  margin: 0;
+  font-weight: 700;
+}
+.thermal-receipt-lines th,
+.thermal-receipt-lines td {
+  border-block-end: 1px solid #777;
+  text-align: start;
+}
+.thermal-receipt-lines tr {
+  break-inside: avoid;
+}
+.thermal-receipt-lines :is(th, td):nth-child(2) {
+  text-align: center;
+}
+.thermal-receipt-lines :is(th, td):last-child {
+  text-align: end;
+}
+.thermal-receipt-lines small {
+  display: block;
+  font-size: 9px;
+}
+.thermal-receipt-totals .thermal-receipt-net {
+  margin-block: 0.5mm;
+  padding-block: 0.5mm;
+  border-block: 1px solid #333;
+  font-size: 14px;
+  font-weight: 700;
+}
+.thermal-receipt-code {
+  padding-block-start: 1.5mm;
+  border-block-start: 1px dashed #333;
+  break-inside: avoid;
+}
 @media screen {
   .pharmacy-thermal-receipt {
     position: fixed;
