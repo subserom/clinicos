@@ -6,10 +6,10 @@ const keyFor = (branchId: string) => 'pharmaOS:autoPrintAfterSale:' + branchId;
 export function shouldAutoPrint(branchId: string): boolean {
   try {
     return (
-      typeof window !== 'undefined' && window.localStorage.getItem(keyFor(branchId)) === 'true'
+      typeof window !== 'undefined' && window.localStorage.getItem(keyFor(branchId)) !== 'false'
     );
   } catch {
-    return false;
+    return typeof window !== 'undefined';
   }
 }
 export default function PharmacyPrintSettings({ branchId }: { branchId: string }) {
@@ -42,8 +42,7 @@ export default function PharmacyPrintSettings({ branchId }: { branchId: string }
         طباعة الفاتورة تلقائياً بعد إتمام البيع
       </label>
       <p className="special-help">
-        الخيار معطّل افتراضياً، ويُحفظ على هذا المتصفح لهذا الفرع فقط. إذا كان مفعّلاً، يُفتح معاينة
-        الوصل ويُطلب الطبع من المتصفح بعد نجاح البيع. قد تحتاج السماح للطباعة واختيار الطابعة.
+        يُطلب الطبع من المتصفح تلقائياً بعد نجاح البيع. تقدر توقفه من هذا الخيار لهذا الفرع على هذا الجهاز.
       </p>
     </section>
   );

@@ -96,6 +96,7 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
     .getByRole('group', { name: 'اختيار الدفع في الكاشير' })
     .getByRole('button', { name: 'آجل' })
     .click();
+  await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
   await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('0');
   await page.getByLabel('المبلغ المقبوض (د.ع)').fill('10000');
@@ -103,6 +104,11 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
   await page.getByLabel('العميل للبيع الآجل').selectOption(customer.id);
   await save();
   await expect(page.getByText('تم إتمام البيع بنجاح. الكاشير جاهز للزبون التالي.')).toBeVisible();
+  await page
+    .getByRole('dialog')
+    .filter({ hasText: 'طباعة الفاتورة' })
+    .getByRole('button', { name: 'إغلاق', exact: true })
+    .click();
 
   await nav('العملاء والديون');
   const search = page.getByRole('textbox', { name: 'ابحث باسم العميل أو الهاتف' });

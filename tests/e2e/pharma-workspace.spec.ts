@@ -284,8 +284,7 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
     name: 'طباعة الفاتورة تلقائياً بعد إتمام البيع',
     exact: true,
   });
-  await expect(toggle).not.toBeChecked();
-  await toggle.check();
+  await expect(toggle).toBeChecked();
 
   await page.goto('/systems/PharmaOS?view=sales');
   const scan = page.getByRole('textbox', { name: 'امسح الباركود أو ابحث عن دواء' });

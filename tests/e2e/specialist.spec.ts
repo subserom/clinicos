@@ -49,9 +49,15 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await expect(form).not.toBeVisible();
   await nav(page, 'البيع');
   await page.getByRole('button', { name: 'إضافة Synthetic medicine 500', exact: true }).click();
+  await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
   await expect(form).toContainText('١٬٠٠٠');
   await save(page);
+  await page
+    .getByRole('dialog')
+    .filter({ hasText: 'طباعة الفاتورة' })
+    .getByRole('button', { name: 'إغلاق', exact: true })
+    .click();
   await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
