@@ -46,15 +46,15 @@ function LegacyOverview(a: Actions) {
       <ErrorBox message={error} />
       <div className="clinic-stat-grid">
         {[
-          { title: 'حجوزات اليوم', value: d?.bookings, icon: CalendarDays },
-          { title: 'بانتظار الطبيب', value: d?.waiting, icon: Clock },
-          { title: 'زيارات مكتملة اليوم', value: d?.completed, icon: CheckCircle },
-          { title: 'مرضى جدد اليوم', value: d?.newPatients, icon: Users },
+          { title: 'حجوزات اليوم', value: d?.bookings, icon: CalendarDays, tone: 'teal' as const },
+          { title: 'بانتظار الطبيب', value: d?.waiting, icon: Clock, tone: 'gold' as const },
+          { title: 'زيارات مكتملة اليوم', value: d?.completed, icon: CheckCircle, tone: 'green' as const },
+          { title: 'مرضى جدد اليوم', value: d?.newPatients, icon: Users, tone: 'blue' as const },
           ...(d?.receivedToday !== null
-            ? [{ title: 'المقبوض اليوم', value: d?.receivedToday, icon: Wallet }]
+            ? [{ title: 'المقبوض اليوم', value: d?.receivedToday, icon: Wallet, tone: 'green' as const }]
             : []),
         ].map((s) => (
-          <Panel key={s.title} title={s.title}>
+          <Panel key={s.title} title={s.title} tone={s.tone}>
             <s.icon className="stat-icon" size={22} />
             <strong className="clinic-big">
               {typeof s.value === 'number'

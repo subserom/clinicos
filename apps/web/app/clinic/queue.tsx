@@ -86,10 +86,10 @@ export default function QueuePanel({
       a.openVisit(visit.id);
     });
   const metrics = [
-    ['الحجوزات المطابقة', data?.summary.bookings, CalendarDays],
-    ['بانتظار الكشف', data?.summary.waiting, Clock3],
-    ['قيد الكشف', data?.summary.current, Stethoscope],
-    ['زيارات مكتملة', data?.summary.completed, CircleCheck],
+    ['الحجوزات المطابقة', data?.summary.bookings, CalendarDays, 'teal'],
+    ['بانتظار الكشف', data?.summary.waiting, Clock3, 'gold'],
+    ['قيد الكشف', data?.summary.current, Stethoscope, 'blue'],
+    ['زيارات مكتملة', data?.summary.completed, CircleCheck, 'green'],
   ] as const;
   const receptionIntercom = clinicOS && !a.can('clinical.manage');
   const setStatusFilter = (value: string) => {
@@ -120,8 +120,8 @@ export default function QueuePanel({
         />
       )}
       <div className="reception-stats">
-        {metrics.map(([label, value, Icon]) => (
-          <section className="clinic-card" key={label}>
+        {metrics.map(([label, value, Icon, tone]) => (
+          <section className="clinic-card" data-tone={tone} key={label}>
             <Icon size={23} />
             <div>
               <span>{label}</span>

@@ -256,6 +256,7 @@ export default function Laboratory({
               },
               {
                 label: 'قيد الإجراء',
+                tone: 'blue',
                 value: requests.filter((r) => ['registered', 'in_progress'].includes(r.status))
                   .length,
               },
@@ -266,6 +267,7 @@ export default function Laboratory({
               },
               {
                 label: 'المقبوض اليوم',
+                tone: 'green',
                 value: money(
                   data.invoices
                     .flatMap((i) => i.receipts)
@@ -419,12 +421,14 @@ export default function Laboratory({
               },
               {
                 label: 'المقبوض',
+                tone: 'green',
                 value: money(
                   data.invoices.flatMap((i) => i.receipts).reduce((v, r) => v + r.amount, 0),
                 ),
               },
               {
                 label: 'المتبقي',
+                tone: 'orange',
                 value: money(
                   data.invoices.reduce(
                     (v, i) => v + i.total - i.receipts.reduce((s, r) => s + r.amount, 0),

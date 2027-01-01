@@ -1,0 +1,133 @@
+:root {
+  --metric-surface: #fcfdfd;
+  --metric-value: #172a35;
+  --metric-label: #425765;
+  --metric-wash-start: 5%;
+  --metric-wash-end: 11%;
+}
+
+:root:is([data-theme='dark'], [data-theme='glass-dark']) {
+  --metric-surface: #0b2331;
+  --metric-value: #fff;
+  --metric-label: #e0eef6;
+  --metric-wash-start: 10%;
+  --metric-wash-end: 19%;
+}
+
+@media screen {
+  :root body :is(
+    .pharmacy-metrics > .pharmacy-metric,
+    .special-stats > .ui-card,
+    .clinic-stat-grid > .clinic-card:has(> :is(.clinic-big, .clinic-money)),
+    .reception-stats > .clinic-card,
+    .cx-metrics > .cx-metric,
+    .stats-grid > :is(.stat-card, .ui-card:has(> .stat-value))
+  ) {
+    --metric-accent: #098385;
+    --metric-icon: #0d686b;
+    --metric-edge: -3px;
+    --metric-gradient: 110deg;
+    &:dir(ltr) { --metric-edge: 3px; --metric-gradient: 250deg; }
+    &[data-tone='green'] { --metric-accent: #087b55; --metric-icon: #086445; }
+    &[data-tone='orange'] { --metric-accent: #b75812; --metric-icon: #90420b; }
+    &[data-tone='red'] { --metric-accent: #c43d45; --metric-icon: #9b2932; }
+    &[data-tone='gold'] { --metric-accent: #9d6c07; --metric-icon: #755107; }
+    &:is([data-tone='blue'], .blue) { --metric-accent: #2179a7; --metric-icon: #1d5f85; }
+
+    min-inline-size: 0;
+    min-block-size: 82px;
+    padding: 12px 16px;
+    text-align: start;
+    color: var(--metric-value);
+    background:
+      linear-gradient(var(--metric-gradient),
+        color-mix(in srgb, var(--metric-accent) var(--metric-wash-start), transparent),
+        color-mix(in srgb, var(--metric-accent) var(--metric-wash-end), transparent)),
+      var(--metric-surface);
+    border: 1px solid color-mix(in srgb, var(--metric-accent) 34%, var(--metric-surface));
+    border-radius: 14px;
+    box-shadow: inset var(--metric-edge) 0 var(--metric-accent);
+    overflow-wrap: anywhere;
+
+    & :is(strong, .stat-value) {
+      display: block;
+      color: var(--metric-value);
+      font-size: clamp(17px, 1.55vw, 22px);
+      line-height: 1.4;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      margin: 0;
+    }
+    & :is(small, p, h2, span:not(.stat-value)) {
+      color: var(--metric-label);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    & svg:not(.os-icon) { color: var(--metric-icon); }
+    &:is(button:hover, [aria-pressed='true']) {
+      border-color: var(--metric-accent);
+      box-shadow: inset var(--metric-edge) 0 var(--metric-accent),
+        0 0 0 2px color-mix(in srgb, var(--metric-accent) 16%, transparent);
+    }
+    @media (max-width: 700px) {
+      padding: 10px 12px;
+      min-block-size: 72px;
+    }
+  }
+
+  html:is([data-theme='dark'], [data-theme='glass-dark']) body :is(
+    .pharmacy-metrics > .pharmacy-metric,
+    .special-stats > .ui-card,
+    .clinic-stat-grid > .clinic-card:has(> :is(.clinic-big, .clinic-money)),
+    .reception-stats > .clinic-card,
+    .cx-metrics > .cx-metric,
+    .stats-grid > :is(.stat-card, .ui-card:has(> .stat-value))
+  ) {
+    --metric-accent: #22c7c3;
+    --metric-icon: #83e6e1;
+    &[data-tone='green'] { --metric-accent: #27c48f; --metric-icon: #89f2c6; }
+    &[data-tone='orange'] { --metric-accent: #ff9439; --metric-icon: #ffbb7f; }
+    &[data-tone='red'] { --metric-accent: #f7585c; --metric-icon: #ff9d9f; }
+    &[data-tone='gold'] { --metric-accent: #f6b920; --metric-icon: #ffdb7c; }
+    &:is([data-tone='blue'], .blue) { --metric-accent: #51b8ef; --metric-icon: #9edcff; }
+  }
+
+  :root body :is(
+    .special-stats > .ui-card,
+    .clinic-stat-grid > .clinic-card:has(> :is(.clinic-big, .clinic-money)),
+    .reception-stats > .clinic-card > div,
+    .cx-metric > div:not(.cx-icon)
+  ) {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    row-gap: 2px;
+    min-inline-size: 0;
+
+    & > :is(strong, .clinic-big, .clinic-money) { order: -1; }
+    & .card-heading { margin: 0; }
+  }
+
+  html body .clinic-stat-grid > .clinic-card:has(> :is(.clinic-big, .clinic-money)) {
+    margin-block: 0;
+    &:has(> .stat-icon) { padding-inline-start: 46px; }
+    & > .stat-icon {
+      position: absolute;
+      inset-inline-start: 16px;
+      inset-block-start: 50%;
+      transform: translateY(-50%);
+      float: none;
+    }
+  }
+  html body .reception-stats > .clinic-card {
+    justify-content: flex-start;
+    & > svg { flex: none; }
+  }
+  html body .cx-metric > .cx-icon {
+    border: 0;
+    background: transparent;
+    inline-size: auto;
+    block-size: auto;
+    flex: none;
+  }
+}

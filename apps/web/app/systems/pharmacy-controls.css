@@ -149,78 +149,19 @@
   margin: 0;
 }
 .pharmacy-metrics .pharmacy-metric {
-  --hue: #22c7c3;
-  --glow: #83e6e1;
-  &[data-tone='green'] {
-    --hue: #27c48f;
-    --glow: #89f2c6;
-  }
-  &[data-tone='orange'] {
-    --hue: #ff9439;
-    --glow: #ffbb7f;
-  }
-  &[data-tone='red'] {
-    --hue: #f7585c;
-    --glow: #ff9d9f;
-  }
-  &[data-tone='gold'] {
-    --hue: #f6b920;
-    --glow: #ffdb7c;
-  }
-  &[data-tone='blue'] {
-    --hue: #51b8ef;
-    --glow: #9edcff;
-  }
   display: flex;
   align-items: center;
   flex: 1 1 154px;
-  min-width: 0;
-  text-align: start;
-  padding: 12px 16px;
   gap: 12px;
-  min-height: 82px;
-  color: #edf7ff;
-  background:
-    linear-gradient(
-      110deg,
-      color-mix(in srgb, var(--hue) 10%, transparent),
-      color-mix(in srgb, var(--hue) 19%, transparent)
-    ),
-    #0b2331;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--hue) 31%, transparent);
-  box-shadow: inset -3px 0 var(--hue);
   font: inherit;
-  svg {
-    flex: none;
-    color: var(--glow);
-  }
-  svg:last-child {
-    margin-inline-start: auto;
-  }
+
+  svg { flex: none; }
+  svg:last-child { margin-inline-start: auto; }
   div {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-  strong {
-    display: block;
-    color: #fff;
-    font-weight: 800;
-    font-size: clamp(18px, 1.55vw, 22px);
-    line-height: 1.42;
-  }
-  small {
-    display: block;
-    color: #e0eef6;
-    font-size: 13px;
-    line-height: 1.6;
-  }
-  &:is(button:hover, [aria-pressed='true']) {
-    border-color: var(--glow);
-    box-shadow:
-      inset -3px 0 var(--glow),
-      0 0 0 2px color-mix(in srgb, var(--hue) 16%, transparent);
-  }
+  small { display: block; }
 }
 @media (min-width: 1050px) {
   .pharmacy-kpis .pharmacy-metric {

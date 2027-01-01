@@ -39,9 +39,7 @@
     }
     > .cx-metrics:not(.three) > .cx-metric {
       flex: 1 1 150px;
-      padding: var(--space-12);
       gap: var(--space-8);
-      border-radius: var(--radius-sm);
     }
     :is(.pharmacy-kpi, .cx-metric) > div {
       min-inline-size: 0;

@@ -130,14 +130,14 @@ export default function AccountsPanel({
       )}
       <ErrorBox message={error} />
       <div className="clinic-stat-grid">
-        {[
-          ['المقبوض في الفترة', data?.received],
-          ['المدفوع في الفترة', data?.paid],
-          ['الصافي النقدي', data?.net],
-          ['متبقٍ على المرضى', data?.patientDebt],
-          ['التزامات العيادة', data?.clinicDebt],
-        ].map(([label, value]) => (
-          <Panel key={String(label)} title={String(label)}>
+        {([
+          ['المقبوض في الفترة', data?.received, 'green'],
+          ['المدفوع في الفترة', data?.paid, 'orange'],
+          ['الصافي النقدي', data?.net, 'teal'],
+          ['متبقٍ على المرضى', data?.patientDebt, 'gold'],
+          ['التزامات العيادة', data?.clinicDebt, 'orange'],
+        ] as const).map(([label, value, tone]) => (
+          <Panel key={String(label)} title={label} tone={tone}>
             <strong className="clinic-money">
               {typeof value === 'number' ? money(value) : '—'}
             </strong>

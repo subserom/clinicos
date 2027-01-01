@@ -350,13 +350,15 @@ export function Panel({
   title,
   children,
   action,
+  tone,
 }: {
   title?: string;
   children: ReactNode;
   action?: ReactNode;
+  tone?: 'teal' | 'green' | 'orange' | 'red' | 'gold' | 'blue';
 }) {
   return (
-    <section className="clinic-card">
+    <section className="clinic-card" data-tone={tone}>
       {title && (
         <div className="card-heading">
           <h2>{title}</h2>

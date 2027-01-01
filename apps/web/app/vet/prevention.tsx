@@ -142,13 +142,13 @@ export default function VetPrevention({
           <div className="reception-stats">
             {(
               [
-                ['due', CalendarCheck],
-                ['soon', CalendarClock],
-                ['overdue', Clock],
-                ['given', Syringe],
+                ['due', CalendarCheck, 'orange'],
+                ['soon', CalendarClock, 'gold'],
+                ['overdue', Clock, 'red'],
+                ['given', Syringe, 'green'],
               ] as const
-            ).map(([id, Icon]) => (
-              <section className="clinic-card ui-card" key={id}>
+            ).map(([id, Icon, tone]) => (
+              <section className="clinic-card ui-card" data-tone={tone} key={id}>
                 <Icon size={22} aria-hidden="true" />
                 <div>
                   <span>{t(id)}</span>

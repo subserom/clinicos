@@ -7,6 +7,7 @@ import WorkspaceBar from './components/ui/workspace-bar';
 import './refinements.css';
 import './workspaces.css';
 import './workspace-desktop.css';
+import './workspace-metrics.css';
 export const metadata: Metadata = {
   title: 'OS | منصة الأنظمة الصحية',
   description: 'Arabic-first healthcare organization workspace',

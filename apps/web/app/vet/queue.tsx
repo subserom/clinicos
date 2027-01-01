@@ -132,10 +132,10 @@ export default function VetQueue({
   const numbers = new Intl.NumberFormat(locale === 'ar' ? 'ar-IQ' : 'en');
   const showAll = !!(entry || animalId || ownerId);
   const totals = [
-    ['booked', CalendarDays],
-    ['waiting', Clock],
-    ['inProgress', Monitor],
-    ['completed', ClipboardCheck],
+    ['booked', CalendarDays, 'teal'],
+    ['waiting', Clock, 'gold'],
+    ['inProgress', Monitor, 'blue'],
+    ['completed', ClipboardCheck, 'green'],
   ] as const;
   const link = (view: string, extra: Record<string, string> = {}) =>
     hrefBase + '&' + new URLSearchParams({ view, ...extra }).toString();
@@ -177,8 +177,8 @@ export default function VetQueue({
   return (
     <div className="reception-workspace vet-reception">
       <div className="reception-stats">
-        {totals.map(([name, Icon]) => (
-          <section className="clinic-card ui-card" key={name}>
+        {totals.map(([name, Icon, tone]) => (
+          <section className="clinic-card ui-card" data-tone={tone} key={name}>
             <Icon size={22} aria-hidden="true" />
             <div>
               <span>{t(name)}</span>

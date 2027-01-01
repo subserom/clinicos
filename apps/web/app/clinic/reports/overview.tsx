@@ -41,15 +41,15 @@ export default function ClinicOverview(a: Actions) {
         <>
           <div className="clinic-stat-grid">
             {[
-              { title: 'حجوزات اليوم', value: num(d.bookings), icon: CalendarDays },
-              { title: 'بانتظار الكشف', value: num(d.waiting), icon: Clock },
-              { title: 'زيارات مكتملة اليوم', value: num(d.completed), icon: CheckCircle },
-              { title: 'مرضى جدد اليوم', value: num(d.newPatients), icon: Users },
+              { title: 'حجوزات اليوم', value: num(d.bookings), icon: CalendarDays, tone: 'teal' as const },
+              { title: 'بانتظار الكشف', value: num(d.waiting), icon: Clock, tone: 'gold' as const },
+              { title: 'زيارات مكتملة اليوم', value: num(d.completed), icon: CheckCircle, tone: 'green' as const },
+              { title: 'مرضى جدد اليوم', value: num(d.newPatients), icon: Users, tone: 'blue' as const },
               ...(d.receivedToday !== null
-                ? [{ title: 'المقبوض اليوم', value: money(d.receivedToday), icon: Wallet }]
+                ? [{ title: 'المقبوض اليوم', value: money(d.receivedToday), icon: Wallet, tone: 'green' as const }]
                 : []),
-            ].map(({ title, value, icon: Icon }) => (
-              <Panel key={title} title={title}>
+            ].map(({ title, value, icon: Icon, tone }) => (
+              <Panel key={title} title={title} tone={tone}>
                 <Icon className="stat-icon" size={22} aria-hidden="true" />
                 <strong className="clinic-big">{value}</strong>
               </Panel>

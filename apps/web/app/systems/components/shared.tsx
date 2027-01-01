@@ -78,12 +78,12 @@ export function Empty({
 export function Stats({
   items,
 }: {
-  items: { label: string; value: string | number; warning?: boolean }[];
+  items: { label: string; value: string | number; warning?: boolean; tone?: 'green' | 'blue' | 'orange' }[];
 }) {
   return (
     <div className="special-stats">
       {items.map((i) => (
-        <section className={'ui-card ' + (i.warning ? 'special-warning' : '')} key={i.label}>
+        <section className="ui-card" data-tone={i.tone ?? (i.warning ? 'gold' : undefined)} key={i.label}>
           <span>{i.label}</span>
           <strong>{typeof i.value === 'number' ? number(i.value) : i.value}</strong>
         </section>

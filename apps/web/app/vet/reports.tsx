@@ -226,7 +226,7 @@ export function VetOverviewMetrics({
       {queue?.data && (
         <div className="special-stats vet-stats">
           {(['booked', 'waiting', 'inProgress', 'completed'] as const).map((id) => (
-            <section className="ui-card" key={id}>
+            <section className="ui-card" data-tone={{ booked: 'teal', waiting: 'gold', inProgress: 'blue', completed: 'green' }[id]} key={id}>
               <span>
                 {t(id === 'booked' ? 'bookings' : id === 'completed' ? 'completedVisits' : id)}
               </span>
@@ -243,7 +243,7 @@ export function VetOverviewMetrics({
               {number.format(finance.data.totals.totalIqd ?? 0)} {t('iqd')}
             </strong>
           </section>
-          <section className="ui-card">
+          <section className="ui-card" data-tone="green">
             <span>{t('paidIqd')}</span>
             <strong>
               {number.format(finance.data.totals.paidIqd ?? 0)} {t('iqd')}
