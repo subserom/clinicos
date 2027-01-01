@@ -370,10 +370,24 @@ export function InvoiceList({
     </>
   );
 }
-export function PrintDocument({ children }: { children: ReactNode }) {
+export function PrintDocument({
+  children,
+  receiptRef,
+}: {
+  children: ReactNode;
+  receiptRef?: Ref<HTMLElement>;
+}) {
   return typeof document === 'undefined'
     ? null
-    : createPortal(<article className="special-print-document">{children}</article>, document.body);
+    : createPortal(
+        <article
+          ref={receiptRef}
+          className={'special-print-document' + (receiptRef ? ' pharmacy-thermal-receipt' : '')}
+        >
+          {children}
+        </article>,
+        document.body,
+      );
 }
 function SaleBarcode({ reference }: { reference: string }) {
   const svg = useRef<SVGSVGElement>(null);
@@ -410,21 +424,46 @@ export function InvoicePreview({
   autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
-  const printRequested = useRef(false);
+  const receipt = useRef<HTMLElement>(null);
+  const pageSize = useRef<HTMLStyleElement>(null);
+  const printing = useRef(false);
+  const autoPrintStarted = useRef(false);
+
+  function prepareReceipt() {
+    if (!receipt.current || !pageSize.current) return;
+    // Match the roll length to the rendered receipt, including padding and rounding.
+    const height = Math.ceil(receipt.current.getBoundingClientRect().height) + 2;
+    pageSize.current.textContent = `@page pharmacy-receipt { size: 80mm ${height}px; margin: 0; }`;
+  }
+
+  async function printInvoice() {
+    if (printing.current) return;
+    printing.current = true;
+    try {
+      await Promise.all([
+        document.fonts.ready,
+        receipt.current?.querySelector('img')?.decode().catch(() => {}),
+      ]);
+      if (ref.current?.open) {
+        prepareReceipt();
+        window.print();
+      }
+    } finally {
+      printing.current = false;
+    }
+  }
+
+  useEffect(() => {
+    window.addEventListener('beforeprint', prepareReceipt);
+    return () => window.removeEventListener('beforeprint', prepareReceipt);
+  }, []);
+
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
-    if (!autoPrint || printRequested.current) return;
+    if (!autoPrint || autoPrintStarted.current) return;
     const frame = window.requestAnimationFrame(() => {
-      printRequested.current = true;
-      void Promise.all([
-        document.fonts.ready,
-        document
-          .querySelector<HTMLImageElement>('.special-print-document img')
-          ?.decode()
-          .catch(() => {}),
-      ]).then(() => {
-        if (ref.current?.open) window.print();
-      });
+      autoPrintStarted.current = true;
+      void printInvoice();
     });
     return () => window.cancelAnimationFrame(frame);
   }, [autoPrint]);
@@ -442,7 +481,8 @@ export function InvoicePreview({
       {pharmacyName && <h2>{pharmacyName}</h2>}
       <p>{date(i.day)}</p>
       {i.kind === 'sale' && <SaleBarcode reference={i.reference} />}
-      <PrintDocument>
+      <PrintDocument receiptRef={i.kind === 'sale' ? receipt : undefined}>
+        {i.kind === 'sale' && <style ref={pageSize} media="print" />}
         {logo && <img src={logo} className="pharmacy-invoice-logo" alt="شعار الصيدلية" />}
         {pharmacyName && <h1>{pharmacyName}</h1>}
         <h2>
@@ -522,7 +562,7 @@ export function InvoicePreview({
       ) : (
         <p>لا يوجد دفعات بعد.</p>
       )}
-      <button className="ui-button" onClick={() => window.print()}>
+      <button className="ui-button" onClick={() => void printInvoice()}>
         <Printer size={18} />
         طباعة الفاتورة
       </button>

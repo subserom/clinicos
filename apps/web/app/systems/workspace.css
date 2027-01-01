@@ -662,3 +662,54 @@
   align-items: center;
   gap: var(--space-4);
 }
+
+.special-print-document.pharmacy-thermal-receipt {
+  display: flow-root;
+  box-sizing: border-box;
+  inline-size: 80mm;
+  padding: 2mm;
+  margin: 0;
+  direction: rtl;
+  font: 11px/1.4 var(--signin-arabic), Arial, sans-serif;
+  overflow-wrap: anywhere;
+}
+.pharmacy-thermal-receipt :is(h1, h2, h3, p) {
+  margin: 2mm 0;
+  font-size: inherit;
+}
+.pharmacy-thermal-receipt table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: inherit;
+}
+.pharmacy-thermal-receipt .ui-table :is(td, th) {
+  padding: 1mm 0.5mm;
+  white-space: normal;
+}
+.pharmacy-thermal-receipt .ui-table :is(td, th):first-child { width: 42%; }
+@media screen {
+  .pharmacy-thermal-receipt {
+    position: fixed;
+    inset: 0 auto auto 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+@media print {
+  html:has(.pharmacy-thermal-receipt),
+  body:has(> .pharmacy-thermal-receipt) {
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+  body:has(> .pharmacy-thermal-receipt) > :not(.pharmacy-thermal-receipt) {
+    display: none !important;
+  }
+  .special-print-document.pharmacy-thermal-receipt {
+    display: flow-root !important;
+    page: pharmacy-receipt;
+  }
+}
