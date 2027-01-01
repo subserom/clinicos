@@ -114,11 +114,7 @@ test('PharmaOS verifies unit checkout, returns, counts, expense payments and a f
   await page.evaluate(() => { window.print = () => {}; });
   await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('900');
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
-  await page
-    .getByRole('dialog')
-    .filter({ hasText: 'طباعة الفاتورة' })
-    .getByRole('button', { name: 'إغلاق', exact: true })
-    .click();
+  await expect(page.locator('.pharmacy-catalog')).not.toHaveAttribute('inert');
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await specialistNav(page, 'البيع');
   const ops = await (

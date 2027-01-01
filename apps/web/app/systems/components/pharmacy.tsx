@@ -60,6 +60,7 @@ import {
   EntryDialog,
   InvoiceList,
   InvoicePreview,
+  AutomaticSalePrint,
   receiptFields,
 } from './shared';
 type Props = {
@@ -1501,11 +1502,10 @@ export default function Pharmacy({
         />
       )}
       {autoPrintInvoice && (
-        <InvoicePreview
+        <AutomaticSalePrint
           invoice={autoPrintInvoice}
           pharmacyName={data.organization.name}
           logo={data.pharmacyBranding?.logo}
-          autoPrint
           onClose={() => setAutoPrintInvoice(null)}
         />
       )}

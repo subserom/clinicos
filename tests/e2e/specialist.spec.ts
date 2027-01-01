@@ -52,11 +52,7 @@ test('PharmaOS persists real catalog, purchases, stock and checkout and exposes 
   await page.evaluate(() => { window.print = () => {}; });
   await expect(page.getByLabel('المبلغ المقبوض (د.ع)')).toHaveValue('1000');
   await page.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
-  await page
-    .getByRole('dialog')
-    .filter({ hasText: 'طباعة الفاتورة' })
-    .getByRole('button', { name: 'إغلاق', exact: true })
-    .click();
+  await expect(page.locator('.pharmacy-catalog')).not.toHaveAttribute('inert');
   await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',

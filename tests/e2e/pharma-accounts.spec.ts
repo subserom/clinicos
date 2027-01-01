@@ -103,11 +103,7 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
   await expect(page.getByLabel('عميل الفاتورة')).toHaveJSProperty('required', true);
   await page.getByLabel('عميل الفاتورة').selectOption(customer.id);
   await checkout.click();
-  await page
-    .getByRole('dialog')
-    .filter({ hasText: 'طباعة الفاتورة' })
-    .getByRole('button', { name: 'إغلاق', exact: true })
-    .click();
+  await expect(page.locator('.pharmacy-catalog')).not.toHaveAttribute('inert');
   await expect(page.locator('.special-notice').filter({ hasText: 'تم إتمام البيع' })).toHaveCount(0);
 
   await nav('العملاء والديون');

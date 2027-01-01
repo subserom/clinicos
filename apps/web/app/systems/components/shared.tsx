@@ -498,23 +498,57 @@ function SaleReceipt({
   );
 }
 
+export function AutomaticSalePrint({
+  onClose,
+  ...receiptProps
+}: Parameters<typeof SaleReceipt>[0] & { onClose: () => void }) {
+  const receipt = useRef<HTMLElement>(null);
+  const finish = useRef(onClose);
+  useEffect(() => {
+    finish.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
+    let active = true;
+    const frame = window.requestAnimationFrame(async () => {
+      await Promise.all([
+        document.fonts.ready,
+        receipt.current?.querySelector('img')?.decode().catch(() => {}),
+      ]);
+      if (!active || !receipt.current) return;
+      try {
+        window.print();
+      } finally {
+        finish.current();
+      }
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(frame);
+    };
+  }, []);
+
+  return (
+    <PrintDocument receiptRef={receipt}>
+      <SaleReceipt {...receiptProps} />
+    </PrintDocument>
+  );
+}
+
 export function InvoicePreview({
   invoice: i,
   logo,
   pharmacyName,
   onClose,
-  autoPrint = false,
 }: {
   invoice: SpecialistInvoice;
   logo?: string;
   pharmacyName?: string;
   onClose: () => void;
-  autoPrint?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const receipt = useRef<HTMLElement>(null);
   const printing = useRef(false);
-  const autoPrintStarted = useRef(false);
 
   async function printInvoice() {
     if (printing.current) return;
@@ -535,13 +569,7 @@ export function InvoicePreview({
 
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal();
-    if (!autoPrint || autoPrintStarted.current) return;
-    const frame = window.requestAnimationFrame(() => {
-      autoPrintStarted.current = true;
-      void printInvoice();
-    });
-    return () => window.cancelAnimationFrame(frame);
-  }, [autoPrint]);
+  }, []);
   return (
     <dialog className="ui-dialog special-invoice" ref={ref} onCancel={onClose}>
       <header>

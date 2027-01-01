@@ -334,11 +334,7 @@ test('ClinicOS sends a finalized prescription and PharmaOS links an explicit nor
     );
     await pharma.getByRole('button', { name: 'إتمام البيع', exact: true }).click();
     const sale = await (await saved).json();
-    await pharma
-      .getByRole('dialog')
-      .filter({ hasText: 'طباعة الفاتورة' })
-      .getByRole('button', { name: 'إغلاق', exact: true })
-      .click();
+    await expect(pharma.locator('.pharmacy-catalog')).not.toHaveAttribute('inert');
     await expect(pharma.getByRole('dialog')).not.toBeVisible();
     await inbox
       .getByLabel('فاتورة التحويل ' + sent.reference, { exact: true })

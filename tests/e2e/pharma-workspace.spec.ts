@@ -232,6 +232,7 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
   await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
   await page.addInitScript(() => {
     window.print = () => {
+      document.body.dataset.printedReceipt = document.querySelector('.pharmacy-thermal-receipt')?.textContent || '';
       document.body.dataset.prints = String(Number(document.body.dataset.prints || 0) + 1);
     };
   });
@@ -304,19 +305,19 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
     .getByRole('button', { name: 'بطاقة' })
     .click();
   const paid = Number(await page.getByLabel('المبلغ المقبوض (د.ع)').inputValue());
-  const postedSale = page.waitForRequest((request) =>
-    request.url().endsWith('/sales') && request.method() === 'POST',
+  const postedSale = page.waitForResponse((response) =>
+    response.url().endsWith('/sales') && response.request().method() === 'POST',
   );
   await page.keyboard.press('F2');
-  expect((await postedSale).postDataJSON()).toMatchObject({ method: 'card', paid });
+  const response = await postedSale;
+  expect(response.request().postDataJSON()).toMatchObject({ method: 'card', paid });
   await expect(page.getByRole('dialog', { name: 'تأكيد البيع' })).toHaveCount(0);
   await expect(page.locator('.pharmacy-sale-completed')).toHaveText('تم البيع');
-  const receipt = page.getByRole('dialog').filter({ hasText: 'دواء اختبار الطباعة' });
-  await expect(receipt).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-prints', '1');
-  const code = await receipt.locator('header span').innerText();
-  await expect(page.locator('.special-print-document svg rect').first()).toBeAttached();
-  await receipt.getByRole('button', { name: 'إغلاق', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.locator('.pharmacy-thermal-receipt')).toHaveCount(0);
+  const { reference: code } = await response.json();
+  await expect(page.locator('body')).toHaveAttribute('data-printed-receipt', new RegExp(code));
   await expect(scan).toBeFocused();
   await expect(page.getByRole('tab', { name: 'الكاشير', exact: true })).toHaveAttribute(
     'aria-selected',
