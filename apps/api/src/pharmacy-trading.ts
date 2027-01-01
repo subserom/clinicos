@@ -1,3 +1,4 @@
+import { scheduleProductImages } from './pharmacy-product-image';
 import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -207,9 +208,10 @@ export class PharmacyTrading {
     return transaction ? save(transaction) : this.controller.locked(s.branchId, save);
   }
   async intake(s: SpecialistActor, body: unknown) {
+    const created: Parameters<typeof scheduleProductImages>[1] = [];
     const input = parse(stockIntakeSchema, body);
     const requestHash = digest(JSON.stringify(input));
-    return this.controller.locked(s.branchId, async (tx) => {
+    const result = await this.controller.locked(s.branchId, async (tx) => {
       const scope = { organizationId: s.organizationId, branchId: s.branchId };
       const key = { branchId: s.branchId, requestKey: input.requestKey };
       const previous = await tx.pharmacyStockIntake.findUnique({
@@ -263,6 +265,7 @@ export class PharmacyTrading {
                 barcode: definition.barcode || 'INT-' + randomUUID(),
               },
             });
+            created.push(product);
             await audit(tx, s.organizationId, s.user.id, 'pharmacy.product.created', product.id);
           }
         }
@@ -339,6 +342,8 @@ export class PharmacyTrading {
       });
       return row;
     });
+    scheduleProductImages(this.controller.db, created);
+    return result;
   }
   async sale(s: SpecialistActor, body: unknown) {
     const input = parse(saleSchema, body),

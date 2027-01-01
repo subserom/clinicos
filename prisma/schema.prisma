@@ -611,6 +611,7 @@ model PharmacyProduct {
   branchId String @db.Uuid
   branch Branch @relation(fields:[organizationId,branchId],references:[organizationId,id],onDelete:Restrict)
   name String
+  imageUrl String?
   scientificName String @default("")
   strength String @default("")
   barcode String

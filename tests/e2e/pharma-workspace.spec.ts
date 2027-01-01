@@ -330,3 +330,37 @@ test('PharmaOS barcode checkout remains on the cashier and auto-prints a receipt
   await expect(page.getByRole('button', { name: 'إنشاء مرتجع', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'معاينة وطباعة', exact: true })).toBeVisible();
 });
+
+test('PharmaOS saves a manual product photo and restores the cashier icon on removal', async ({ page, baseURL }) => {
+  await provisionSpecialist(page.context(), baseURL!, 'PharmaOS');
+  const { workspaces } = await (await page.request.get('/api/auth/me')).json();
+  const branch = workspaces[0].branches[0].id;
+  const product = await page.request.post('/api/specialist/PharmaOS/' + branch + '/products', {
+    headers: { Origin: baseURL!, 'X-Clinicos-CSRF': '1' },
+    data: { name: 'اختبار الصورة', barcode: 'IMG-TEST', price: 1000 },
+  });
+  expect(product.status()).toBe(201);
+  const { id } = await product.json();
+  async function edit() {
+    await page.goto('/systems/PharmaOS?view=inventory');
+    await page.getByRole('button', {name:'اختبار الصورة', exact:true}).click();
+    await page.getByRole('button',{name:'تعديل الصنف',exact:true}).click();
+  }
+  async function save() {
+    const saved = page.waitForResponse(r => r.request().method() === 'PATCH' && r.url().endsWith('/products/' + id));
+    await page.getByRole('button',{name:'حفظ تعديل الصنف'}).click();
+    expect((await saved).ok()).toBeTruthy();
+    await page.goto('/systems/PharmaOS?view=sales');
+  }
+  await edit();
+  const pixel = await page.evaluate(() => document.createElement('canvas').toDataURL('image/png').split(',')[1]);
+  await page.getByLabel('رفع صورة من الجهاز').setInputFiles({name:'box.png', mimeType:'image/png',buffer:Buffer.from(pixel,'base64')});
+  await expect(page.getByAltText('معاينة صورة الصنف')).toHaveAttribute('src',/^data:image\/jpeg/);
+  await save();
+  const card = page.getByRole('button',{name:'إضافة اختبار الصورة'});
+  await expect(card.locator('img')).toBeVisible();
+  await edit();
+  await page.getByRole('button',{name:'حذف الصورة'}).click();
+  await save();
+  await expect(card.locator('.pharmacy-product-icon svg')).toBeVisible();
+});

@@ -5,6 +5,8 @@ const money = z.number().int().min(0).max(1000000000),
   reason = z.string().trim().min(3).max(500);
 export const paymentMethod = z.enum(['cash', 'card', 'transfer']);
 export const productUpdate = productSchema.extend({
+  imageUrl: z.union([z.literal(''), z.url({ protocol: /^https$/ }).max(2048),
+    z.string().max(24000).regex(/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/)]).nullable().optional(),
   version: z.number().int().min(0),
   active: z.boolean(),
 });

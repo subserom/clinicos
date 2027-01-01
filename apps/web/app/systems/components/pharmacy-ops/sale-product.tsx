@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Droplets, Milk, Pill, PillBottle, Plus, Syringe } from 'lucide-react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import { money, number } from '../shared';
@@ -28,6 +29,7 @@ export function SaleProduct({
   available: number;
   onAdd: () => void;
 }) {
+  const [failed, setFailed] = useState<string>();
   const generic = [p.scientificName, p.strength].filter(Boolean).join(' · ');
   return (
     <button
@@ -37,7 +39,13 @@ export function SaleProduct({
       disabled={available <= 0}
       onClick={onAdd}
     >
-      <ProductIcon form={p.form} />
+      {p.imageUrl && p.imageUrl !== failed ? (
+        <span className="pharmacy-product-icon">
+          <img src={p.imageUrl} alt="" loading="lazy" referrerPolicy="no-referrer"
+            style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 'inherit' }}
+            onError={() => setFailed(p.imageUrl || '')} />
+        </span>
+      ) : <ProductIcon form={p.form} />}
       <span className="pharmacy-product-name">
         <b dir="auto">{p.name}</b>
         {generic && <small dir="auto">{generic}</small>}

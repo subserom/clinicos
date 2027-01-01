@@ -1,3 +1,4 @@
+import { scheduleProductImages } from './pharmacy-product-image';
 import { LabReporting, redactLabReport } from './lab-reporting';
 import { lockBranchScopes } from './branch-locks';
 import { PharmacyTrading } from './pharmacy-trading';
@@ -601,13 +602,15 @@ export class SpecialistController {
     this.require(s, 'pharmacy.manage');
     const input = parse(productSchema, body);
     checkUnits(input);
-    return this.locked(branch, async (tx) => {
+    const created = await this.locked(branch, async (tx) => {
       const row = await tx.pharmacyProduct.create({
         data: { ...input, organizationId: s.organizationId, branchId: branch },
       });
       await audit(tx, s.organizationId, s.user.id, 'pharmacy.product.created', row.id);
       return row;
     });
+    scheduleProductImages(this.db, [created]);
+    return created;
   }
   @Post('PharmaOS/:branch/stock-intake') async stockIntake(
     @Req() req: Request,

@@ -1,4 +1,5 @@
 'use client';
+import ProductImageEditor from './product-image';
 import { useState } from 'react';
 import type { SpecialistProduct } from '../../../../../../packages/contracts/src/specialist';
 import type { OpsProps } from './context';
@@ -48,13 +49,16 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
     active: p.active !== false,
     version: p.version || 0,
   });
+  const [imageBusy, setImageBusy] = useState(false);
+  const [image, setImage] = useState<string>();
   const labels = ['علبة', 'شريط', 'حبة', 'عبوة'];
   return (
     <form
       className="ui-form"
       onSubmit={(e) => {
         e.preventDefault();
-        void a.run('products/' + p.id, v, 'PATCH', false);
+        if (imageBusy) return;
+        void a.run('products/' + p.id, { ...v, imageUrl: image }, 'PATCH', false);
       }}
     >
       <label>
@@ -120,6 +124,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
           onChange={(e) => set({ ...v, lowThreshold: Number(e.target.value) })}
         />
       </label>
+      <ProductImageEditor busy={imageBusy} setBusy={setImageBusy} image={image ?? p.imageUrl ?? ''} change={setImage} />
       <p className="full">
         وحدة المخزون الأساسية ثابتة: {p.unit}. اختر أصغر وحدة عند إضافة صنف جديد؛ أضف الوحدات الأكبر
         ومعاملها وسعرها صراحة. الأرشفة توقف البيع والشراء وتحتفظ بالسجلات والرصيد.
@@ -218,7 +223,7 @@ function ProductForm({ p, a }: { p: SpecialistProduct; a: OpsProps }) {
       >
         إضافة وحدة بيع
       </button>
-      <button className="ui-button">حفظ تعديل الصنف</button>
+      <button className="ui-button" disabled={imageBusy}>حفظ تعديل الصنف</button>
     </form>
   );
 }

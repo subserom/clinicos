@@ -216,6 +216,7 @@ export type SpecialistContact = {
   supplierType?: string;
 };
 export type SpecialistProduct = {
+  imageUrl?: string | null;
   category?: string;
   form?: string;
   size?: string;
