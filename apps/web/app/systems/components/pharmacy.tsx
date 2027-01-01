@@ -1396,9 +1396,9 @@ export default function Pharmacy({
             setSelectedHeldId(null);
             setSalesSearch('');
             close();
-            setSaleMessage('تم إتمام البيع بنجاح. الكاشير جاهز للزبون التالي.');
+            setSaleMessage('');
             void refresh().catch(() =>
-              setSaleMessage('تم إتمام البيع. جارٍ تحديث الأرصدة تلقائيًا.'),
+              setSaleMessage('تعذّر تحديث الأرصدة. حدّث الصفحة قبل متابعة البيع.'),
             );
             if (shouldAutoPrint(data.branch.id)) {
               setAutoPrintInvoice({

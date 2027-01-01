@@ -103,12 +103,12 @@ test('PharmaOS collects a credit payment and shows matching statements and repor
   await expect(page.getByLabel('العميل للبيع الآجل')).toHaveJSProperty('required', true);
   await page.getByLabel('العميل للبيع الآجل').selectOption(customer.id);
   await save();
-  await expect(page.getByText('تم إتمام البيع بنجاح. الكاشير جاهز للزبون التالي.')).toBeVisible();
   await page
     .getByRole('dialog')
     .filter({ hasText: 'طباعة الفاتورة' })
     .getByRole('button', { name: 'إغلاق', exact: true })
     .click();
+  await expect(page.locator('.special-notice').filter({ hasText: 'تم إتمام البيع' })).toHaveCount(0);
 
   await nav('العملاء والديون');
   const search = page.getByRole('textbox', { name: 'ابحث باسم العميل أو الهاتف' });
