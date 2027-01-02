@@ -694,12 +694,16 @@ body .clinic-notification-entry {
   }
 }
 
+/* Keep the distance below the toolbar consistent across workspace themes. */
+body:has(.unified-workspace) .global-theme {
+  margin-block-end: 8px;
+}
+
 /* Use the same canvas from the toolbar to the bottom of every solid workspace. */
 html:not([data-theme^='glass']) body:has(.unified-workspace) {
   background: var(--bg);
 }
 html:not([data-theme^='glass']) body:has(.unified-workspace) .global-theme {
-  margin-block-end: 8px;
   background: var(--bg);
 }
 html:not([data-theme^='glass']) body :is(.unified-workspace, .unified-workspace > :is(.workspace-content, .clinic-main, .main-column)) {
